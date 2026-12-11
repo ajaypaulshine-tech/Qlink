@@ -1,0 +1,598 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Noto+Naskh+Arabic:wght@400;600&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  /* Colour tokens: light values in :root, dark values in .dark (toggled on <html>). */
+  :root {
+      /* A clean neutral scale: a soft grey canvas behind white cards. */
+      --c-surface-0: 255 255 255;
+      --c-surface-50: 246 247 249;
+      --c-surface-100: 239 241 244;
+      --c-surface-200: 228 231 236;
+      --c-surface-300: 208 213 221;
+      --c-surface-400: 148 155 168;
+      --c-surface-500: 102 110 125;
+      --c-surface-600: 75 83 98;
+      --c-surface-700: 52 60 74;
+      --c-surface-800: 31 37 48;
+      --c-surface-900: 17 21 30;
+      --c-surface-950: 8 10 16;
+      --c-success-50: 216 248 229;
+      --c-success-100: 220 252 231;
+      --c-success-200: 187 247 208;
+      --c-success-500: 34 197 94;
+      --c-success-600: 22 163 74;
+      --c-success-700: 21 128 61;
+      --c-success-800: 22 101 52;
+      --c-warning-50: 254 240 205;
+      --c-warning-100: 254 243 199;
+      --c-warning-200: 253 230 138;
+      --c-warning-500: 245 158 11;
+      --c-warning-600: 217 119 6;
+      --c-warning-700: 180 83 9;
+      --c-warning-800: 146 64 14;
+      --c-danger-50: 254 234 234;
+      --c-danger-100: 254 226 226;
+      --c-danger-200: 254 202 202;
+      --c-danger-400: 248 113 113;
+      --c-danger-500: 239 68 68;
+      --c-danger-600: 220 38 38;
+      --c-danger-700: 185 28 28;
+      --c-danger-800: 153 27 27;
+      --c-info-50: 224 235 255;
+      --c-info-100: 219 234 254;
+      --c-info-200: 191 219 254;
+      --c-info-500: 59 130 246;
+      --c-info-600: 37 99 235;
+      --c-info-700: 29 78 216;
+      --c-purple-50: 238 226 255;
+      --c-purple-100: 243 232 255;
+      --c-purple-200: 233 213 255;
+      --c-purple-600: 147 51 234;
+      --c-purple-700: 126 34 206;
+      --c-orange-50: 255 230 205;
+      --c-orange-100: 255 237 213;
+      --c-orange-200: 254 215 170;
+      --c-orange-600: 234 88 12;
+      --c-orange-700: 194 65 12;
+      --c-orange-800: 154 52 18;
+      --c-cyan-50: 210 249 253;
+      --c-cyan-100: 207 250 254;
+      --c-cyan-600: 8 145 178;
+      --c-cyan-700: 14 116 144;
+      --c-violet-50: 232 223 255;
+      --c-violet-600: 124 58 237;
+      --c-pink-100: 250 214 232;
+      --c-pink-700: 190 24 93;
+      --c-indigo-50: 219 226 255;
+      --c-indigo-600: 79 70 229;
+      --c-card: 255 255 255;
+      color-scheme: light;
+    }
+  
+    .dark {
+      --c-surface-0: 21 23 29;
+      --c-surface-50: 12 13 17;
+      --c-surface-100: 28 31 38;
+      --c-surface-200: 39 43 52;
+      --c-surface-300: 56 61 73;
+      --c-surface-400: 115 121 135;
+      --c-surface-500: 145 150 163;
+      --c-surface-600: 176 181 192;
+      --c-surface-700: 205 209 217;
+      --c-surface-800: 228 230 235;
+      --c-surface-900: 243 244 247;
+      --c-surface-950: 250 250 252;
+      --c-success-50: 3 27 14;
+      --c-success-100: 10 50 28;
+      --c-success-200: 16 70 40;
+      --c-warning-50: 40 16 2;
+      --c-warning-100: 74 33 8;
+      --c-warning-200: 100 44 10;
+      --c-danger-50: 42 6 6;
+      --c-danger-100: 82 16 16;
+      --c-danger-200: 112 20 20;
+      --c-info-50: 14 22 48;
+      --c-info-100: 20 34 84;
+      --c-info-200: 26 48 120;
+      --c-purple-50: 31 5 64;
+      --c-purple-100: 54 15 94;
+      --c-purple-200: 71 24 122;
+      --c-orange-50: 42 12 3;
+      --c-orange-100: 77 26 8;
+      --c-orange-200: 103 33 12;
+      --c-cyan-50: 4 35 47;
+      --c-cyan-100: 11 58 75;
+      --c-violet-50: 28 10 69;
+      --c-pink-100: 86 15 44;
+      --c-indigo-50: 20 18 50;
+      --c-card: 21 23 29;
+      color-scheme: dark;
+    }
+
+  /* Accent colour (brand scale), picked in the theme menu and stored on <html data-accent>.
+     Generated: light scale per accent, then dark tints for the 50 to 200 background shades. */
+  :root, :root[data-accent='indigo'] {
+    --c-brand-50: 238 242 255;
+    --c-brand-100: 224 231 255;
+    --c-brand-200: 199 210 254;
+    --c-brand-300: 165 180 252;
+    --c-brand-400: 129 140 248;
+    --c-brand-500: 99 102 241;
+    --c-brand-600: 79 70 229;
+    --c-brand-700: 67 56 202;
+    --c-brand-800: 55 48 163;
+    --c-brand-900: 49 46 129;
+    --c-brand-950: 30 27 75;
+    --c-brand-hi: 199 210 254;
+  }
+  :root[data-accent='blue'] {
+    --c-brand-50: 239 246 255;
+    --c-brand-100: 219 234 254;
+    --c-brand-200: 191 219 254;
+    --c-brand-300: 147 197 253;
+    --c-brand-400: 96 165 250;
+    --c-brand-500: 59 130 246;
+    --c-brand-600: 37 99 235;
+    --c-brand-700: 29 78 216;
+    --c-brand-800: 30 64 175;
+    --c-brand-900: 30 58 138;
+    --c-brand-950: 23 37 84;
+    --c-brand-hi: 191 219 254;
+  }
+  :root[data-accent='violet'] {
+    --c-brand-50: 245 243 255;
+    --c-brand-100: 237 233 254;
+    --c-brand-200: 221 214 254;
+    --c-brand-300: 196 181 253;
+    --c-brand-400: 167 139 250;
+    --c-brand-500: 139 92 246;
+    --c-brand-600: 124 58 237;
+    --c-brand-700: 109 40 217;
+    --c-brand-800: 91 33 182;
+    --c-brand-900: 76 29 149;
+    --c-brand-950: 46 16 101;
+    --c-brand-hi: 221 214 254;
+  }
+  :root[data-accent='emerald'] {
+    --c-brand-50: 236 253 245;
+    --c-brand-100: 209 250 229;
+    --c-brand-200: 167 243 208;
+    --c-brand-300: 110 231 183;
+    --c-brand-400: 52 211 153;
+    --c-brand-500: 16 185 129;
+    --c-brand-600: 5 150 105;
+    --c-brand-700: 4 120 87;
+    --c-brand-800: 6 95 70;
+    --c-brand-900: 6 78 59;
+    --c-brand-950: 2 44 34;
+    --c-brand-hi: 167 243 208;
+  }
+  :root[data-accent='teal'] {
+    --c-brand-50: 240 253 250;
+    --c-brand-100: 204 251 241;
+    --c-brand-200: 153 246 228;
+    --c-brand-300: 94 234 212;
+    --c-brand-400: 45 212 191;
+    --c-brand-500: 20 184 166;
+    --c-brand-600: 13 148 136;
+    --c-brand-700: 15 118 110;
+    --c-brand-800: 17 94 89;
+    --c-brand-900: 19 78 74;
+    --c-brand-950: 4 47 46;
+    --c-brand-hi: 153 246 228;
+  }
+  :root[data-accent='rose'] {
+    --c-brand-50: 255 241 242;
+    --c-brand-100: 255 228 230;
+    --c-brand-200: 254 205 211;
+    --c-brand-300: 253 164 175;
+    --c-brand-400: 251 113 133;
+    --c-brand-500: 244 63 94;
+    --c-brand-600: 225 29 72;
+    --c-brand-700: 190 18 60;
+    --c-brand-800: 159 18 57;
+    --c-brand-900: 136 19 55;
+    --c-brand-950: 76 5 25;
+    --c-brand-hi: 254 205 211;
+  }
+  :root.dark, :root.dark[data-accent='indigo'] {
+    --c-brand-50: 30 32 54;
+    --c-brand-100: 37 39 71;
+    --c-brand-200: 46 48 97;
+  }
+  :root.dark[data-accent='blue'] {
+    --c-brand-50: 26 36 55;
+    --c-brand-100: 29 44 72;
+    --c-brand-200: 33 57 98;
+  }
+  :root.dark[data-accent='violet'] {
+    --c-brand-50: 35 31 55;
+    --c-brand-100: 45 37 72;
+    --c-brand-200: 59 45 98;
+  }
+  :root.dark[data-accent='emerald'] {
+    --c-brand-50: 20 42 41;
+    --c-brand-100: 20 55 49;
+    --c-brand-200: 19 75 61;
+  }
+  :root.dark[data-accent='teal'] {
+    --c-brand-50: 21 42 45;
+    --c-brand-100: 21 55 56;
+    --c-brand-200: 21 75 73;
+  }
+  :root.dark[data-accent='rose'] {
+    --c-brand-50: 48 28 37;
+    --c-brand-100: 66 31 42;
+    --c-brand-200: 92 36 50;
+  }
+
+
+  :root {
+    --sidebar-width: 260px;
+    --sidebar-collapsed-width: 68px;
+    --topbar-height: 60px;
+  }
+
+  * {
+    @apply border-surface-200;
+  }
+
+  html {
+    @apply scroll-smooth;
+  }
+
+  body {
+    @apply font-sans bg-surface-50 text-surface-900 antialiased;
+  }
+
+  h1 {
+    @apply text-2xl font-bold tracking-tight;
+  }
+  h2 {
+    @apply text-xl font-semibold tracking-tight;
+  }
+  h3 {
+    @apply text-lg font-semibold;
+  }
+  h4 {
+    @apply text-base font-semibold;
+  }
+}
+
+@layer components {
+  .page-container {
+    @apply p-4 md:p-6 lg:p-8 space-y-6;
+  }
+
+  .card {
+    @apply bg-card rounded-2xl border border-surface-200/80 shadow-soft-sm transition-[border-color,box-shadow] duration-200;
+  }
+
+  .card-header {
+    @apply px-5 py-4 border-b border-surface-100;
+  }
+
+  .card-body {
+    @apply p-5;
+  }
+
+  .sidebar-link {
+    @apply relative flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium text-surface-500 hover:bg-surface-100 hover:text-surface-900 transition-colors duration-200 cursor-pointer select-none;
+  }
+
+  /* Active item: tinted pill with an accent bar that grows in from the middle. */
+  .sidebar-link::before {
+    content: '';
+    @apply absolute left-0 top-1/2 h-5 w-[3px] -translate-x-2 -translate-y-1/2 scale-y-0 rounded-full bg-brand-600 transition-transform duration-300;
+  }
+
+  .sidebar-link-active {
+    @apply bg-brand-50 text-brand-700 font-semibold hover:bg-brand-50 hover:text-brand-700;
+  }
+
+  .sidebar-link-active::before {
+    @apply scale-y-100;
+  }
+
+  .sidebar-section {
+    @apply px-3 pb-1.5 pt-5 text-2xs font-semibold uppercase tracking-[0.08em] text-surface-400;
+  }
+
+  .table-th {
+    @apply text-left text-xs font-semibold text-surface-500 uppercase tracking-wider px-4 py-3 bg-surface-50 border-b border-surface-100 whitespace-nowrap;
+  }
+
+  .table-td {
+    @apply px-4 py-3 text-sm text-surface-700 border-b border-surface-50;
+  }
+
+  .table-tr {
+    @apply hover:bg-surface-50 transition-colors duration-150;
+    animation: rowIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  }
+
+  .form-label {
+    @apply block text-sm font-medium text-surface-700 mb-1.5;
+  }
+
+  .form-input {
+    @apply w-full px-3 py-2 text-sm border border-surface-300 rounded-lg bg-card text-surface-900 placeholder-surface-400 transition-[border-color,box-shadow] duration-200 hover:border-surface-400 focus:outline-none focus:ring-4 focus:ring-brand-500/15 focus:border-brand-500;
+  }
+
+  .form-input-error {
+    @apply border-danger-500 focus:ring-danger-500 focus:border-danger-500;
+  }
+
+  .form-error {
+    @apply mt-1 text-xs text-danger-600;
+  }
+
+  .form-hint {
+    @apply mt-1 text-xs text-surface-400;
+  }
+
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: theme('colors.surface.300') transparent;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 4px;
+    height: 4px;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background-color: theme('colors.surface.300');
+    border-radius: 100px;
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+}
+
+/* ── Dark mode adjustments ─────────────────────────────────────────────────
+   The 600–800 shades stay the same in both themes (they are used as button fills with white text),
+   so where they are used as *text* colour they need a lighter shade on dark backgrounds. */
+@layer utilities {
+  .dark .text-brand-600,
+  .dark .hover\:text-brand-600:hover,
+  .dark .group:hover .group-hover\:text-brand-600 { color: rgb(var(--c-brand-400)); }
+  .dark .text-brand-700,
+  .dark .hover\:text-brand-700:hover,
+  .dark .group:hover .group-hover\:text-brand-700,
+  .dark .sidebar-link-active,
+  .dark .sidebar-link-active:hover { color: rgb(var(--c-brand-300)); }
+  .dark .text-brand-800,
+  .dark .hover\:text-brand-800:hover,
+  .dark .group:hover .group-hover\:text-brand-800 { color: rgb(var(--c-brand-hi)); }
+  .dark .text-success-600,
+  .dark .hover\:text-success-600:hover,
+  .dark .group:hover .group-hover\:text-success-600 { color: rgb(74 222 128); }
+  .dark .text-success-700,
+  .dark .hover\:text-success-700:hover,
+  .dark .group:hover .group-hover\:text-success-700 { color: rgb(134 239 172); }
+  .dark .text-success-800,
+  .dark .hover\:text-success-800:hover,
+  .dark .group:hover .group-hover\:text-success-800 { color: rgb(187 247 208); }
+  .dark .text-warning-600,
+  .dark .hover\:text-warning-600:hover,
+  .dark .group:hover .group-hover\:text-warning-600 { color: rgb(251 191 36); }
+  .dark .text-warning-700,
+  .dark .hover\:text-warning-700:hover,
+  .dark .group:hover .group-hover\:text-warning-700 { color: rgb(252 211 77); }
+  .dark .text-warning-800,
+  .dark .hover\:text-warning-800:hover,
+  .dark .group:hover .group-hover\:text-warning-800 { color: rgb(253 230 138); }
+  .dark .text-danger-600,
+  .dark .hover\:text-danger-600:hover,
+  .dark .group:hover .group-hover\:text-danger-600,
+  .dark .form-error { color: rgb(248 113 113); }
+  .dark .text-danger-700,
+  .dark .hover\:text-danger-700:hover,
+  .dark .group:hover .group-hover\:text-danger-700 { color: rgb(252 165 165); }
+  .dark .text-danger-800,
+  .dark .hover\:text-danger-800:hover,
+  .dark .group:hover .group-hover\:text-danger-800 { color: rgb(254 202 202); }
+  .dark .text-info-600,
+  .dark .hover\:text-info-600:hover,
+  .dark .group:hover .group-hover\:text-info-600 { color: rgb(96 165 250); }
+  .dark .text-info-700,
+  .dark .hover\:text-info-700:hover,
+  .dark .group:hover .group-hover\:text-info-700 { color: rgb(147 197 253); }
+  .dark .text-purple-600,
+  .dark .hover\:text-purple-600:hover,
+  .dark .group:hover .group-hover\:text-purple-600 { color: rgb(192 132 252); }
+  .dark .text-purple-700,
+  .dark .hover\:text-purple-700:hover,
+  .dark .group:hover .group-hover\:text-purple-700 { color: rgb(216 180 254); }
+  .dark .text-orange-600,
+  .dark .hover\:text-orange-600:hover,
+  .dark .group:hover .group-hover\:text-orange-600 { color: rgb(251 146 60); }
+  .dark .text-orange-700,
+  .dark .hover\:text-orange-700:hover,
+  .dark .group:hover .group-hover\:text-orange-700 { color: rgb(253 186 116); }
+  .dark .text-orange-800,
+  .dark .hover\:text-orange-800:hover,
+  .dark .group:hover .group-hover\:text-orange-800 { color: rgb(254 215 170); }
+  .dark .text-cyan-600,
+  .dark .hover\:text-cyan-600:hover,
+  .dark .group:hover .group-hover\:text-cyan-600 { color: rgb(34 211 238); }
+  .dark .text-cyan-700,
+  .dark .hover\:text-cyan-700:hover,
+  .dark .group:hover .group-hover\:text-cyan-700 { color: rgb(103 232 249); }
+  .dark .text-violet-600,
+  .dark .hover\:text-violet-600:hover,
+  .dark .group:hover .group-hover\:text-violet-600 { color: rgb(167 139 250); }
+  .dark .text-pink-700,
+  .dark .hover\:text-pink-700:hover,
+  .dark .group:hover .group-hover\:text-pink-700 { color: rgb(249 168 212); }
+  .dark .text-indigo-600,
+  .dark .hover\:text-indigo-600:hover,
+  .dark .group:hover .group-hover\:text-indigo-600 { color: rgb(129 140 248); }
+
+  /* Row / menu hover should lighten on dark surfaces rather than darken. */
+  .dark .hover\:bg-surface-50:hover,
+  .dark .table-tr:hover,
+  .dark .sidebar-link:hover {
+    background-color: rgb(var(--c-surface-100));
+  }
+
+  /* Focus rings leave a gap in the card colour, not white. */
+  .dark *, .dark ::before, .dark ::after {
+    --tw-ring-offset-color: rgb(var(--c-card));
+  }
+}
+
+/* ── Login page extras ─────────────────────────────────────────────────── */
+@layer components {
+  /* A soft light sweep across the primary button on hover. */
+  .cta-shimmer {
+    position: relative;
+    overflow: hidden;
+  }
+  .cta-shimmer::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / 0.28) 50%, transparent 65%);
+    transform: translateX(-120%);
+    transition: transform 0.7s ease;
+    pointer-events: none;
+  }
+  .cta-shimmer:hover::after {
+    transform: translateX(120%);
+  }
+}
+
+/* People who ask their OS for reduced motion get a still page. */
+/* ── Motion ────────────────────────────────────────────────────────────────── */
+
+/* Theme switch: the new theme is revealed as a growing circle (see store/themeStore.ts),
+   so the default cross-fade of the view transition is turned off. */
+.theme-vt::view-transition-old(root),
+.theme-vt::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+/* Browsers without view transitions: every colour cross-fades instead of flipping. */
+.theme-fading *,
+.theme-fading *::before,
+.theme-fading *::after {
+  transition: background-color 0.4s ease, border-color 0.4s ease, color 0.4s ease, fill 0.4s ease,
+    stroke 0.4s ease, box-shadow 0.4s ease !important;
+}
+
+/* A page's sections rise in one after another when it opens. `backwards` (not `both`) so no
+   transform is left behind, which would trap fixed-position dialogs inside the section. */
+.page-container > :not([role='dialog']) {
+  animation: pageIn 0.5s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.page-container > :nth-child(2) { animation-delay: 50ms; }
+.page-container > :nth-child(3) { animation-delay: 100ms; }
+.page-container > :nth-child(4) { animation-delay: 150ms; }
+.page-container > :nth-child(5) { animation-delay: 200ms; }
+.page-container > :nth-child(n + 6) { animation-delay: 250ms; }
+
+@keyframes pageIn {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes rowIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Press feedback on every button. `scale` (not `transform`) so it stacks with any translate a
+   button already has, such as icon buttons centred inside inputs. */
+@layer components {
+  button:not(:disabled):active,
+  [role='button']:active,
+  .pressable:active {
+    scale: 0.97;
+  }
+  button, [role='button'], .pressable {
+    transition-property: color, background-color, border-color, box-shadow, opacity, transform, scale;
+    transition-duration: 200ms;
+    transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+}
+
+/* Loading placeholders: a light sweep instead of a blink. */
+.skeleton {
+  background: linear-gradient(90deg, rgb(var(--c-surface-200)) 0%, rgb(var(--c-surface-100)) 40%, rgb(var(--c-surface-200)) 80%);
+  background-size: 300% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+@keyframes shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: -50% 0; }
+}
+
+/* Module loader progress bar (components/layout/ModuleLoader.tsx). */
+@keyframes moduleLoaderFill {
+  from { width: 0; }
+  to { width: 100%; }
+}
+
+/* Slim bar across the top while the next page loads. */
+.route-progress {
+  background: linear-gradient(90deg, transparent, rgb(var(--c-brand-500)), rgb(var(--c-brand-400)), transparent);
+  animation: routeProgress 1.1s ease-in-out infinite;
+}
+@keyframes routeProgress {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}
+
+/* Content area: a flat, neutral canvas so cards and tables carry the colour. */
+.app-canvas {
+  background-color: rgb(var(--c-surface-50));
+}
+
+/* Collapsible sidebar groups: grid rows animate from 0fr to 1fr, so height animates smoothly. */
+.collapse-grid {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s ease;
+  opacity: 0;
+}
+.collapse-grid[data-open='true'] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.collapse-grid > * {
+  overflow: hidden;
+}
+
+/* People who ask their OS for reduced motion get a still page. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-drift-a, .animate-drift-b, .animate-drift-c, .animate-fade-up {
+    animation: none !important;
+  }
+  .cta-shimmer::after { transition: none; }
+  .page-container > *, .table-tr, .route-progress, .skeleton { animation: none !important; }
+  button:not(:disabled):active, [role='button']:active, .pressable:active { scale: none; }
+}
+

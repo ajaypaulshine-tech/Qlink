@@ -1,0 +1,201 @@
+import { useEffect, useState } from 'react';
+import { NavLink, useLocation } from 'react-router-dom';
+import { Clock, ChevronDown, X, PanelLeftClose, PanelLeft } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import type { NavItem } from '@/config/navigation';
+import { NAV_ICONS } from '@/config/navIcons';
+import { useUIStore } from '@/store/uiStore';
+
+interface SidebarProps {
+  navItems: NavItem[];
+  brandName?: string;
+  roleName?: string;
+}
+
+function NavItemComponent({ item, collapsed }: { item: NavItem; collapsed: boolean }) {
+  const location = useLocation();
+  const childActive = item.children?.some((c) => location.pathname.startsWith(c.path)) ?? false;
+  const [open, setOpen] = useState(childActive);
+
+  // Opening a page inside a closed group (from search, a link or the back button) expands it.
+  useEffect(() => {
+    if (childActive) setOpen(true);
+  }, [childActive]);
+
+  const Icon = NAV_ICONS[item.icon];
+  const isActive = location.pathname === item.path ||
+    (item.children ? childActive : location.pathname.startsWith(item.path));
+
+  // Collapsed sidebar: a group becomes a plain link to its first child, so it still goes somewhere.
+  if (item.children && collapsed) {
+    const first = item.children[0];
+    return (
+      <NavLink to={first?.path ?? item.path} title={item.label} aria-label={item.label} className={cn('sidebar-link justify-center', isActive && 'sidebar-link-active')}>
+        {Icon && <Icon className="h-[18px] w-[18px] flex-shrink-0" />}
+      </NavLink>
+    );
+  }
+
+  if (item.children) {
+    return (
+      <div>
+        <button
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          className={cn('sidebar-link w-full', isActive && !open && 'sidebar-link-active')}
+        >
+          {Icon && <Icon className={cn('h-[18px] w-[18px] flex-shrink-0', isActive && 'text-brand-600')} />}
+          <span className="flex-1 text-left">{item.label}</span>
+          <ChevronDown className={cn('h-3.5 w-3.5 transition-transform duration-300', !open && '-rotate-90')} />
+        </button>
+        <div className="collapse-grid" data-open={open}>
+          <div>
+            <div className="ml-[21px] mt-0.5 space-y-0.5 border-l border-surface-200 pl-2.5">
+              {item.children.map((child) => {
+                const ChildIcon = NAV_ICONS[child.icon];
+                return (
+                  <NavLink
+                    key={child.path}
+                    to={child.path}
+                    tabIndex={open ? undefined : -1}
+                    className={({ isActive: a }) => cn('sidebar-link text-[13px] py-1.5', a && 'sidebar-link-active')}
+                  >
+                    {ChildIcon && <ChildIcon className="h-4 w-4 flex-shrink-0" />}
+                    {child.label}
+                  </NavLink>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <NavLink
+      to={item.path}
+      className={({ isActive: a }) => cn('sidebar-link', collapsed && 'justify-center', a && 'sidebar-link-active')}
+      title={collapsed ? item.label : undefined}
+    >
+      {Icon && <Icon className="h-[18px] w-[18px] flex-shrink-0" />}
+      {!collapsed && <span className="truncate">{item.label}</span>}
+    </NavLink>
+  );
+}
+
+/** The app's logo: a clock on an accent gradient. */
+export function BrandLogo({ className }: { className?: string }) {
+  return (
+    <div className={cn('flex-shrink-0 h-9 w-9 rounded-xl bg-gradient-to-br from-brand-400 via-brand-600 to-brand-800 shadow-lg shadow-brand-600/30 ring-1 ring-inset ring-white/20 flex items-center justify-center', className)}>
+      <Clock className="h-[18px] w-[18px] text-white" />
+    </div>
+  );
+}
+
+export function Sidebar({ navItems, brandName = 'AttendanceIQ', roleName }: SidebarProps) {
+  const { sidebarCollapsed, mobileSidebarOpen, setMobileSidebarOpen, toggleSidebar } = useUIStore();
+  const { pathname } = useLocation();
+
+  // Close the mobile drawer once a link has been followed.
+  useEffect(() => {
+    setMobileSidebarOpen(false);
+  }, [pathname, setMobileSidebarOpen]);
+
+  useEffect(() => {
+    if (!mobileSidebarOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMobileSidebarOpen(false);
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [mobileSidebarOpen, setMobileSidebarOpen]);
+
+  const content = (collapsed: boolean) => (
+    <div className="flex flex-col h-full">
+      {/* Brand */}
+      <div className={cn('flex items-center gap-3 h-16 px-4 flex-shrink-0', collapsed && 'justify-center px-2')}>
+        <BrandLogo />
+        {!collapsed && (
+          <div className="min-w-0 animate-fade-in">
+            <p className="text-[15px] font-bold tracking-tight text-surface-900 truncate">{brandName}</p>
+            {roleName && <p className="text-2xs text-surface-400 font-medium truncate">{roleName}</p>}
+          </div>
+        )}
+      </div>
+
+      {/* Navigation, with a heading wherever a new section starts */}
+      <nav className="flex-1 overflow-y-auto scrollbar-thin py-2 px-2.5 space-y-0.5" aria-label="Main navigation">
+        {navItems.map((item, i) => {
+          const prev = navItems.slice(0, i).reverse().find((p) => p.section)?.section;
+          const heading = item.section && item.section !== prev ? item.section : null;
+          return (
+            <div key={item.path}>
+              {heading && (collapsed
+                ? i > 0 && <div className="mx-3 my-3 border-t border-surface-200" aria-hidden="true" />
+                : <p className={cn('sidebar-section', i === 0 && 'pt-1')}>{heading}</p>)}
+              <NavItemComponent item={item} collapsed={collapsed} />
+            </div>
+          );
+        })}
+      </nav>
+
+      {/* Footer: collapse toggle */}
+      <div className={cn('flex-shrink-0 p-2.5', collapsed && 'flex justify-center')}>
+        <button
+          onClick={toggleSidebar}
+          className={cn(
+            'hidden lg:flex items-center gap-2 rounded-xl px-3 py-2 text-surface-400 hover:bg-surface-100 hover:text-surface-700',
+            !collapsed && 'w-full'
+          )}
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        >
+          {collapsed
+            ? <PanelLeft className="h-4 w-4 flex-shrink-0" />
+            : (
+              <>
+                <PanelLeftClose className="h-4 w-4 flex-shrink-0" />
+                <span className="text-xs font-medium">Collapse</span>
+                <span className="ml-auto text-2xs text-surface-300">© 2026</span>
+              </>
+            )
+          }
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <>
+      {/* Desktop sidebar */}
+      <aside
+        className={cn(
+          'hidden lg:flex flex-col bg-card/80 backdrop-blur-xl border-r border-surface-200/80 flex-shrink-0 transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] overflow-hidden',
+          sidebarCollapsed ? 'w-[72px]' : 'w-[264px]'
+        )}
+        aria-label="Sidebar"
+      >
+        {content(sidebarCollapsed)}
+      </aside>
+
+      {/* Mobile drawer (always expanded) */}
+      {mobileSidebarOpen && (
+        <div className="lg:hidden fixed inset-0 z-50 flex">
+          <div
+            className="absolute inset-0 bg-slate-950/50 backdrop-blur-sm animate-fade-in"
+            onClick={() => setMobileSidebarOpen(false)}
+          />
+          <aside className="relative flex flex-col w-[264px] bg-card shadow-soft-xl animate-slide-in-left">
+            <button
+              onClick={() => setMobileSidebarOpen(false)}
+              className="absolute top-4 right-3 p-1.5 rounded-lg text-surface-400 hover:text-surface-600 hover:bg-surface-100"
+              aria-label="Close sidebar"
+            >
+              <X className="h-4 w-4" />
+            </button>
+            {content(false)}
+          </aside>
+        </div>
+      )}
+    </>
+  );
+}
