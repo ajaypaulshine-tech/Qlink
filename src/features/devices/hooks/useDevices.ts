@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { deviceService } from '@/services/mock';
+import { deviceService } from '@/services';
 import type {
   CreateDevicePayload, AllocateDevicePayload, DeallocateDevicePayload, DevicePunchLogFilters,
 } from '@/types/device';

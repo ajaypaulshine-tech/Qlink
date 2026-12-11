@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { moduleService } from '@/services/mock';
+import { moduleService } from '@/services';
 import { MODULES_STORAGE_KEY } from '@/services/mock/module.service';
 import { useAuthStore } from '@/store/authStore';
 import { isSuperAdminRole } from '@/config/permissions';

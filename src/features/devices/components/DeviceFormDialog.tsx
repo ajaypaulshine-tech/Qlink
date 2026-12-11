@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -24,6 +24,8 @@ type FormData = z.infer<typeof schema>;
 
 export function DeviceFormDialog({ open, onClose, device }: { open: boolean; onClose: () => void; device?: Device | null }) {
   const toast = useToast();
+  // The backend returns a device's secret once, at registration. Show it before the dialog closes.
+  const [issued, setIssued] = useState<{ deviceId: string; secret: string } | null>(null);
   const create = useCreateDevice();
   const update = useUpdateDevice();
   const isEdit = !!device;
@@ -52,11 +54,35 @@ export function DeviceFormDialog({ open, onClose, device }: { open: boolean; onC
         await update.mutateAsync({ id: device.id, payload: data });
         toast.success('Device updated', data.deviceId);
       } else {
-        await create.mutateAsync(data);
+        const created = await create.mutateAsync(data);
         toast.success('Device added', data.deviceId);
+        const secret = (created as { secret?: string }).secret;
+        if (secret) {
+          setIssued({ deviceId: data.deviceId, secret });
+          return;
+        }
       }
       onClose();
     } catch (err) { toast.error(isEdit ? 'Failed to update device' : 'Failed to add device', err instanceof Error ? err.message : ''); }
+  }
+
+  function closeSecret() {
+    setIssued(null);
+    onClose();
+  }
+
+  if (issued) {
+    return (
+      <Dialog open={open} onClose={closeSecret} title="Device secret" size="md"
+        footer={<Button onClick={closeSecret}>I have saved it</Button>}
+      >
+        <p className="text-sm text-muted-foreground mb-3">
+          Configure this secret on device <strong>{issued.deviceId}</strong> together with its serial number. It is shown only
+          once and cannot be retrieved later.
+        </p>
+        <code className="block break-all rounded-md border bg-muted px-3 py-2 text-sm select-all">{issued.secret}</code>
+      </Dialog>
+    );
   }
 
   return (

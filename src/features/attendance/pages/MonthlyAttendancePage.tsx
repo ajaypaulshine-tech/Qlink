@@ -20,7 +20,7 @@ import {
   currentMonthYear,
   formatMonthYear,
 } from '@/utils/date';
-import { reportService } from '@/services/mock';
+import { reportService } from '@/services';
 import { useToast } from '@/components/feedback/ToastContext';
 import { summarizeMonthlyAttendance } from '@/utils/attendance';
 import type { ExportFormat } from '@/types/report';

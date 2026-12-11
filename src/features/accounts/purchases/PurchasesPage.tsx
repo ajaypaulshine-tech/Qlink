@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/Input';
 import { DataTable, type Column } from '@/components/tables/DataTable';
 import { formatDate } from '@/utils/date';
 import type { PartyWithBalance, PurchaseReturn, Vendor, VendorPayment } from '@/types/accounts';
-import type { BillView } from '@/services/mock/accounts';
+import type { BillView } from '@/services/accounts';
 import { useBills, usePurchaseReturns, useSaveVendor, useVendorPayments, useVendors } from '../hooks/useAccounts';
 import { useAccountsAccess, useLookups } from '../hooks/useAccountsAccess';
 import { DocStatus, Kwd } from '../components/Money';

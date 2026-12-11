@@ -1,7 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { attendanceService, manualAttendanceService, leaveMarkService } from '@/services/mock';
+import { attendanceService, manualAttendanceService, leaveMarkService } from '@/services';
 import type { AttendanceFilters } from '@/types/attendance';
-import type { ManualAttendancePayload, MarkLeavePayload } from '@/services/mock';
+import type { ManualAttendancePayload, MarkLeavePayload } from '@/services';
 
 export const attendanceKeys = {
   all: ['attendance'] as const,

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { dashboardService } from '@/services/mock';
+import { dashboardService } from '@/services';
 
 export const dashboardKeys = {
   superAdmin: ['dashboard', 'superAdmin'] as const,

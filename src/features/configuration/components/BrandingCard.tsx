@@ -1,19 +1,38 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Building2, ImageUp, X } from 'lucide-react';
 import { Card, CardHeader, CardBody } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { useToast } from '@/components/feedback/ToastContext';
 import { validateLogoFile } from '@/lib/validation';
+import { brandingService } from '@/services';
 
-/** Logo picker with client-side file checks. The upload itself is wired up with the backend. */
+/** Logo of the signed-in company (Admin) or sub company (HR): picked, checked, then saved through the API. */
 export function BrandingCard() {
   const toast = useToast();
+  const queryClient = useQueryClient();
   const inputRef = useRef<HTMLInputElement>(null);
-  const [preview, setPreview] = useState<string | null>(null);
   const [error, setError] = useState('');
 
-  // Release the object URL when it is replaced or the card unmounts.
-  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
+  const { data: branding } = useQuery({ queryKey: ['branding'], queryFn: () => brandingService.get() });
+  const preview = branding?.logoUrl ?? null;
+
+  const upload = useMutation({
+    mutationFn: (file: File) => brandingService.upload(file),
+    onSuccess: (saved) => {
+      queryClient.setQueryData(['branding'], saved);
+      toast.success('Logo saved', 'The new logo is in place');
+    },
+    onError: (e: Error) => setError(e.message),
+  });
+  const remove = useMutation({
+    mutationFn: () => brandingService.remove(),
+    onSuccess: (saved) => {
+      queryClient.setQueryData(['branding'], saved);
+      toast.success('Logo removed', 'The default logo is shown again');
+    },
+    onError: (e: Error) => setError(e.message),
+  });
 
   function onFileChosen(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -25,8 +44,7 @@ export function BrandingCard() {
       return;
     }
     setError('');
-    setPreview(URL.createObjectURL(file));
-    toast.info('Logo selected', 'It will be saved once the backend is connected');
+    upload.mutate(file);
   }
 
   return (
@@ -46,11 +64,11 @@ export function BrandingCard() {
 
           <input ref={inputRef} type="file" accept="image/png,image/jpeg" className="hidden" onChange={onFileChosen} aria-label="Choose logo file" />
           <div className="mt-3 flex items-center justify-center gap-2">
-            <Button variant="outline" size="sm" leftIcon={<ImageUp className="h-4 w-4" />} onClick={() => inputRef.current?.click()}>
+            <Button variant="outline" size="sm" leftIcon={<ImageUp className="h-4 w-4" />} loading={upload.isPending} onClick={() => inputRef.current?.click()}>
               {preview ? 'Choose another' : 'Upload Logo'}
             </Button>
             {preview && (
-              <Button variant="ghost" size="sm" leftIcon={<X className="h-4 w-4" />} onClick={() => { setPreview(null); setError(''); }}>
+              <Button variant="ghost" size="sm" leftIcon={<X className="h-4 w-4" />} loading={remove.isPending} onClick={() => { setError(''); remove.mutate(); }}>
                 Remove
               </Button>
             )}

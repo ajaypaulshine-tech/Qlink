@@ -6,7 +6,7 @@ import { Select } from '@/components/ui/Select';
 import { useToast } from '@/components/feedback/ToastContext';
 import { formatDate } from '@/utils/date';
 import { formatKwd, type Fils } from '@/lib/money';
-import type { AvailableCredit } from '@/services/mock/accounts';
+import type { AvailableCredit } from '@/services/accounts';
 import { useApplyCredit, useAvailableCredits, useOpenBills, useOpenInvoices } from '../hooks/useAccounts';
 import { useAccountsAccess } from '../hooks/useAccountsAccess';
 import { DecimalInput, Kwd } from './Money';

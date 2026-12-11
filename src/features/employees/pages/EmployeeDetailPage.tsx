@@ -14,7 +14,7 @@ import { useAuthStore } from '@/store/authStore';
 import { formatDate, formatTime, minutesToDisplay, currentMonthYear } from '@/utils/date';
 import { StatusBadge as AttBadge } from '@/components/ui/Badge';
 import { useToast } from '@/components/feedback/ToastContext';
-import { reportService } from '@/services/mock';
+import { reportService } from '@/services';
 import { EmployeeFormDialog } from '../components/EmployeeFormDialog';
 import type { AttendanceRecord } from '@/types/attendance';
 import { useSort } from '@/hooks/useSort';

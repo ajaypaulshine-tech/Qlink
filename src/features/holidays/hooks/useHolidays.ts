@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { holidayService } from '@/services/mock';
+import { holidayService } from '@/services';
 import type { CreateHolidayPayload } from '@/types/holiday';
 
 export const holidayKeys = {

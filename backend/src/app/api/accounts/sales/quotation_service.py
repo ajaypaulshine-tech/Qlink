@@ -1,0 +1,196 @@
+"""Quotations (ACCOUNTS_API 6.4). Numbered when saved; they never post to the ledger. Mirrors the mock's
+`quotationService`."""
+
+import datetime as dt
+
+from src.app.api.accounts import engine
+from src.app.api.accounts.access import Books
+from src.app.api.accounts.sales import common, invoice_service
+from src.app.api.accounts.sales import schemas as s
+from src.core.artifacts.constants.default import ACC_SALES, ACCOUNTS, ACTION, COL, IDS
+from src.core.exceptions import BadRequestError, ConflictError
+from src.core.lib import db, query
+from src.core.utils.ids import new_id
+from src.core.utils.metering import Meter
+from src.db.models.accounts import AccQuotation, AccQuotationLine
+
+
+async def _fetch(books: Books, quotation_id: str, tx: query.Runner = None) -> AccQuotation:
+    """The quotation, or 404 (also for another company's)."""
+    row = await query.fetch_one(AccQuotation, common.company(books, query.eq(COL.ID, quotation_id)), tx=tx)
+    if row is None:
+        raise common.not_found(ACC_SALES.LABEL_QUOTATION)
+    return row
+
+
+async def _outs(books: Books, rows: list[AccQuotation], tx: query.Runner = None) -> list[s.QuotationOut]:
+    m = Meter(ACC_SALES.METER_QT_OUT)
+    try:
+        lines = await common.load_lines(books, AccQuotationLine, COL.QUOTATION_ID, [r.id for r in rows], tx)
+        margin = books.can(ACCOUNTS.PERM_VIEW_MARGIN)
+        return [s.QuotationOut.of(r, lines[r.id], margin) for r in rows]
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()
+
+
+async def list_quotations(
+    books: Books, customer_id: str | None, status: str | None, search: str | None
+) -> list[s.QuotationOut]:
+    m = Meter(ACC_SALES.METER_QT_LIST)
+    try:
+        rows = await query.fetch_all(
+            AccQuotation,
+            common.company(
+                books, query.eq_if(COL.CUSTOMER_ID, customer_id), query.eq_if(COL.STATUS, status),
+                query.search([COL.NUMBER, COL.REFERENCE], search),
+            ),
+        )  # fmt: skip
+        rows.sort(key=lambda r: (r.doc_date, r.number), reverse=True)
+        return await _outs(books, rows)
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()
+
+
+async def get_quotation(books: Books, quotation_id: str, tx: query.Runner = None) -> s.QuotationOut:
+    m = Meter(ACC_SALES.METER_QT_GET)
+    try:
+        return (await _outs(books, [await _fetch(books, quotation_id, tx)], tx))[0]
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()
+
+
+async def create_quotation(books: Books, body: s.SalesDocIn) -> s.QuotationOut:
+    m = Meter(ACC_SALES.METER_QT_CREATE)
+    try:
+        async with db.transaction() as tx:
+            await common.get_customer(books, body.customer_id, tx)
+            await engine.open_job(tx, books, body.job_id)
+            if body.due_date < body.date:
+                raise BadRequestError(ACC_SALES.MSG_VALID_UNTIL)
+            lines = await common.build_lines(tx, books, body.lines)
+            number = await engine.next_number(tx, books, ACCOUNTS.QUOTATION)
+            quotation_id = new_id(IDS.ACC_QUOTATION_PREFIX)
+            await query.insert(
+                AccQuotation,
+                {
+                    COL.ID: quotation_id, COL.COMPANY_ID: books.company_id, COL.NUMBER: number,
+                    COL.CUSTOMER_ID: body.customer_id, COL.DOC_DATE: body.date, COL.VALID_UNTIL: body.due_date,
+                    COL.JOB_ID: body.job_id or None, COL.REFERENCE: body.reference, COL.NOTES: body.notes,
+                    COL.TOTAL: common.total_of(lines), COL.STATUS: ACCOUNTS.DRAFT,
+                },
+                actor=books.actor,
+                tx=tx,
+            )  # fmt: skip
+            await common.save_lines(tx, books, AccQuotationLine, COL.QUOTATION_ID, quotation_id, lines, estimate=True)
+            await common.log(
+                books, ACTION.CREATED, ACC_SALES.TARGET_QUOTATION.format(number=number), tx,
+                ACC_SALES.DETAIL_TOTAL.format(total=common.total_of(lines)),
+            )  # fmt: skip
+            return await get_quotation(books, quotation_id, tx)
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()
+
+
+async def update_quotation(books: Books, quotation_id: str, body: s.SalesDocIn) -> s.QuotationOut:
+    m = Meter(ACC_SALES.METER_QT_UPDATE)
+    try:
+        async with db.transaction() as tx:
+            row = await _fetch(books, quotation_id, tx)
+            if row.status == ACC_SALES.QT_CONVERTED:
+                raise ConflictError(ACC_SALES.MSG_QT_CONVERTED_EDIT)
+            await common.get_customer(books, body.customer_id, tx)
+            await engine.open_job(tx, books, body.job_id)
+            if body.due_date < body.date:
+                raise BadRequestError(ACC_SALES.MSG_VALID_UNTIL)
+            lines = await common.build_lines(tx, books, body.lines)
+            await query.update(
+                AccQuotation,
+                {
+                    COL.CUSTOMER_ID: body.customer_id, COL.DOC_DATE: body.date, COL.VALID_UNTIL: body.due_date,
+                    COL.JOB_ID: body.job_id or None, COL.REFERENCE: body.reference, COL.NOTES: body.notes,
+                    COL.TOTAL: common.total_of(lines),
+                },
+                [query.eq(COL.ID, quotation_id)],
+                actor=books.actor,
+                tx=tx,
+            )  # fmt: skip
+            await common.drop_lines(tx, books, AccQuotationLine, COL.QUOTATION_ID, quotation_id)
+            await common.save_lines(tx, books, AccQuotationLine, COL.QUOTATION_ID, quotation_id, lines, estimate=True)
+            await common.log(books, ACTION.UPDATED, ACC_SALES.TARGET_QUOTATION.format(number=row.number), tx)
+            return await get_quotation(books, quotation_id, tx)
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()
+
+
+async def set_status(books: Books, quotation_id: str, status: str) -> s.QuotationOut:
+    m = Meter(ACC_SALES.METER_QT_STATUS)
+    try:
+        async with db.transaction() as tx:
+            row = await _fetch(books, quotation_id, tx)
+            if row.status == ACC_SALES.QT_CONVERTED:
+                raise ConflictError(ACC_SALES.MSG_QT_CONVERTED)
+            await query.update(
+                AccQuotation, {COL.STATUS: status}, [query.eq(COL.ID, quotation_id)], actor=books.actor, tx=tx
+            )
+            await common.log(
+                books, ACTION.UPDATED, ACC_SALES.TARGET_QUOTATION.format(number=row.number), tx,
+                ACC_SALES.DETAIL_MARKED.format(status=status.lower()),
+            )  # fmt: skip
+            return await get_quotation(books, quotation_id, tx)
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()
+
+
+async def convert_to_invoice(books: Books, quotation_id: str) -> s.InvoiceOut:
+    """One click: copies customer, job and lines into a draft invoice (BR-SAL-02)."""
+    m = Meter(ACC_SALES.METER_QT_CONVERT)
+    try:
+        async with db.transaction() as tx:
+            row = await _fetch(books, quotation_id, tx)
+            if row.status == ACC_SALES.QT_CONVERTED:
+                raise ConflictError(ACC_SALES.MSG_QT_CONVERTED)
+            if row.status == ACC_SALES.QT_REJECTED:
+                raise ConflictError(ACC_SALES.MSG_QT_REJECTED)
+            customer = await common.get_customer(books, row.customer_id, tx)
+            today = common.today()
+            source = (await common.load_lines(books, AccQuotationLine, COL.QUOTATION_ID, [row.id], tx))[row.id]
+            lines = await common.build_lines(
+                tx, books, [s.LineIn(item_id=x.item_id, qty=x.qty, rate=x.rate) for x in source]
+            )
+            invoice_id = await invoice_service.insert_draft(
+                tx, books, customer_id=row.customer_id, date=today,
+                due_date=today + dt.timedelta(days=customer.payment_terms_days), job_id=row.job_id,
+                reference=row.reference or row.number, notes=row.notes, lines=lines, quotation_id=row.id,
+            )  # fmt: skip
+            await query.update(
+                AccQuotation,
+                {COL.STATUS: ACC_SALES.QT_CONVERTED, COL.INVOICE_ID: invoice_id},
+                [query.eq(COL.ID, row.id)],
+                actor=books.actor,
+                tx=tx,
+            )
+            await common.log(books, ACTION.CREATED, ACC_SALES.TARGET_DRAFT_FROM.format(number=row.number), tx)
+            return await invoice_service.get_invoice(books, invoice_id, tx)
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()

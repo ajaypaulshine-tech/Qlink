@@ -1,0 +1,124 @@
+# One service definition, one profile per environment:
+#   docker compose --profile local up --build -d     # this machine, + local PostgreSQL and Redis
+#   docker compose --profile dev   up --build -d
+#   docker compose --profile qa    up --build -d
+#   docker compose --profile prod  up --build -d
+#
+# Host paths come from variables so nothing machine-specific is committed.
+# Put them in a `.env.compose` next to this file (gitignored) or export them:
+#   OCI_CONFIG_DIR  host folder holding the OCI `config` file + its key .pem
+#   LOG_HOST_DIR    host folder for the app's log files
+#
+# GOTCHA ($ in passwords): Compose interpolates `$VAR` inside env_file values
+# too, so a password containing `$` is silently truncated in the container
+# (python-dotenv, used by `uv run`, does NOT do this). Either keep secrets in
+# OCI Vault (preferred), or override those keys in a Compose-only env file with
+# `$` written as `$$` -- never escape them in `.env` itself.
+
+# Compose project name: groups the containers, network and image under one name
+# instead of the folder name. Set COMPOSE_PROJECT_NAME per application.
+name: ${COMPOSE_PROJECT_NAME:-base-backend}
+
+x-api: &api
+  build:
+    context: .
+    dockerfile: Dockerfile
+  image: ${COMPOSE_IMAGE:-base-backend}:latest
+  restart: unless-stopped
+  environment:
+    OCI_CONFIG_PATH: /app/oci-config/config
+    LOG_DIR: /app/logs
+  volumes:
+    - ${LOG_HOST_DIR:-./logs}:/app/logs
+    - ${OCI_CONFIG_DIR:-./oci-config}:/app/oci-config:ro
+  networks:
+    - app_network
+
+services:
+  api-local:
+    <<: *api
+    profiles: [local]
+    container_name: ${COMPOSE_PROJECT_NAME:-base}-api-local
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      OCI_CONFIG_PATH: /app/oci-config/config
+      LOG_DIR: /app/logs
+      REDIS_URL: redis://redis:6379/0
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  # PostgreSQL for local work. The numbered scripts in src/db/postgres/ddl/ run, in name
+  # order, the FIRST time the data volume is empty (R11). To re-run them:
+  #   docker compose --profile local down -v     (drops the data volume)
+  # dev / qa / prod point POSTGRES_HOST at their own database in .env.dev / .env.qa / .env.prod.
+  postgres:
+    profiles: [local]
+    image: postgres:16-alpine
+    container_name: ${COMPOSE_PROJECT_NAME:-base}-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-app}
+      POSTGRES_USER: ${POSTGRES_USER:-app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.compose or export it}
+    ports:
+      - "${POSTGRES_HOST_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./src/db/postgres/ddl:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - app_network
+
+  redis:
+    profiles: [local]
+    image: redis:7.4-alpine
+    container_name: ${COMPOSE_PROJECT_NAME:-base}-redis
+    ports:
+      - "6379:6379"
+    networks:
+      - app_network
+
+  api-dev:
+    <<: *api
+    profiles: [dev]
+    container_name: ${COMPOSE_PROJECT_NAME:-base}-api-dev
+    ports:
+      - "${DEV_PORT:-9061}:8000"
+    env_file:
+      - .env.dev
+
+  api-qa:
+    <<: *api
+    profiles: [qa]
+    container_name: ${COMPOSE_PROJECT_NAME:-base}-api-qa
+    ports:
+      - "${QA_PORT:-8001}:8000"
+    env_file:
+      - .env.qa
+
+  api-prod:
+    <<: *api
+    profiles: [prod]
+    container_name: ${COMPOSE_PROJECT_NAME:-base}-api-prod
+    ports:
+      - "${PROD_PORT:-8000}:8000"
+    env_file:
+      - .env.prod
+
+volumes:
+  postgres_data:
+
+networks:
+  app_network:
+    driver: bridge

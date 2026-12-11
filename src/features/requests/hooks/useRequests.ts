@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { requestService } from '@/services/mock';
+import { requestService } from '@/services';
 import { attendanceKeys } from '@/features/attendance/hooks/useAttendance';
 import type { CreateRequestPayload, RequestActor, RequestFilters } from '@/types/request';
 

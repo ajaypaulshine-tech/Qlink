@@ -31,7 +31,7 @@ import {
   type ImportRow,
   type ItemInput,
   type PartyInput,
-} from '@/services/mock/accounts';
+} from '@/services/accounts';
 import type {
   CreditNoteInput,
   DeliveryNoteInput,

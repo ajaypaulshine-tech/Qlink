@@ -56,12 +56,24 @@ A sun / moon button in the top bar (and on the login page) switches between ligh
 
 ```bash
 git clone <repo-url>
-cd attendance-app
+cd Qlink
 npm install
 npm run dev
 ```
 
 The app will be available at `http://localhost:5173`
+
+### Talking to the backend
+
+The API lives in `backend/` (FastAPI + PostgreSQL + Redis; see `backend/README.md` to start it, default `http://localhost:8000`).
+Copy `.env.example` to `.env` and set:
+
+```
+VITE_API_BASE_URL=http://localhost:8000/api/v1
+VITE_USE_MOCK=false   # true = the in-memory mock, no backend needed
+```
+
+`src/services/index.ts` (Platform + Time) and `src/services/accounts.ts` (Accounts) choose between `services/mock` and `services/api`.
 
 ---
 

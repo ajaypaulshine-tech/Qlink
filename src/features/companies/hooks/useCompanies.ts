@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { companyService } from '@/services/mock';
+import { companyService } from '@/services';
 import type { CreateCompanyPayload, CreateSubCompanyPayload } from '@/types/company';
 import type { PaginationParams, FilterParams } from '@/types/common';
 

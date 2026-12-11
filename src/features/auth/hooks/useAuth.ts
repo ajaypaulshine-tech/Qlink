@@ -1,5 +1,5 @@
 import { useAuthStore } from '@/store/authStore';
-import { authService } from '@/features/auth/services/auth.service';
+import { authService } from '@/services';
 import type { LoginCredentials } from '@/types/auth';
 
 export function useAuth() {

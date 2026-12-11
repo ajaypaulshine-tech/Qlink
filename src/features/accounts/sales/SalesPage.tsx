@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/Input';
 import { DataTable, type Column } from '@/components/tables/DataTable';
 import { formatDate } from '@/utils/date';
 import type { CreditNote, DeliveryNote, Job, PartyWithBalance, Customer, Quotation, Receipt } from '@/types/accounts';
-import type { InvoiceView } from '@/services/mock/accounts';
+import type { InvoiceView } from '@/services/accounts';
 import {
   useCreditNotes,
   useCustomers,

@@ -20,7 +20,7 @@ import { codeField, optionalText, requiredText, LIMITS } from '@/lib/validation'
 import { formatKwd, sumFils, type Fils } from '@/lib/money';
 import { formatDate, todayISO } from '@/utils/date';
 import type { Account, Voucher } from '@/types/accounts';
-import type { BankLine, MoneyAccountView } from '@/services/mock/accounts';
+import type { BankLine, MoneyAccountView } from '@/services/accounts';
 import {
   useBankAccounts,
   useChart,

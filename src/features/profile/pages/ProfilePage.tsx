@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/Button';
 import { useToast } from '@/components/feedback/ToastContext';
 import { useAuthStore } from '@/store/authStore';
 import { useUser, useUpdateUser } from '@/features/users/hooks/useUsers';
-import { authService } from '@/features/auth/services/auth.service';
+import { authService } from '@/services';
 import { formatDate, formatDateTime } from '@/utils/date';
 import { ROLE_LABELS } from '@/config/permissions';
 import { personName, phoneField, newPasswordField } from '@/lib/validation';

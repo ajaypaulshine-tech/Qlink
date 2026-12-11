@@ -13,7 +13,7 @@ import { ErrorState } from '@/components/feedback/ErrorState';
 import { marginPercent, sumFils, toKwdString, type Fils } from '@/lib/money';
 import { cn } from '@/lib/utils';
 import { formatDate, todayISO } from '@/utils/date';
-import type { ReportSection } from '@/services/mock/accounts';
+import type { ReportSection } from '@/services/accounts';
 import { useAgeing, useAnalysis, useBalanceSheet, useJobCosting, useProfitAndLoss, useStockReport } from '../hooks/useAccounts';
 import { useAccountsAccess } from '../hooks/useAccountsAccess';
 import { ArabicText, DocStatus, Kwd, QtyText } from '../components/Money';

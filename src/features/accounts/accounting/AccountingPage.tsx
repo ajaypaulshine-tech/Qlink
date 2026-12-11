@@ -17,7 +17,7 @@ import { useToast } from '@/components/feedback/ToastContext';
 import { codeField, requiredText } from '@/lib/validation';
 import { formatDate, formatDateTime, todayISO } from '@/utils/date';
 import { sumFils } from '@/lib/money';
-import { resetAccountsState } from '@/services/mock/accounts';
+import { resetAccountsState } from '@/services/accounts';
 import { queryClient } from '@/lib/queryClient';
 import type { Account, AccountType, NumberSeries } from '@/types/accounts';
 import {

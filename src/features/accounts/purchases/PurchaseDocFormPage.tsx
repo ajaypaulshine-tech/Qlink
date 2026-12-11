@@ -11,7 +11,7 @@ import { ErrorState } from '@/components/feedback/ErrorState';
 import { useToast } from '@/components/feedback/ToastContext';
 import { todayISO, addDaysToDate } from '@/utils/date';
 import { formatKwd, lineAmount, sumFils } from '@/lib/money';
-import { isExpenseTarget } from '@/services/mock/accounts';
+import { isExpenseTarget } from '@/services/accounts';
 import type { DocLineInput } from '@/types/accounts';
 import { useBill, useBills, useChart, useCreatePurchaseReturn, useItems, useJobs, useSaveBill, useVendors } from '../hooks/useAccounts';
 import { LineItemsEditor } from '../components/LineItemsEditor';

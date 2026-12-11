@@ -1,0 +1,25 @@
+# Never send secrets or local state into the build context.
+# Secrets reach the container as mounted volumes / env vars (see docker-compose.yml).
+.env
+.env.*
+oci-config/
+.oci/
+*.pem
+*.key
+oci_api_key*
+certs/
+*.crt
+
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+logs/
+temp/
+tests/
+.git/
+.gitignore
+.vscode/
+.idea/

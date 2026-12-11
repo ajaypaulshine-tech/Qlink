@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { userService } from '@/services/mock';
+import { userService } from '@/services';
 import type { CreateUserPayload } from '@/types/user';
 import type { PaginationParams, FilterParams } from '@/types/common';
 

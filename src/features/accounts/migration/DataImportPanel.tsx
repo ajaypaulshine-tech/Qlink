@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/Badge';
 import { useToast } from '@/components/feedback/ToastContext';
 import { cn } from '@/lib/utils';
 import { formatKwd, formatQty, parseKwd, parseQty, type Fils } from '@/lib/money';
-import type { BalanceRow, ImportCheck, ImportKind, ImportRow, ItemRow, OpenDocRow, PartyRow } from '@/services/mock/accounts';
+import type { BalanceRow, ImportCheck, ImportKind, ImportRow, ItemRow, OpenDocRow, PartyRow } from '@/services/accounts';
 import { useCheckImport, useRunImport } from '../hooks/useAccounts';
 import { useAccountsAccess } from '../hooks/useAccountsAccess';
 import { downloadText, parseCsv, templateCsv } from './csv';

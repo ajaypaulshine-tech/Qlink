@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { employeeService } from '@/services/mock';
+import { employeeService } from '@/services';
 import type { CreateEmployeePayload } from '@/types/employee';
 import type { PaginationParams, FilterParams } from '@/types/common';
 

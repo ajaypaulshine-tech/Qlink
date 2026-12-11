@@ -1,0 +1,47 @@
+-- 01_att_company.sql
+-- Tenant company (legal entity); owns sub companies, departments and settings.
+
+CREATE TABLE ATT_COMPANY (
+    ID                            VARCHAR(64) NOT NULL,
+    NAME                          VARCHAR(200) NOT NULL,
+    CODE                          VARCHAR(50)  NOT NULL,
+    REGISTRATION_NUMBER           VARCHAR(100),
+    EMAIL                         VARCHAR(255),
+    PHONE                         VARCHAR(50),
+    ADDRESS                       VARCHAR(500),
+    CITY                          VARCHAR(100),
+    STATE                         VARCHAR(100),
+    COUNTRY                       VARCHAR(100),
+    LOGO_URL                      VARCHAR(1000),
+    STATUS                        VARCHAR(12)  DEFAULT 'ACTIVE' NOT NULL,
+    CREATED_BY              VARCHAR(255)  NOT NULL,
+    CREATION_DATE           TIMESTAMPTZ   DEFAULT now() NOT NULL,
+    LAST_UPDATED_BY         VARCHAR(255)  NOT NULL,
+    LAST_UPDATE_DATE        TIMESTAMPTZ   DEFAULT now() NOT NULL,
+    EFFECTIVE_START_DATE    TIMESTAMPTZ   DEFAULT now() NOT NULL,
+    EFFECTIVE_END_DATE      TIMESTAMPTZ,
+    CONSTRAINT ATT_COMPANY_PK PRIMARY KEY (ID),
+    CONSTRAINT ATT_COMPANY_CK1 CHECK (STATUS IN ('ACTIVE','INACTIVE'))
+);
+
+CREATE UNIQUE INDEX ATT_COMPANY_CODE_UX ON ATT_COMPANY (LOWER(CODE)) WHERE EFFECTIVE_END_DATE IS NULL;
+
+COMMENT ON TABLE  ATT_COMPANY IS 'Tenant company (legal entity); owns sub companies, departments and settings';
+COMMENT ON COLUMN ATT_COMPANY.ID IS 'Primary key (cmp-...)';
+COMMENT ON COLUMN ATT_COMPANY.NAME IS 'Company name';
+COMMENT ON COLUMN ATT_COMPANY.CODE IS 'Unique company code (case-insensitive, among active rows)';
+COMMENT ON COLUMN ATT_COMPANY.REGISTRATION_NUMBER IS 'Commercial registration number';
+COMMENT ON COLUMN ATT_COMPANY.EMAIL IS 'Contact email';
+COMMENT ON COLUMN ATT_COMPANY.PHONE IS 'Contact phone';
+COMMENT ON COLUMN ATT_COMPANY.ADDRESS IS 'Street address';
+COMMENT ON COLUMN ATT_COMPANY.CITY IS 'City';
+COMMENT ON COLUMN ATT_COMPANY.STATE IS 'State / governorate';
+COMMENT ON COLUMN ATT_COMPANY.COUNTRY IS 'Country';
+COMMENT ON COLUMN ATT_COMPANY.LOGO_URL IS 'Logo image URL';
+COMMENT ON COLUMN ATT_COMPANY.STATUS IS 'ACTIVE | INACTIVE';
+COMMENT ON COLUMN ATT_COMPANY.CREATED_BY IS 'User email, or SYSTEM';
+COMMENT ON COLUMN ATT_COMPANY.CREATION_DATE IS 'When the row was created';
+COMMENT ON COLUMN ATT_COMPANY.LAST_UPDATED_BY IS 'Audit: last updater';
+COMMENT ON COLUMN ATT_COMPANY.LAST_UPDATE_DATE IS 'Audit: last update';
+COMMENT ON COLUMN ATT_COMPANY.EFFECTIVE_START_DATE IS 'Audit: active from';
+COMMENT ON COLUMN ATT_COMPANY.EFFECTIVE_END_DATE IS 'Audit: NULL = active; set = soft-deleted';

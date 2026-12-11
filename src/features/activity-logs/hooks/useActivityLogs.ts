@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { activityLogService } from '@/services/mock';
+import { activityLogService } from '@/services';
 import type { ActivityLogFilters } from '@/types/activity';
 
 export const activityKeys = {

@@ -13,7 +13,7 @@ import { Select } from '@/components/ui/Select';
 import { Tabs } from '@/components/ui/Tabs';
 import { Avatar } from '@/components/ui/Avatar';
 import { useToast } from '@/components/feedback/ToastContext';
-import { reportService } from '@/services/mock';
+import { reportService } from '@/services';
 import { useAuthStore } from '@/store/authStore';
 import { useSubCompanyScope } from '@/hooks/useSubCompanyScope';
 import { useEmployees } from '@/features/employees/hooks/useEmployees';
@@ -369,7 +369,7 @@ export function ReportsPage() {
   async function handleDaily(data: DailyForm) {
     setGenerating('daily');
     try {
-      await reportService.exportDailyReport(data.date, {}, data.format as ExportFormat);
+      await reportService.exportDailyReport(data.date, { department: data.department || undefined }, data.format as ExportFormat);
       toast.success('Daily report exported', `${data.format} file ready`);
     } catch (err) { toast.error('Export failed', err instanceof Error ? err.message : ''); }
     finally { setGenerating(''); }
@@ -378,7 +378,7 @@ export function ReportsPage() {
   async function handleMonthly(data: MonthlyForm) {
     setGenerating('monthly');
     try {
-      await reportService.exportMonthlyReport(Number(data.month), Number(data.year), {}, data.format as ExportFormat);
+      await reportService.exportMonthlyReport(Number(data.month), Number(data.year), { department: data.department || undefined }, data.format as ExportFormat);
       toast.success('Monthly report exported');
     } catch (err) { toast.error('Export failed', err instanceof Error ? err.message : ''); }
     finally { setGenerating(''); }

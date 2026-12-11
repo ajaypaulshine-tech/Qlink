@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { shiftService } from '@/services/mock';
+import { shiftService } from '@/services';
 import type { CreateShiftPayload } from '@/types/shift';
 
 export const shiftKeys = {

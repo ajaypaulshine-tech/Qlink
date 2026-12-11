@@ -10,6 +10,8 @@ export interface ReportFilters {
   year?: number;
   employeeIds?: string[];
   departmentId?: string;
+  /** Department name; the daily and monthly reports narrow to it. */
+  department?: string;
   shiftId?: string;
   subCompanyId?: string;
   format?: ExportFormat;
