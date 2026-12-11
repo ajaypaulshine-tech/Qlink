@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { Download, Printer } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
 import { Tabs } from '@/components/ui/Tabs';
-import { Card, CardBody, CardHeader } from '@/components/ui/Card';
+import { Card, CardBody } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
@@ -29,8 +29,8 @@ const TABS = [
   { id: 'analysis', label: 'Sales & Purchase Analysis' },
 ];
 
-const TH = 'px-4 py-2.5';
-const TD = 'px-4 py-2';
+const TH = 'px-3 py-2.5 whitespace-nowrap first:pl-4 last:pr-4';
+const TD = 'px-3 py-2 first:pl-4 last:pr-4';
 const THEAD = 'bg-surface-50 text-left text-xs font-semibold uppercase tracking-wider text-surface-500';
 const yearStart = () => `${todayISO().slice(0, 4)}-01-01`;
 const qtyString = (q: number) => toKwdString(q);
@@ -79,24 +79,31 @@ function ReportCard({
 }) {
   return (
     <Card className="print:border-0 print:shadow-none">
-      <CardHeader
-        title={title}
-        subtitle={subtitle}
-        action={
-          <div className="flex flex-wrap items-end gap-2 print:hidden">
-            {controls}
+      {/* Title with export and print on one row; filters in their own row below. */}
+      <div className="card-header space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h3 className="font-semibold text-surface-900">{title}</h3>
+            {subtitle && <p className="mt-0.5 text-sm text-surface-500">{subtitle}</p>}
+          </div>
+          <div className="flex flex-shrink-0 gap-2 print:hidden">
             <Button variant="outline" size="sm" leftIcon={<Download className="h-4 w-4" />} onClick={onExport} disabled={!onExport}>Export CSV</Button>
             <Button variant="outline" size="sm" leftIcon={<Printer className="h-4 w-4" />} onClick={() => window.print()}>Print</Button>
           </div>
-        }
-      />
+        </div>
+        {controls && <div className="flex flex-wrap items-end gap-3 print:hidden">{controls}</div>}
+      </div>
       {children}
     </Card>
   );
 }
 
 function DateInput({ label, value, onChange, min, max }: { label: string; value: string; onChange: (v: string) => void; min?: string; max?: string }) {
-  return <Input type="date" value={value} min={min} max={max} onChange={(e) => e.target.value && onChange(e.target.value)} aria-label={label} className="w-40" />;
+  return (
+    <div className="w-full sm:w-44">
+      <Input label={label} type="date" value={value} min={min} max={max} onChange={(e) => e.target.value && onChange(e.target.value)} />
+    </div>
+  );
 }
 
 function DateRange({ from, to, setFrom, setTo }: { from: string; to: string; setFrom: (v: string) => void; setTo: (v: string) => void }) {
@@ -289,22 +296,27 @@ function AgeingReportView() {
     <ReportCard
       title={side === 'customers' ? 'Debtors ageing' : 'Creditors ageing'}
       subtitle={`As of ${formatDate(asOf)}`}
-      controls={<DateInput label="As of" value={asOf} onChange={setAsOf} />}
+      controls={
+        <>
+          <div>
+            <p className="form-label">Show</p>
+            <Tabs variant="pill" tabs={AGEING_SIDES} activeTab={side} onChange={(t) => setSide(t as 'customers' | 'vendors')} />
+          </div>
+          <DateInput label="As of" value={asOf} onChange={setAsOf} />
+        </>
+      }
       onExport={onExport}
     >
-      <div className="px-4 pt-3 print:hidden">
-        <Tabs variant="pill" tabs={AGEING_SIDES} activeTab={side} onChange={(t) => setSide(t as 'customers' | 'vendors')} />
-      </div>
       {isLoading ? <Loading /> : error || !data ? <Failed error={error} onRetry={refetch} /> : data.rows.length === 0 ? (
         <Empty>{side === 'customers' ? 'No customer owes anything on this date.' : 'Nothing owed to vendors on this date.'}</Empty>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[960px] text-sm tabular-nums">
+          <table className="w-full min-w-[900px] text-sm tabular-nums">
             <thead className={THEAD}>
               <tr>
                 <th className={TH}>Code</th>
                 <th className={TH}>Name</th>
-                <th className={TH}>Phone</th>
+                <th className={cn(TH, 'hidden 2xl:table-cell')}>Phone</th>
                 <th className={cn(TH, 'text-right')}>Current</th>
                 {labels.map((l) => <th key={l} className={cn(TH, 'text-right')}>{l}</th>)}
                 <th className={cn(TH, 'text-right')}>Unapplied</th>
@@ -315,9 +327,9 @@ function AgeingReportView() {
             <tbody className="divide-y divide-surface-100">
               {data.rows.map((r) => (
                 <tr key={r.partyId} className="cursor-pointer hover:bg-surface-50" onClick={() => navigate(partyPath(r.partyId))}>
-                  <td className={cn(TD, 'font-mono text-xs text-surface-500')}>{r.code}</td>
-                  <td className={cn(TD, 'font-medium')}>{r.name}</td>
-                  <td className={cn(TD, 'text-surface-500')}>{r.phone}</td>
+                  <td className={cn(TD, 'whitespace-nowrap font-mono text-xs text-surface-500')}>{r.code}</td>
+                  <td className={cn(TD, 'min-w-[180px] font-medium')}>{r.name}</td>
+                  <td className={cn(TD, 'hidden whitespace-nowrap text-surface-500 2xl:table-cell')}>{r.phone}</td>
                   <td className={cn(TD, 'text-right')}><Kwd value={r.current} muted /></td>
                   {r.buckets.map((b, i) => <td key={labels[i] ?? i} className={cn(TD, 'text-right')}><Kwd value={b} muted /></td>)}
                   <td className={cn(TD, 'text-right')}><Kwd value={r.unapplied} muted /></td>
@@ -328,11 +340,12 @@ function AgeingReportView() {
             </tbody>
             <tfoot>
               <tr className="bg-surface-50 font-semibold">
-                <td className={TH} colSpan={3}>Total</td>
+                <td className={TH} colSpan={2}>Total</td>
+                <td className={cn(TH, 'hidden 2xl:table-cell')} />
                 <td className={cn(TH, 'text-right')}><Kwd value={data.totals.current} /></td>
                 {data.totals.buckets.map((b, i) => <td key={labels[i] ?? i} className={cn(TH, 'text-right')}><Kwd value={b} /></td>)}
                 <td className={cn(TH, 'text-right')}><Kwd value={data.totals.unapplied} /></td>
-                <td className={cn(TH, 'text-right')}><Kwd value={data.totals.total} code /></td>
+                <td className={cn(TH, 'text-right')}><Kwd value={data.totals.total} /></td>
                 <td className={TH} />
               </tr>
             </tfoot>
@@ -394,7 +407,7 @@ function JobCostingReport() {
             <tbody className="divide-y divide-surface-100">
               {rows.map((r) => (
                 <tr key={r.jobId}>
-                  <td className={cn(TD, 'font-mono text-xs text-surface-500')}>{r.code}</td>
+                  <td className={cn(TD, 'whitespace-nowrap font-mono text-xs text-surface-500')}>{r.code}</td>
                   <td className={cn(TD, 'font-medium')}>{r.name}</td>
                   <td className={TD}>{r.customerName}</td>
                   <td className={TD}><DocStatus status={r.status} /></td>
@@ -468,7 +481,7 @@ function StockReportView() {
             <tbody className="divide-y divide-surface-100">
               {rows.map((r) => (
                 <tr key={r.itemId} className="cursor-pointer hover:bg-surface-50" onClick={() => navigate(`${ACC}/inventory/items/${r.itemId}`)}>
-                  <td className={cn(TD, 'font-mono text-xs text-surface-500')}>{r.code}</td>
+                  <td className={cn(TD, 'whitespace-nowrap font-mono text-xs text-surface-500')}>{r.code}</td>
                   <td className={cn(TD, 'font-medium')}>{r.nameEn}</td>
                   <td className={TD}><ArabicText>{r.nameAr}</ArabicText></td>
                   <td className={cn(TD, 'text-right')}><QtyText value={r.opening} uom={r.uom} /></td>
@@ -536,14 +549,17 @@ function AnalysisReport() {
       subtitle={`${formatDate(from)} to ${formatDate(to)}`}
       controls={
         <>
-          <Select options={SIDE_OPTIONS} value={side} onChange={(e) => setSide(e.target.value as 'sales' | 'purchases')} aria-label="Sales or purchases" className="w-36" />
-          <Select
-            options={[{ label: `By ${partyLabel.toLowerCase()}`, value: 'party' }, { label: 'By item', value: 'item' }]}
-            value={by}
-            onChange={(e) => setBy(e.target.value as 'party' | 'item')}
-            aria-label="Group by"
-            className="w-36"
-          />
+          <div className="w-full sm:w-40">
+            <Select label="Report" options={SIDE_OPTIONS} value={side} onChange={(e) => setSide(e.target.value as 'sales' | 'purchases')} />
+          </div>
+          <div className="w-full sm:w-44">
+            <Select
+              label="Group by"
+              options={[{ label: `By ${partyLabel.toLowerCase()}`, value: 'party' }, { label: 'By item', value: 'item' }]}
+              value={by}
+              onChange={(e) => setBy(e.target.value as 'party' | 'item')}
+            />
+          </div>
           <DateRange from={from} to={to} setFrom={setFrom} setTo={setTo} />
         </>
       }
