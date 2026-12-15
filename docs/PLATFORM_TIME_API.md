@@ -1,22 +1,21 @@
-# AttendanceIQ Platform and Time Management: Backend API Specification
+# Strata Platform and Time Management: Backend API Specification
 
 Version 1.0 · For the backend developer
 
 This document covers everything outside the Accounts package: sign-in, the multi-company platform (companies, sub companies, users, devices, modules, activity log, dashboards) and the Time Management module (employees, shifts, holidays, departments, attendance, requests, leave, reports). The Accounts package is specified separately in [ACCOUNTS_API.md](ACCOUNTS_API.md); both documents share the conventions in section 2.
 
-The frontend is fully built against an in-memory mock of this API (`src/services/mock/`). Every endpoint below maps to one mock function, and the mock contains the exact business rules the backend must enforce. When a rule here and the mock disagree, raise it; do not silently pick one.
+The API is implemented in `backend/` and the frontend calls it through `src/services/api/`. Where this document mentions "the mock", it means the in-browser prototype the rules were first written against; that prototype has been removed, and the backend is now the implementation. When a rule here and the backend disagree, raise it; do not silently pick one.
 
 ---
 
 ## 1. How integration works
 
-1. Implement the endpoints in this document.
-2. In the frontend, replace each mock function body with an `apiClient` call (`src/lib/axios.ts`, base URL from `VITE_API_BASE_URL`). Pages and hooks do not change.
-3. Switch `VITE_USE_MOCK=false`.
+1. The backend implements the endpoints in this document.
+2. Each frontend service in `src/services/api/` calls them through `apiClient` (`src/lib/axios.ts`, base URL from `VITE_API_BASE_URL`). Pages and hooks only use those services.
 
-| Mock module (frontend) | API resource |
+| Frontend service (`src/services/api/`) | API resource |
 |---|---|
-| `features/auth/services/auth.service.ts` | `/auth/*` |
+| `auth.service.ts` | `/auth/*` |
 | `company.service.ts` | `/companies`, `/sub-companies` |
 | `user.service.ts` | `/users` |
 | `device.service.ts` | `/devices` |
@@ -28,7 +27,7 @@ The frontend is fully built against an in-memory mock of this API (`src/services
 | `holiday.service.ts` | `/holidays` |
 | `employee.service.ts` | `/employees` |
 | `settings.service.ts` | `/attendance-settings` |
-| `attendance.service.ts`, `attendanceEngine.ts`, `utils/attendance.ts` | `/attendance/*` and the attendance engine (section 9) |
+| `attendance.service.ts` | `/attendance/*`; the engine (section 9) is `backend/src/app/api/attendance/engine.py` |
 | `manualAttendance.service.ts` | `/attendance/.../manual` |
 | `leaveMark.service.ts` | `/attendance/.../leave-mark` |
 | `request.service.ts` | `/requests`, `/leave-balances` |
@@ -51,6 +50,7 @@ The frontend is fully built against an in-memory mock of this API (`src/services
 | `SUPER_ADMIN_VIEWER` | Platform | Read-only Super Admin. **Every non-GET request returns `403 READ_ONLY_ACCOUNT`.** Only a `SUPER_ADMIN` creates one; it is never tied to a company. |
 | `ADMIN` | One company (all its sub companies) | Runs the company: employees, shifts, holidays, attendance, approves requests, HR users, configuration. Can narrow every screen to one sub company. |
 | `HR` | One sub company | Day-to-day attendance work in their own sub company. Raises requests; cannot approve them. |
+| `ACCOUNTANT` | One company | Works only in the Accounts package (see ACCOUNTS_API.md 2.2). Every other endpoint returns `403`, except their own `/auth/*` and reading their company's modules and logo. Created by an Admin or Super Admin. |
 
 ### 2.3 Permission matrix
 | Permission | SUPER_ADMIN | VIEWER | ADMIN | HR |
@@ -61,8 +61,8 @@ The frontend is fully built against an in-memory mock of this API (`src/services
 | Sub companies: create, update, activate/deactivate | ✓ | | | |
 | Devices: view | ✓ | ✓ | allocated to own company | |
 | Devices: create, update, allocate, deallocate | ✓ | | | |
-| Users (Admin and HR): view | ✓ | ✓ | HR of own company | |
-| Users: create, update | ✓ (any role except `SUPER_ADMIN`) | | HR of own company only | |
+| Users (Admin, HR, Accountant): view | ✓ | ✓ | HR and Accountants of own company | |
+| Users: create, update | ✓ (any role except `SUPER_ADMIN`) | | HR and Accountants of own company only | |
 | Employees: view, create, update | view only | view only | ✓ | ✓ |
 | Shifts, holidays, departments, attendance settings: manage | view only | view only | ✓ | ✓ |
 | Attendance: view, manual entries, leave marks | view only | view only | ✓ | ✓ |
@@ -141,9 +141,9 @@ Every write records an activity entry (section 4.7): who, role, action, module, 
 `user`: `{ id, email, firstName, lastName, role, companyId, companyName, subCompanyId, subCompanyName, isActive }`.
 
 Login rules (in this order):
-1. Unknown email or wrong password: `401 "Invalid email or password"` (same message for both).
-2. User `INACTIVE`: `403 "Account is inactive. Contact your administrator."`
-3. User's company or sub company `INACTIVE`: `403 "Your organisation is inactive. Contact your administrator."`
+1. Unknown email or wrong password: `401 "That email and password don't match. Check them and try again."` (same message for both).
+2. User `INACTIVE`: `403 "Your account is switched off. Ask your administrator to turn it back on."`
+3. User's company or sub company `INACTIVE`: `403 "Your company's workspace is paused. Ask your administrator to reactivate it."`
 
 Email match is case-insensitive and trimmed. Change password: wrong current password `400 "Current password is incorrect"`; same as current `400 "New password must be different from the current one"`. Log `UPDATED · Users · Own password`. Super Admin roles have no profile page and do not use this endpoint.
 
@@ -360,9 +360,10 @@ Per company.
 
 ```json
 { "lateGracePeriodMinutes": 15, "earlyOutThresholdMinutes": 15, "minimumWorkingHoursEnabled": false,
-  "overtimeThresholdMinutes": 30, "overtimeEnabled": true, "autoAbsent": false }
+  "overtimeThresholdMinutes": 30, "overtimeEnabled": true, "autoAbsent": false,
+  "casualLeaveDays": 12, "sickLeaveDays": 10, "earnedLeaveDays": 15 }
 ```
-Values shown are the defaults. Changing settings, a shift's timings or an employee's shift **changes how past days are computed** (the mock recomputes history). See D6.
+Values shown are the defaults. The three leave fields are each employee's yearly allowance (0 to 366); a leave request beyond what is left returns `409`, and unpaid leave has no limit. Changing settings, a shift's timings or an employee's shift **changes how past days are computed** (the mock recomputes history). See D6.
 
 ---
 
@@ -494,7 +495,7 @@ Create body: `{ type, employeeId, date, endDate?, punches?, leaveType?, reason }
                 "EARNED": { "total": 15, "used": 0, "pending": 0 },
                 "UNPAID": { "used": 0, "pending": 0 } } }
 ```
-`used` = approved leave days charged to that year, `pending` = pending ones. Quotas are fixed in the mock (12 / 10 / 15); see D8.
+`used` = approved leave days charged to that year, `pending` = pending ones. `total` is the company's yearly allowance from attendance settings (5.5), and `null` for unpaid leave; see D8.
 
 ---
 
@@ -593,7 +594,7 @@ Large reports may run asynchronously (`202` plus a download link); the frontend 
 | D5 | Punches on a weekly off or holiday are computed as a normal working day. Whether those hours are all overtime is for the client to confirm. |
 | D6 | Changing shift timings, an employee's shift or settings recomputes past days (as the mock does). Alternative: freeze days older than a lock date. Payroll users usually want a lock. |
 | D7 | No rows before an employee's first day (later of joining date and record creation). |
-| D8 | Leave quotas are fixed 12 casual / 10 sick / 15 earned per calendar year. Should become a per-company setting, with carry-forward rules if needed. |
+| D8 | Leave quotas are a per-company setting (attendance settings, default 12 casual / 10 sick / 15 earned per calendar year). Open: per-employee overrides and carry-forward rules, if needed. |
 | D9 | A device is `OFFLINE` after 5 minutes without a heartbeat. |
 | D10 | Punch direction alternates IN, OUT within a day unless the device sends a reliable flag. |
 | D11 | Overnight shift punches belong to the start date, up to shift end plus 4 hours. |

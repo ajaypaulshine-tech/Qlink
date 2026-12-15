@@ -97,9 +97,9 @@ export function DevicesPage() {
     { key: 'status', header: 'Status', sortable: true, sortValue: (r) => r.status, accessor: (r) => <StatusBadge status={r.status} />, width: '120px' },
     { key: 'lastSeen', header: 'Last Seen', sortable: true, sortValue: (r) => r.lastSeen, accessor: (r) => r.lastSeen ? <span className="text-xs">{formatDateTime(r.lastSeen)}</span> : '—' },
     {
-      key: 'actions', header: 'Actions', width: '150px',
+      key: 'actions', align: 'right', header: 'Actions', width: '150px',
       accessor: (row) => (
-        <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center gap-1 justify-end" onClick={(e) => e.stopPropagation()}>
           <button onClick={() => navigate(`${basePath}/devices/${row.id}`)} title="View details" className="p-1.5 rounded-lg text-surface-400 hover:text-brand-600 hover:bg-brand-50 transition-colors"><Eye className="h-4 w-4" /></button>
           {canUpdate && (
             <button onClick={() => { setEditDevice(row); setFormOpen(true); }} title="Edit" className="p-1.5 rounded-lg text-surface-400 hover:text-brand-600 hover:bg-brand-50 transition-colors"><Pencil className="h-4 w-4" /></button>

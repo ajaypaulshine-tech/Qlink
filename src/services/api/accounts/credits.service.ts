@@ -1,8 +1,8 @@
 import { get, post } from '../http';
 import { fromFils, toFils, unwrap } from './convert';
-import type { ApplyCreditInput, AvailableCredit } from '../../mock/accounts';
+import type { ApplyCreditInput, AvailableCredit } from '@/types/accounts';
 
-/** Applying unused credit over HTTP: same signatures as services/mock/accounts/credits.service.ts. */
+/** Applying unused credit over HTTP. */
 
 const BASE = '/accounts';
 

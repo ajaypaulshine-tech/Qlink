@@ -1,3 +1,5 @@
+import type { LeaveType } from './request';
+
 export type AttendanceStatus =
   | 'PRESENT'
   | 'ABSENT'
@@ -117,4 +119,31 @@ export interface DailyAttendanceStats {
   holiday: number;
   weeklyOff: number;
   overtimeMinutes: number;
+}
+
+export interface ManualAttendancePayload {
+  employeeId: string;
+  date: string; // "YYYY-MM-DD"
+  punches: ManualPunchEntry[];
+  reason: string;
+  source?: ManualSource;
+  /** Display name of whoever is making the entry. */
+  by?: string;
+}
+
+export interface ManualEntry {
+  employeeId: string;
+  date: string;
+  entries: ManualPunchEntry[];
+  reason: string;
+  source: ManualSource;
+  by: string;
+  at: string;
+}
+
+export interface MarkLeavePayload {
+  employeeId: string;
+  date: string; // "YYYY-MM-DD"
+  leaveType: LeaveType;
+  reason: string;
 }

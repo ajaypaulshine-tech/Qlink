@@ -10,8 +10,7 @@ import { hasPermission } from '@/utils/permissions';
 import { formatDateTime } from '@/utils/date';
 import type { AttendanceRequest } from '@/types/request';
 import { useReviewRequest, useCancelRequest } from '../hooks/useRequests';
-import { REQUEST_TYPE_LABEL, REQUEST_TYPE_VARIANT, requestDateLabel, requestSummary } from '../utils';
-import { isOwnRequest } from '@/services/mock/request.service';
+import { REQUEST_TYPE_LABEL, REQUEST_TYPE_VARIANT, isOwnRequest, requestDateLabel, requestSummary } from '../utils';
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (

@@ -5,6 +5,7 @@ import { EmptyState } from '@/components/feedback/EmptyState';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { Pagination } from '@/components/ui/Pagination';
 import { SortableTh } from '@/components/ui/SortableTh';
+import { ALIGN_CLASS, columnAlign, type Align } from './align';
 import { compareForSort, type SortDir } from '@/lib/sort';
 import { Search } from 'lucide-react';
 
@@ -22,6 +23,11 @@ export interface Column<T> {
   width?: string;
   className?: string;
   headerClassName?: string;
+  /**
+   * Applied to the header and every cell, so they always line up. Defaults to what `className` or
+   * `headerClassName` says; numbers, amounts and actions are `right`.
+   */
+  align?: Align;
 }
 
 interface DataTableProps<T> {
@@ -162,11 +168,12 @@ export function DataTable<T>({
                     onSort={handleSort}
                     className={col.headerClassName}
                     width={col.width}
+                    align={columnAlign(col)}
                   />
                 ) : (
                   <th
                     key={col.key}
-                    className={cn('table-th', col.headerClassName)}
+                    className={cn('table-th', ALIGN_CLASS[columnAlign(col)], col.headerClassName)}
                     style={col.width ? { width: col.width } : undefined}
                   >
                     {col.header}
@@ -203,7 +210,7 @@ export function DataTable<T>({
                   {columns.map((col) => (
                     <td
                       key={col.key}
-                      className={cn('table-td', compact && 'py-2', col.className)}
+                      className={cn('table-td', compact && 'py-2', ALIGN_CLASS[columnAlign(col)], col.className)}
                     >
                       {typeof col.accessor === 'function'
                         ? col.accessor(row)

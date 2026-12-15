@@ -5,7 +5,7 @@ import { PageHeader } from '@/components/common/PageHeader';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { Skeleton } from '@/components/ui/Skeleton';
+import { PageLoader } from '@/components/feedback/PageLoader';
 import { DataTable, type Column } from '@/components/tables/DataTable';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { useToast } from '@/components/feedback/ToastContext';
@@ -111,7 +111,7 @@ export function AdjustmentFormPage() {
                 <th className="px-3 py-2.5 text-right">Difference</th>
                 <th className="px-3 py-2.5 w-32 text-right">Cost (additions)</th>
                 <th className="px-3 py-2.5 text-right">Value</th>
-                <th className="px-3 py-2.5 w-10" aria-label="Remove" />
+                <th className="px-3 py-2.5 w-10 text-right" aria-label="Remove" />
               </tr>
             </thead>
             <tbody className="divide-y divide-surface-100">
@@ -129,21 +129,21 @@ export function AdjustmentFormPage() {
                       {item && <ArabicText className="mt-1 block text-xs text-surface-500">{item.nameAr}</ArabicText>}
                     </td>
                     <td className="px-3 py-2.5 text-right">{item ? <QtyText value={item.stockQty} uom={item.uom} /> : '-'}</td>
-                    <td className="px-3 py-2">
+                    <td className="px-3 py-2 text-right">
                       <DecimalInput kind="qty" value={l.counted ?? 0} onValueChange={(counted) => update(l.key, { counted })} disabled={!item}
                         aria-label={`Line ${idx + 1} counted quantity`} className="text-sm" />
                     </td>
                     <td className={`px-3 py-2.5 text-right font-medium tabular-nums ${diff > 0 ? 'text-success-700' : diff < 0 ? 'text-danger-600' : 'text-surface-400'}`}>
                       {diff > 0 ? '+' : ''}{formatQty(diff)}
                     </td>
-                    <td className="px-3 py-2">
+                    <td className="px-3 py-2 text-right">
                       {diff > 0 ? (
                         <DecimalInput value={l.unitCost ?? (item?.avgCost || item?.purchasePrice || 0)} onValueChange={(unitCost) => update(l.key, { unitCost })}
                           aria-label={`Line ${idx + 1} unit cost`} className="text-sm" />
                       ) : <p className="pt-2 text-right text-xs text-surface-400">{item ? 'Average cost' : '-'}</p>}
                     </td>
                     <td className="px-3 py-2.5 text-right"><Kwd value={lineValue(l)} /></td>
-                    <td className="px-2 py-2">
+                    <td className="px-2 py-2 text-right">
                       <button type="button" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} disabled={lines.length === 1}
                         className="p-1.5 rounded-lg text-surface-400 hover:text-danger-600 hover:bg-danger-50 disabled:opacity-30" aria-label={`Remove line ${idx + 1}`}>
                         <Trash2 className="h-4 w-4" />
@@ -185,7 +185,7 @@ export function AdjustmentViewPage() {
   const cancel = useCancelAdjustment();
   const [cancelOpen, setCancelOpen] = useState(false);
 
-  if (isLoading) return <div className="page-container"><Skeleton className="h-64" /></div>;
+  if (isLoading) return <PageLoader />;
   if (error || !adj) return <div className="page-container"><ErrorState title="Adjustment not found" message={(error as Error | null)?.message} onRetry={refetch} /></div>;
 
   return (

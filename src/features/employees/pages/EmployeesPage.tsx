@@ -85,9 +85,9 @@ export function EmployeesPage() {
     { key: 'joiningDate', header: 'Joining Date', sortable: true, sortValue: (r) => r.joiningDate, accessor: (r) => formatDate(r.joiningDate), width: '120px' },
     { key: 'status', header: 'Status', sortable: true, sortValue: (r) => r.status, accessor: (r) => <StatusBadge status={r.status} />, width: '100px' },
     {
-      key: 'actions', header: 'Actions', width: '110px',
+      key: 'actions', align: 'right', header: 'Actions', width: '110px',
       accessor: (row) => (
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1 justify-end">
           <button onClick={(e) => { e.stopPropagation(); navigate(`${basePath}/employees/${row.id}`); }}
             className="p-1.5 rounded-lg text-surface-400 hover:text-brand-600 hover:bg-brand-50 transition-colors"><Eye className="h-4 w-4" /></button>
           <button onClick={(e) => { e.stopPropagation(); setEditEmp(row); setFormOpen(true); }}

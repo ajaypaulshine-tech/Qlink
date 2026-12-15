@@ -118,11 +118,11 @@ export function DepartmentsPage() {
       ),
     },
     {
-      key: 'actions',
+      key: 'actions', align: 'right',
       header: 'Actions',
       width: '110px',
       accessor: (row) => (
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1 justify-end">
           <button
             onClick={(e) => { e.stopPropagation(); openEdit(row); }}
             className="p-1.5 rounded-lg text-surface-400 hover:text-brand-600 hover:bg-brand-50 transition-colors"

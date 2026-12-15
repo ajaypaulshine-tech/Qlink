@@ -8,7 +8,8 @@ import { Card, CardHeader, CardBody } from '@/components/ui/Card';
 import { StatCard } from '@/components/ui/StatCard';
 import { StatusBadge, Badge } from '@/components/ui/Badge';
 import { Tabs } from '@/components/ui/Tabs';
-import { Skeleton } from '@/components/ui/Skeleton';
+import { TableSkeleton } from '@/components/ui/Skeleton';
+import { PageLoader } from '@/components/feedback/PageLoader';
 import { ConfirmDialog } from '@/components/ui/Dialog';
 import { DataTable, type Column } from '@/components/tables/DataTable';
 import { DetailRow } from '@/components/common/DetailRow';
@@ -60,11 +61,7 @@ export function CompanyDetailPage() {
 
   if (isLoading) {
     return (
-      <div className="page-container space-y-4">
-        <Skeleton className="h-8 w-48" />
-        <Skeleton className="h-28" />
-        <Skeleton className="h-64" />
-      </div>
+      <PageLoader />
     );
   }
   if (error || !company) {
@@ -89,9 +86,9 @@ export function CompanyDetailPage() {
       ),
     },
     { key: 'city', header: 'Location', sortable: true, sortValue: (r) => r.city, accessor: (r) => <span className="text-sm">{[r.city, r.state].filter(Boolean).join(', ') || '—'}</span> },
-    { key: 'employees', header: 'Employees', sortable: true, sortValue: (r) => r.employeeCount, width: '100px', accessor: (r) => <span className="font-medium">{r.employeeCount}</span> },
-    { key: 'devices', header: 'Devices', sortable: true, sortValue: (r) => r.deviceCount, width: '90px', accessor: (r) => <span className="font-medium">{r.deviceCount}</span> },
-    { key: 'hr', header: 'HR Users', sortable: true, sortValue: (r) => r.hrCount, width: '90px', accessor: (r) => <span className="font-medium">{r.hrCount}</span> },
+    { key: 'employees', header: 'Employees', align: 'right', sortable: true, sortValue: (r) => r.employeeCount, width: '100px', accessor: (r) => <span className="font-medium">{r.employeeCount}</span> },
+    { key: 'devices', header: 'Devices', align: 'right', sortable: true, sortValue: (r) => r.deviceCount, width: '90px', accessor: (r) => <span className="font-medium">{r.deviceCount}</span> },
+    { key: 'hr', header: 'HR Users', align: 'right', sortable: true, sortValue: (r) => r.hrCount, width: '90px', accessor: (r) => <span className="font-medium">{r.hrCount}</span> },
     { key: 'status', header: 'Status', sortable: true, sortValue: (r) => r.status, width: '100px', accessor: (r) => <StatusBadge status={r.status} /> },
   ];
 
@@ -202,7 +199,7 @@ export function CompanyDetailPage() {
           <Card>
             <CardHeader title="Administrators" subtitle="Company-level Admin users" />
             <CardBody className="p-0 divide-y divide-surface-50">
-              {loadingUsers ? <Skeleton className="h-20 m-4" /> : users.filter((u) => u.role === 'ADMIN').length === 0 ? (
+              {loadingUsers ? <TableSkeleton rows={2} columns={4} /> : users.filter((u) => u.role === 'ADMIN').length === 0 ? (
                 <p className="text-sm text-surface-400 text-center py-8">No Admin assigned yet</p>
               ) : users.filter((u) => u.role === 'ADMIN').map((u) => (
                 <button key={u.id} onClick={() => setViewUser(u)} className="w-full flex items-center justify-between gap-3 px-5 py-3 text-left hover:bg-surface-50 transition-colors">

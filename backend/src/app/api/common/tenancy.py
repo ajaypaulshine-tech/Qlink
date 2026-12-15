@@ -24,11 +24,11 @@ def scope_conds(
 ) -> list[Cond | None]:
     """The caller's tenant filter plus optional narrowing.
 
-    Platform roles: no restriction. ADMIN: their company. HR: their sub company (and company).
+    Platform roles: no restriction. ADMIN, ACCOUNTANT: their company. HR: their sub company (and company).
     Pass `sub_company_column=None` for company-level data (departments, settings).
     """
     conds: list[Cond | None] = []
-    if caller.role == ROLE.ADMIN:
+    if caller.role in ROLE.COMPANY_WIDE:
         conds.append(query.eq(company_column, caller.company_id))
     elif caller.role == ROLE.HR:
         conds.append(query.eq(company_column, caller.company_id))

@@ -64,15 +64,15 @@ export function SubCompaniesPage() {
     },
     { key: 'companyName', header: 'Parent Company', sortable: true, sortValue: (r) => r.companyName, accessor: (r) => <span className="text-sm">{r.companyName}</span> },
     { key: 'location', header: 'Location', accessor: (r) => <span className="text-sm text-surface-600">{[r.city, r.state].filter(Boolean).join(', ') || '—'}</span> },
-    { key: 'employeeCount', header: 'Employees', sortable: true, sortValue: (r) => r.employeeCount, accessor: (r) => <span className="font-medium">{r.employeeCount}</span>, width: '100px' },
-    { key: 'deviceCount', header: 'Devices', sortable: true, sortValue: (r) => r.deviceCount, accessor: (r) => <span className="font-medium">{r.deviceCount}</span>, width: '80px' },
-    { key: 'hrCount', header: 'HR Users', sortable: true, sortValue: (r) => r.hrCount, accessor: (r) => <span className="font-medium">{r.hrCount}</span>, width: '90px' },
+    { key: 'employeeCount', header: 'Employees', align: 'right', sortable: true, sortValue: (r) => r.employeeCount, accessor: (r) => <span className="font-medium">{r.employeeCount}</span>, width: '100px' },
+    { key: 'deviceCount', header: 'Devices', align: 'right', sortable: true, sortValue: (r) => r.deviceCount, accessor: (r) => <span className="font-medium">{r.deviceCount}</span>, width: '80px' },
+    { key: 'hrCount', header: 'HR Users', align: 'right', sortable: true, sortValue: (r) => r.hrCount, accessor: (r) => <span className="font-medium">{r.hrCount}</span>, width: '90px' },
     { key: 'status', header: 'Status', sortable: true, sortValue: (r) => r.status, accessor: (r) => <StatusBadge status={r.status} />, width: '100px' },
     { key: 'createdAt', header: 'Created', sortable: true, sortValue: (r) => r.createdAt, accessor: (r) => formatDate(r.createdAt), width: '120px' },
     {
-      key: 'actions', header: 'Actions', width: '110px',
+      key: 'actions', align: 'right', header: 'Actions', width: '110px',
       accessor: (row) => (
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1 justify-end">
           <button onClick={(e) => { e.stopPropagation(); navigate(`/super-admin/sub-companies/${row.id}`); }} className="p-1.5 rounded-lg text-surface-400 hover:text-brand-600 hover:bg-brand-50 transition-colors" title="View details">
             <Eye className="h-4 w-4" />
           </button>

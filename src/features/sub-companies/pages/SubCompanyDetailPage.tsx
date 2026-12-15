@@ -9,7 +9,8 @@ import { StatCard } from '@/components/ui/StatCard';
 import { StatusBadge, Badge } from '@/components/ui/Badge';
 import { Avatar } from '@/components/ui/Avatar';
 import { Tabs } from '@/components/ui/Tabs';
-import { Skeleton } from '@/components/ui/Skeleton';
+import { TableSkeleton } from '@/components/ui/Skeleton';
+import { PageLoader } from '@/components/feedback/PageLoader';
 import { ConfirmDialog } from '@/components/ui/Dialog';
 import { DataTable, type Column } from '@/components/tables/DataTable';
 import { DetailRow } from '@/components/common/DetailRow';
@@ -85,9 +86,7 @@ export function SubCompanyDetailPage() {
 
   if (isLoading) {
     return (
-      <div className="page-container space-y-4">
-        <Skeleton className="h-8 w-48" /><Skeleton className="h-28" /><Skeleton className="h-64" />
-      </div>
+      <PageLoader />
     );
   }
   if (error || !sub) {
@@ -243,7 +242,7 @@ export function SubCompanyDetailPage() {
           <Card className="lg:col-span-3">
             <CardHeader title="Employees by Department" />
             <CardBody>
-              {loadingEmp ? <Skeleton className="h-16" /> : departments.length === 0 ? (
+              {loadingEmp ? <TableSkeleton rows={2} columns={3} /> : departments.length === 0 ? (
                 <p className="text-sm text-surface-400 text-center py-4">No employees in this sub company yet</p>
               ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">

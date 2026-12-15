@@ -16,6 +16,7 @@ export { DeliveryNoteFormPage, DeliveryNoteViewPage } from './sales/DeliveryNote
 export { CustomerStatementPage } from './sales/CustomerStatementPage';
 export { PurchasesPage } from './purchases/PurchasesPage';
 export { VendorPaymentFormPage, VendorPaymentViewPage } from './purchases/VendorPaymentPages';
+export { PurchaseOrderFormPage, PurchaseOrderViewPage } from './purchases/PurchaseOrderPages';
 export { VendorStatementPage } from './purchases/VendorStatementPage';
 export { InventoryPage, ItemLedgerPage } from './inventory/InventoryPages';
 export { AdjustmentFormPage, AdjustmentViewPage } from './inventory/AdjustmentPages';

@@ -1,7 +1,5 @@
-import { useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { moduleService } from '@/services';
-import { MODULES_STORAGE_KEY } from '@/services/mock/module.service';
 import { useAuthStore } from '@/store/authStore';
 import { isSuperAdminRole } from '@/config/permissions';
 import { isFeatureOn, isModuleOn, type CompanyModules, type FeatureKey, type ModuleKey } from '@/config/modules';
@@ -21,18 +19,6 @@ export function useCompanyModules(companyId: string | undefined) {
     staleTime: 0,
     refetchOnWindowFocus: true,
   });
-}
-
-/** Re-checks module access in this tab as soon as a Super Admin changes it in another tab. */
-export function useModuleChangesFromOtherTabs() {
-  const qc = useQueryClient();
-  useEffect(() => {
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === MODULES_STORAGE_KEY) qc.invalidateQueries({ queryKey: moduleKeys.all });
-    };
-    window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
-  }, [qc]);
 }
 
 export function useUpdateCompanyModules() {

@@ -8,6 +8,7 @@ import datetime as dt
 from src.app.api.attendance import service as attendance
 from src.app.api.attendance.manual import clean_pairs
 from src.app.api.attendance.schemas import ManualIn, ManualPair
+from src.app.api.attendance_settings import service as attendance_settings
 from src.app.api.common import activity, modules, tenancy
 from src.app.api.requests import leave as leaves
 from src.app.api.requests.schemas import CancelIn, RequestIn, RequestListParams, ReviewIn
@@ -204,9 +205,12 @@ async def used_and_pending(employee_id: str, leave_type: str, year: int) -> tupl
 
 
 async def _check_balance(employee: Employee, leave_type: str, days: list[dt.date]) -> None:
+    quota = (await attendance_settings.load(employee.company_id)).quota(leave_type)
+    if quota is None:
+        return
     for year, wanted in leaves.charged_by_year(days).items():
         used, pending = await used_and_pending(employee.id, leave_type, year)
-        left = LEAVES.QUOTAS[leave_type] - used - pending
+        left = quota - used - pending
         if wanted > left:
             raise ConflictError(REQ.MSG_BALANCE.format(left=max(left, 0), leave_type=leave_type.lower(), year=year))
 

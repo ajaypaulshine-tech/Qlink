@@ -106,6 +106,8 @@ export default {
       },
       fontFamily: {
         arabic: ['"Noto Naskh Arabic"', 'Tahoma', 'sans-serif'],
+        // The Strata wordmark (logo name), never body text.
+        brand: ['Outfit', 'Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
         sans: [
           'Inter',
           'ui-sans-serif',

@@ -54,10 +54,10 @@ async def list_companies(caller: Caller, params: ListParams) -> Page[Company]:
 
 
 async def get_company(caller: Caller, company_id: str) -> Company:
-    """Platform roles read any company; an Admin only their own (else 404)."""
+    """Platform roles read any company; company users only their own (else 404)."""
     m = Meter(COMPANIES.METER_GET)
     try:
-        if caller.role == ROLE.ADMIN and company_id != caller.company_id:
+        if not caller.is_platform and company_id != caller.company_id:
             raise tenancy.not_found(COMPANIES.LABEL)
         row = await query.fetch_one(Company, [query.eq(COL.ID, company_id)])
         if row is None:

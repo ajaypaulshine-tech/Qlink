@@ -6,7 +6,8 @@ import { StatusBadge, Badge } from '@/components/ui/Badge';
 import { Avatar } from '@/components/ui/Avatar';
 import { Card, CardHeader, CardBody } from '@/components/ui/Card';
 import { Tabs } from '@/components/ui/Tabs';
-import { Skeleton } from '@/components/ui/Skeleton';
+import { TableSkeleton } from '@/components/ui/Skeleton';
+import { PageLoader } from '@/components/feedback/PageLoader';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { useEmployee } from '../hooks/useEmployees';
 import { useEmployeeMonthlyAttendance } from '@/features/attendance/hooks/useAttendance';
@@ -59,15 +60,7 @@ export function EmployeeDetailPage() {
     finally { setGenerating(''); }
   }
 
-  if (isLoading) return (
-    <div className="page-container space-y-4">
-      <Skeleton className="h-8 w-48" />
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <Skeleton className="h-64" />
-        <Skeleton className="h-64 lg:col-span-2" />
-      </div>
-    </div>
-  );
+  if (isLoading) return <PageLoader />;
 
   if (error || !employee) return (
     <div className="page-container">
@@ -142,7 +135,7 @@ export function EmployeeDetailPage() {
         <Card>
           <CardHeader title={`Attendance — ${new Date(year, month - 1).toLocaleDateString('en', { month: 'long', year: 'numeric' })}`} />
           <CardBody className="p-0">
-            {loadingAtt ? <Skeleton className="h-48 m-4" /> : (
+            {loadingAtt ? <TableSkeleton rows={6} columns={5} /> : (
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
@@ -151,8 +144,8 @@ export function EmployeeDetailPage() {
                       <SortableTh label="Shift" sortKey="shiftName" activeKey={attSortKey} dir={attSortDir} onSort={onAttSort} />
                       <SortableTh label="Punch In" sortKey="firstPunchIn" activeKey={attSortKey} dir={attSortDir} onSort={onAttSort} />
                       <SortableTh label="Punch Out" sortKey="lastPunchOut" activeKey={attSortKey} dir={attSortDir} onSort={onAttSort} />
-                      <SortableTh label="Working" sortKey="workingMinutes" activeKey={attSortKey} dir={attSortDir} onSort={onAttSort} />
-                      <SortableTh label="Late" sortKey="lateMinutes" activeKey={attSortKey} dir={attSortDir} onSort={onAttSort} />
+                      <SortableTh label="Working" sortKey="workingMinutes" activeKey={attSortKey} dir={attSortDir} onSort={onAttSort} className="text-right" />
+                      <SortableTh label="Late" sortKey="lateMinutes" activeKey={attSortKey} dir={attSortDir} onSort={onAttSort} className="text-right" />
                       <SortableTh label="Status" sortKey="status" activeKey={attSortKey} dir={attSortDir} onSort={onAttSort} />
                     </tr>
                   </thead>
@@ -165,8 +158,8 @@ export function EmployeeDetailPage() {
                         <td className="table-td text-surface-600">{r.shiftName}</td>
                         <td className="table-td">{r.firstPunchIn ? formatTime(r.firstPunchIn) : '—'}</td>
                         <td className="table-td">{r.lastPunchOut ? formatTime(r.lastPunchOut) : '—'}</td>
-                        <td className="table-td font-mono text-xs">{minutesToDisplay(r.workingMinutes)}</td>
-                        <td className="table-td text-xs">{r.lateMinutes > 0 ? <span className="text-warning-600">{minutesToDisplay(r.lateMinutes)}</span> : '—'}</td>
+                        <td className="table-td text-right font-mono text-xs">{minutesToDisplay(r.workingMinutes)}</td>
+                        <td className="table-td text-right text-xs">{r.lateMinutes > 0 ? <span className="text-warning-600">{minutesToDisplay(r.lateMinutes)}</span> : '—'}</td>
                         <td className="table-td"><AttBadge status={r.status} /></td>
                       </tr>
                     ))}

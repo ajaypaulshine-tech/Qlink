@@ -23,6 +23,18 @@ async def _fetch(books: Books, quotation_id: str, tx: query.Runner = None) -> Ac
     return row
 
 
+def _header(body: s.QuotationIn, lines: list[common.LineData]) -> dict:
+    """The stored header values of a quotation form. Pure."""
+    return {
+        COL.CUSTOMER_ID: body.customer_id, COL.DOC_DATE: body.date, COL.VALID_UNTIL: body.due_date,
+        COL.JOB_ID: body.job_id or None, COL.REFERENCE: body.reference, COL.NOTES: body.notes,
+        COL.ATTENTION: body.attention, COL.CONTACT: body.contact, COL.DOC_TITLE: body.doc_title,
+        COL.RFQ_DATE: body.rfq_date, COL.QUOTE_BY: body.quote_by, COL.DELIVERY_LEAD_TIME: body.delivery_lead_time,
+        COL.PAYMENT_TERMS: body.payment_terms, COL.GENERAL_NOTE: body.general_note, COL.DISCOUNT: body.discount,
+        COL.TOTAL: common.net_of(lines, body.discount),
+    }  # fmt: skip
+
+
 async def _outs(books: Books, rows: list[AccQuotation], tx: query.Runner = None) -> list[s.QuotationOut]:
     m = Meter(ACC_SALES.METER_QT_OUT)
     try:
@@ -68,7 +80,7 @@ async def get_quotation(books: Books, quotation_id: str, tx: query.Runner = None
         m.done()
 
 
-async def create_quotation(books: Books, body: s.SalesDocIn) -> s.QuotationOut:
+async def create_quotation(books: Books, body: s.QuotationIn) -> s.QuotationOut:
     m = Meter(ACC_SALES.METER_QT_CREATE)
     try:
         async with db.transaction() as tx:
@@ -77,15 +89,14 @@ async def create_quotation(books: Books, body: s.SalesDocIn) -> s.QuotationOut:
             if body.due_date < body.date:
                 raise BadRequestError(ACC_SALES.MSG_VALID_UNTIL)
             lines = await common.build_lines(tx, books, body.lines)
+            header = _header(body, lines)
             number = await engine.next_number(tx, books, ACCOUNTS.QUOTATION)
             quotation_id = new_id(IDS.ACC_QUOTATION_PREFIX)
             await query.insert(
                 AccQuotation,
                 {
                     COL.ID: quotation_id, COL.COMPANY_ID: books.company_id, COL.NUMBER: number,
-                    COL.CUSTOMER_ID: body.customer_id, COL.DOC_DATE: body.date, COL.VALID_UNTIL: body.due_date,
-                    COL.JOB_ID: body.job_id or None, COL.REFERENCE: body.reference, COL.NOTES: body.notes,
-                    COL.TOTAL: common.total_of(lines), COL.STATUS: ACCOUNTS.DRAFT,
+                    COL.STATUS: ACCOUNTS.DRAFT, **header,
                 },
                 actor=books.actor,
                 tx=tx,
@@ -93,7 +104,7 @@ async def create_quotation(books: Books, body: s.SalesDocIn) -> s.QuotationOut:
             await common.save_lines(tx, books, AccQuotationLine, COL.QUOTATION_ID, quotation_id, lines, estimate=True)
             await common.log(
                 books, ACTION.CREATED, ACC_SALES.TARGET_QUOTATION.format(number=number), tx,
-                ACC_SALES.DETAIL_TOTAL.format(total=common.total_of(lines)),
+                ACC_SALES.DETAIL_TOTAL.format(total=header[COL.TOTAL]),
             )  # fmt: skip
             return await get_quotation(books, quotation_id, tx)
     except Exception as exc:
@@ -103,7 +114,7 @@ async def create_quotation(books: Books, body: s.SalesDocIn) -> s.QuotationOut:
         m.done()
 
 
-async def update_quotation(books: Books, quotation_id: str, body: s.SalesDocIn) -> s.QuotationOut:
+async def update_quotation(books: Books, quotation_id: str, body: s.QuotationIn) -> s.QuotationOut:
     m = Meter(ACC_SALES.METER_QT_UPDATE)
     try:
         async with db.transaction() as tx:
@@ -116,16 +127,8 @@ async def update_quotation(books: Books, quotation_id: str, body: s.SalesDocIn) 
                 raise BadRequestError(ACC_SALES.MSG_VALID_UNTIL)
             lines = await common.build_lines(tx, books, body.lines)
             await query.update(
-                AccQuotation,
-                {
-                    COL.CUSTOMER_ID: body.customer_id, COL.DOC_DATE: body.date, COL.VALID_UNTIL: body.due_date,
-                    COL.JOB_ID: body.job_id or None, COL.REFERENCE: body.reference, COL.NOTES: body.notes,
-                    COL.TOTAL: common.total_of(lines),
-                },
-                [query.eq(COL.ID, quotation_id)],
-                actor=books.actor,
-                tx=tx,
-            )  # fmt: skip
+                AccQuotation, _header(body, lines), [query.eq(COL.ID, quotation_id)], actor=books.actor, tx=tx
+            )
             await common.drop_lines(tx, books, AccQuotationLine, COL.QUOTATION_ID, quotation_id)
             await common.save_lines(tx, books, AccQuotationLine, COL.QUOTATION_ID, quotation_id, lines, estimate=True)
             await common.log(books, ACTION.UPDATED, ACC_SALES.TARGET_QUOTATION.format(number=row.number), tx)
@@ -160,7 +163,7 @@ async def set_status(books: Books, quotation_id: str, status: str) -> s.Quotatio
 
 
 async def convert_to_invoice(books: Books, quotation_id: str) -> s.InvoiceOut:
-    """One click: copies customer, job and lines into a draft invoice (BR-SAL-02)."""
+    """One click: copies customer, job, lines and discount into a draft invoice (BR-SAL-02)."""
     m = Meter(ACC_SALES.METER_QT_CONVERT)
     try:
         async with db.transaction() as tx:
@@ -178,7 +181,8 @@ async def convert_to_invoice(books: Books, quotation_id: str) -> s.InvoiceOut:
             invoice_id = await invoice_service.insert_draft(
                 tx, books, customer_id=row.customer_id, date=today,
                 due_date=today + dt.timedelta(days=customer.payment_terms_days), job_id=row.job_id,
-                reference=row.reference or row.number, notes=row.notes, lines=lines, quotation_id=row.id,
+                reference=row.reference or row.number, notes=row.notes, lines=lines, discount=row.discount,
+                quotation_id=row.id,
             )  # fmt: skip
             await query.update(
                 AccQuotation,

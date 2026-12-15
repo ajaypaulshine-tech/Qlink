@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Dialog } from '@/components/ui/Dialog';
-import { Skeleton } from '@/components/ui/Skeleton';
+import { PageLoader } from '@/components/feedback/PageLoader';
 import { StatCard } from '@/components/ui/StatCard';
 import { Tabs } from '@/components/ui/Tabs';
 import { DataTable, type Column } from '@/components/tables/DataTable';
@@ -171,7 +171,7 @@ export function ItemLedgerPage() {
   const { data: items = [] } = useItems();
   const item = items.find((i) => i.id === id);
   const { data: rows = [], isLoading } = useItemLedger(id);
-  if (!item) return <div className="page-container"><Skeleton className="h-64" /></div>;
+  if (!item) return <PageLoader />;
 
   const columns: Column<StockMovement>[] = [
     { key: 'date', header: 'Date', accessor: (r) => formatDate(r.date) },

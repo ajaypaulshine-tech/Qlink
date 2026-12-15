@@ -6,9 +6,10 @@ from decimal import Decimal
 
 from src.app.api.accounts import engine
 from src.app.api.accounts.access import Books
+from src.app.api.accounts.credits import service as credits
 from src.app.api.accounts.sales import common
 from src.app.api.accounts.sales import schemas as s
-from src.core.artifacts.constants.default import ACC_SALES, ACCOUNTS, ACTION, COL, IDS, TEXT
+from src.core.artifacts.constants.default import ACC_CREDITS, ACC_SALES, ACC_SETUP, ACCOUNTS, ACTION, COL, IDS, TEXT
 from src.core.exceptions import BadRequestError, ConflictError
 from src.core.lib import db, query
 from src.core.lib.money import ZERO, line_amount
@@ -124,7 +125,8 @@ async def _validate(tx: query.Runner, books: Books, body: s.SalesDocIn) -> None:
 
 async def insert_draft(
     tx: query.Runner, books: Books, *, customer_id: str, date: dt.date, due_date: dt.date, job_id: str | None,
-    reference: str | None, notes: str | None, lines: list[common.LineData], quotation_id: str | None = None,
+    reference: str | None, notes: str | None, lines: list[common.LineData], discount: Decimal = ZERO,
+    quotation_id: str | None = None,
 ) -> str:  # fmt: skip
     """Stores a draft invoice with its lines and returns its id (also used by quotation conversion)."""
     m = Meter(ACC_SALES.METER_INV_DRAFT)
@@ -135,7 +137,8 @@ async def insert_draft(
             {
                 COL.ID: invoice_id, COL.COMPANY_ID: books.company_id, COL.CUSTOMER_ID: customer_id,
                 COL.DOC_DATE: date, COL.DUE_DATE: due_date, COL.JOB_ID: job_id or None, COL.REFERENCE: reference,
-                COL.NOTES: notes, COL.TOTAL: common.total_of(lines), COL.PAID: ZERO, COL.STATUS: ACCOUNTS.DRAFT,
+                COL.NOTES: notes, COL.DISCOUNT: discount, COL.TOTAL: common.net_of(lines, discount), COL.PAID: ZERO,
+                COL.STATUS: ACCOUNTS.DRAFT,
                 COL.QUOTATION_ID: quotation_id,
             },
             actor=books.actor,
@@ -152,7 +155,8 @@ async def insert_draft(
 
 async def _post(tx: query.Runner, books: Books, invoice_id: str) -> str:
     """Posts a draft and returns its number:
-    Dr Receivables (customer, job) total / Cr Sales or Service income per line / Dr COGS, Cr Inventory at cost."""
+    Dr Receivables (customer, job) total / Dr Sales discounts the discount / Cr Sales or Service income per line /
+    Dr COGS, Cr Inventory at cost."""
     m = Meter(ACC_SALES.METER_INV_POSTING)
     try:
         inv = await _fetch(books, invoice_id, tx)
@@ -170,6 +174,15 @@ async def _post(tx: query.Runner, books: Books, invoice_id: str) -> str:
                 accounts[ACCOUNTS.SYS_RECEIVABLES].id, debit=inv.total, customer_id=customer.id, job_id=inv.job_id
             )
         ]
+        if inv.discount:
+            if ACCOUNTS.SYS_SALES_DISCOUNT not in accounts:
+                raise BadRequestError(ACCOUNTS.MSG_NO_SYSTEM_ACCOUNT.format(key=ACCOUNTS.SYS_SALES_DISCOUNT))
+            entry.append(
+                engine.EntryLine(
+                    accounts[ACCOUNTS.SYS_SALES_DISCOUNT].id, debit=inv.discount, job_id=inv.job_id,
+                    memo=ACC_SALES.MEMO_DISCOUNT,
+                )
+            )  # fmt: skip
         cogs = ZERO
         for line in lines:
             item = items[line.item_id]
@@ -201,10 +214,14 @@ async def _post(tx: query.Runner, books: Books, invoice_id: str) -> str:
             actor=books.actor,
             tx=tx,
         )
-        await common.log(
-            books, ACTION.CREATED, ACC_SALES.TARGET_INVOICE.format(number=number), tx,
-            ACC_SALES.DETAIL_PARTY_TOTAL.format(party=customer.name, total=inv.total),
-        )  # fmt: skip
+        # A receipt on account or a credit note the customer still holds settles the new invoice straight away.
+        details = ACC_SALES.DETAIL_PARTY_TOTAL.format(party=customer.name, total=inv.total)
+        applied = await credits.auto_apply(
+            tx, books, ACC_SETUP.KIND_CUSTOMER, customer.id, inv.id, inv.total - inv.paid
+        )
+        if applied:
+            details = ACC_CREDITS.DETAILS_WITH_CREDITS.format(details=details, credits=applied)
+        await common.log(books, ACTION.CREATED, ACC_SALES.TARGET_INVOICE.format(number=number), tx, details)
         return number
     except Exception as exc:
         m.error(exc)
@@ -221,14 +238,14 @@ async def create_invoice(books: Books, body: s.SalesDocIn, post: bool) -> s.Invo
             lines = await common.build_lines(tx, books, body.lines)
             invoice_id = await insert_draft(
                 tx, books, customer_id=body.customer_id, date=body.date, due_date=body.due_date,
-                job_id=body.job_id, reference=body.reference, notes=body.notes, lines=lines,
+                job_id=body.job_id, reference=body.reference, notes=body.notes, lines=lines, discount=body.discount,
             )  # fmt: skip
             if post:
                 await _post(tx, books, invoice_id)
             else:
                 await common.log(
                     books, ACTION.CREATED, ACC_SALES.TARGET_DRAFT_INVOICE, tx,
-                    ACC_SALES.DETAIL_TOTAL.format(total=common.total_of(lines)),
+                    ACC_SALES.DETAIL_TOTAL.format(total=common.net_of(lines, body.discount)),
                 )  # fmt: skip
             return await get_invoice(books, invoice_id, tx)
     except Exception as exc:
@@ -253,7 +270,7 @@ async def update_invoice(books: Books, invoice_id: str, body: s.SalesDocIn, post
                 {
                     COL.CUSTOMER_ID: body.customer_id, COL.DOC_DATE: body.date, COL.DUE_DATE: body.due_date,
                     COL.JOB_ID: body.job_id or None, COL.REFERENCE: body.reference, COL.NOTES: body.notes,
-                    COL.TOTAL: common.total_of(lines),
+                    COL.DISCOUNT: body.discount, COL.TOTAL: common.net_of(lines, body.discount),
                 },
                 [query.eq(COL.ID, invoice_id)],
                 actor=books.actor,

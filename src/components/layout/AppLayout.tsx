@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigation } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
 import { CommandPalette } from './CommandPalette';
-import { ModuleLoader } from './ModuleLoader';
-import { moduleLoaderFor, type ModuleLoaderInfo } from '@/config/moduleLoaders';
+import { TopProgressBar } from './TopProgressBar';
+import { AppLoader } from '@/components/feedback/PageLoader';
 import { visibleNav, type NavItem } from '@/config/navigation';
 import { useUIStore } from '@/store/uiStore';
-import { useFeatureAccess, useModuleChangesFromOtherTabs } from '@/features/modules/hooks/useModules';
+import { useFeatureAccess } from '@/features/modules/hooks/useModules';
 
 interface AppLayoutProps {
   navItems: NavItem[];
@@ -21,26 +21,14 @@ export function AppLayout({ navItems, roleName, contextLabel }: AppLayoutProps) 
   const scopeKey = useUIStore((s) => s.selectedSubCompanyId);
   // Hide what the company is not subscribed to; FeatureRoute still guards direct links.
   const access = useFeatureAccess();
-  useModuleChangesFromOtherTabs();
   const shownNav = visibleNav(navItems, access);
 
-  // A page that is still downloading shows a bar across the top instead of a frozen screen.
+  // A page that is still downloading shows a progress bar across the top; the current page stays usable.
   const navigation = useNavigation();
   const loading = navigation.state === 'loading';
+  const showLoader = useNavigationLoader(loading);
 
   const { pathname } = useLocation();
-
-  // Entering a product module (from elsewhere, or on landing) shows its branded loader. The
-  // target of a pending navigation counts, so the loader covers the module's download too.
-  const targetModule = moduleLoaderFor(navigation.location?.pathname ?? pathname);
-  const [splash, setSplash] = useState<ModuleLoaderInfo | null>(targetModule);
-  const lastModule = useRef(targetModule?.key);
-  useEffect(() => {
-    if (targetModule?.key === lastModule.current) return;
-    lastModule.current = targetModule?.key;
-    if (targetModule) setSplash(targetModule);
-  }, [targetModule]);
-  const endSplash = useCallback(() => setSplash(null), []);
 
   // Each new page starts at the top.
   const mainRef = useRef<HTMLElement>(null);
@@ -62,17 +50,16 @@ export function AppLayout({ navItems, roleName, contextLabel }: AppLayoutProps) 
 
   return (
     <div className="flex h-screen overflow-hidden bg-surface-50">
-      {loading && !splash && (
-        <div className="fixed inset-x-0 top-0 z-[70] h-0.5 overflow-hidden" role="progressbar" aria-label="Loading page">
-          <div className="route-progress h-full w-1/2" />
-        </div>
-      )}
+      <TopProgressBar active={loading} />
       <Sidebar navItems={shownNav} roleName={roleName} />
       <div className="relative flex flex-col flex-1 min-w-0 overflow-hidden">
         <Topbar contextLabel={contextLabel} onSearch={() => setSearchOpen(true)} />
-        {splash && (
-          <div className="absolute inset-x-0 bottom-0 top-16 z-20">
-            <ModuleLoader key={splash.key} module={splash} ready={!loading} onDone={endSplash} />
+        {showLoader && (
+          <div className="absolute inset-x-0 bottom-0 top-16 z-20 grid place-items-center bg-surface-50 animate-fade-in" role="status" aria-live="polite" aria-label="Loading page">
+            <div className="flex flex-col items-center gap-4">
+              <AppLoader />
+              <p className="text-sm font-medium text-surface-500">Loading...</p>
+            </div>
           </div>
         )}
         <main key={scopeKey} ref={mainRef} className="app-canvas flex-1 overflow-y-auto scrollbar-thin">
@@ -84,4 +71,26 @@ export function AppLayout({ navItems, roleName, contextLabel }: AppLayoutProps) 
       <CommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} navItems={shownNav} />
     </div>
   );
+}
+
+/** The loader waits this long before showing, then stays at least this long, so it never flickers. */
+const LOADER_DELAY_MS = 150;
+const LOADER_MIN_MS = 400;
+
+/** True while the next page is loading, ignoring loads too quick to notice. */
+function useNavigationLoader(loading: boolean) {
+  const [visible, setVisible] = useState(false);
+  const shownAt = useRef(0);
+  useEffect(() => {
+    if (loading) {
+      const timer = window.setTimeout(() => {
+        shownAt.current = Date.now();
+        setVisible(true);
+      }, LOADER_DELAY_MS);
+      return () => window.clearTimeout(timer);
+    }
+    const timer = window.setTimeout(() => setVisible(false), Math.max(LOADER_MIN_MS - (Date.now() - shownAt.current), 0));
+    return () => window.clearTimeout(timer);
+  }, [loading]);
+  return visible;
 }

@@ -2,9 +2,9 @@ import type { Account } from '@/types/accounts';
 import type { Fils, Qty } from '@/lib/money';
 import { get } from '../http';
 import { nullToUndefined, optFils, toFils, toQty } from './convert';
-import type { AccountsDashboard, AgeingReport, AgeingRow, AnalysisRow, BalanceSheet, JobCostingRow, ProfitAndLoss, ReportSection, StockReportRow } from '../../mock/accounts';
+import type { AccountsDashboard, AgeingReport, AgeingRow, AnalysisRow, BalanceSheet, JobCostingRow, ProfitAndLoss, ReportSection, StockReportRow } from '@/types/accounts';
 
-/** Reports and the dashboard over HTTP: same signatures as services/mock/accounts/reports.service.ts. */
+/** Reports and the dashboard over HTTP. */
 
 const BASE = '/accounts';
 

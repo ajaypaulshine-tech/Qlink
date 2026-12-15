@@ -9,8 +9,27 @@ import { Switch } from '@/components/ui/Switch';
 import { useToast } from '@/components/feedback/ToastContext';
 import { useAuthStore } from '@/store/authStore';
 import { useAttendanceSettings, useUpdateAttendanceSettings } from '../hooks/useAttendanceSettings';
-import { DEFAULT_ATTENDANCE_SETTINGS } from '@/services/mock/settings.service';
 import { intInRange } from '@/lib/validation';
+import type { AttendanceSettings } from '@/types/settings';
+
+/** Shown until the company's saved settings load. */
+const DEFAULT_ATTENDANCE_SETTINGS: AttendanceSettings = {
+  lateGracePeriodMinutes: 15,
+  earlyOutThresholdMinutes: 15,
+  minimumWorkingHoursEnabled: false,
+  overtimeThresholdMinutes: 30,
+  overtimeEnabled: true,
+  autoAbsent: false,
+  casualLeaveDays: 12,
+  sickLeaveDays: 10,
+  earnedLeaveDays: 15,
+};
+
+const LEAVE_FIELDS = [
+  { name: 'casualLeaveDays', label: 'Casual leave (days)' },
+  { name: 'sickLeaveDays', label: 'Sick leave (days)' },
+  { name: 'earnedLeaveDays', label: 'Earned leave (days)' },
+] as const;
 
 const schema = z.object({
   lateGracePeriodMinutes: intInRange('Late grace period', 0, 120),
@@ -19,6 +38,9 @@ const schema = z.object({
   overtimeThresholdMinutes: intInRange('Overtime threshold', 0, 240),
   overtimeEnabled: z.boolean(),
   autoAbsent: z.boolean(),
+  casualLeaveDays: intInRange('Casual leave', 0, 366),
+  sickLeaveDays: intInRange('Sick leave', 0, 366),
+  earnedLeaveDays: intInRange('Earned leave', 0, 366),
 });
 type FormData = z.infer<typeof schema>;
 
@@ -106,6 +128,30 @@ export function AttendanceSettingsCard() {
               error={errors.overtimeThresholdMinutes?.message}
               {...register('overtimeThresholdMinutes', { valueAsNumber: true })}
             />
+          </div>
+
+          <div className="pt-4 border-t border-surface-100">
+            <p className="text-sm font-semibold text-surface-900">Leave allowance per year</p>
+            <p className="mt-0.5 text-xs text-surface-500">
+              Days every employee gets each calendar year. Leave requests beyond what is left are refused. Unpaid leave has no limit.
+            </p>
+            <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3">
+              {LEAVE_FIELDS.map((f) => (
+                <Input
+                  key={f.name}
+                  label={f.label}
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={366}
+                  step={1}
+                  required
+                  readOnly={isLoading}
+                  error={errors[f.name]?.message}
+                  {...register(f.name, { valueAsNumber: true })}
+                />
+              ))}
+            </div>
           </div>
 
           <div className="pt-4 border-t border-surface-100">

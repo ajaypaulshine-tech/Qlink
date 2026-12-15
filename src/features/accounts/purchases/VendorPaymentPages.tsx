@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Printer } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
-import { Skeleton } from '@/components/ui/Skeleton';
+import { PageLoader } from '@/components/feedback/PageLoader';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { useToast } from '@/components/feedback/ToastContext';
 import { formatDate, formatDateTime, todayISO } from '@/utils/date';
@@ -145,7 +145,7 @@ export function VendorPaymentFormPage() {
                   <td className="px-4 py-2">{formatDate(o.date)}</td>
                   <td className={`px-4 py-2 ${o.daysOverdue ? 'text-danger-600' : ''}`}>{formatDate(o.dueDate)}{o.daysOverdue ? ` (${o.daysOverdue}d overdue)` : ''}</td>
                   <td className="px-4 py-2 text-right"><Kwd value={o.balance} /></td>
-                  <td className="px-4 py-2">
+                  <td className="px-4 py-2 text-right">
                     <DecimalInput value={alloc[o.id] ?? 0} onValueChange={(v) => setAlloc((a) => ({ ...a, [o.id]: v }))} aria-label={`Apply to ${o.number}`} invalid={(alloc[o.id] ?? 0) > o.balance} className="text-sm" />
                   </td>
                 </tr>
@@ -185,7 +185,7 @@ export function VendorPaymentViewPage() {
   const cancel = useCancelVendorPayment();
   const [cancelOpen, setCancelOpen] = useState(false);
 
-  if (isLoading) return <div className="page-container"><Skeleton className="h-64" /></div>;
+  if (isLoading) return <PageLoader />;
   if (error || !p) return <div className="page-container"><ErrorState title="Payment not found" message={(error as Error | null)?.message} onRetry={refetch} /></div>;
   const allocated = sumFils(p.allocations.map((a) => a.amount));
   const account = chart.find((a) => a.id === p.accountId);
@@ -194,7 +194,10 @@ export function VendorPaymentViewPage() {
     <div className="page-container">
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="ghost" size="sm" leftIcon={<ArrowLeft className="h-4 w-4" />} onClick={() => navigate(`${ACC}/purchases/payments`)}>Back</Button>
-        {canManage && p.status === 'POSTED' && <div className="ml-auto"><Button variant="danger" size="sm" onClick={() => setCancelOpen(true)}>Cancel</Button></div>}
+        <div className="ml-auto flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" leftIcon={<Printer className="h-4 w-4" />} onClick={() => window.open(`/print/accounts/vendor-payment/${p.id}`, '_blank')}>Print voucher</Button>
+          {canManage && p.status === 'POSTED' && <Button variant="danger" size="sm" onClick={() => setCancelOpen(true)}>Cancel</Button>}
+        </div>
       </div>
       <Card>
         <CardBody className="space-y-5">

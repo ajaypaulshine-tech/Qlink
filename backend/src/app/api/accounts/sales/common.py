@@ -109,6 +109,14 @@ def total_of(lines: list[LineData]) -> Decimal:
     return sum((x.amount for x in lines), ZERO)
 
 
+def net_of(lines: list[LineData], discount: Decimal) -> Decimal:
+    """Lines total less the discount; 400 when the discount is larger. Pure, runs inside the caller's try."""
+    gross = total_of(lines)
+    if discount > gross:
+        raise BadRequestError(ACC_SALES.MSG_DISCOUNT_OVER)
+    return gross - discount
+
+
 async def save_lines(
     tx: query.Runner, books: Books, model: type[query.Entity], fk_column: str, doc_id: str,
     lines: list[LineData], *, estimate: bool = False, unit_costs: dict[int, Decimal] | None = None,

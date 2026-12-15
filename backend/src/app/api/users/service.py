@@ -27,10 +27,13 @@ from src.dependencies.auth import Caller
 
 
 def _scope(caller: Caller) -> list[query.Cond | None]:
-    """Super Admin: everyone. Viewer: everyone but read-only. Admin: their company's HR. HR: nobody else."""
+    """Super Admin: everyone. Viewer: everyone, read-only. Admin: their company's HR and Accountants.
+
+    Everyone else: only themselves.
+    """
     if caller.role == ROLE.ADMIN:
-        return [query.eq(COL.COMPANY_ID, caller.company_id), query.eq(COL.ROLE, ROLE.HR)]
-    if caller.role == ROLE.HR:
+        return [query.eq(COL.COMPANY_ID, caller.company_id), query.in_(COL.ROLE, USERS.ADMIN_MANAGED_ROLES)]
+    if not caller.is_platform:
         return [query.eq(COL.ID, caller.user_id)]
     return []
 
@@ -80,7 +83,7 @@ async def _check_creatable(caller: Caller, body: UserIn) -> tuple[Company, SubCo
     """Role rules and the organisation the new user belongs to."""
     if body.role not in USERS.CREATABLE_ROLES:
         raise BadRequestError(USERS.MSG_ROLE_NOT_CREATABLE)
-    if caller.role == ROLE.ADMIN and body.role != ROLE.HR:
+    if caller.role == ROLE.ADMIN and body.role not in USERS.ADMIN_MANAGED_ROLES:
         raise ForbiddenError(USERS.MSG_ADMIN_HR_ONLY)
     if caller.role not in (ROLE.SUPER_ADMIN, ROLE.ADMIN):
         raise ForbiddenError(USERS.MSG_CANNOT_MANAGE)

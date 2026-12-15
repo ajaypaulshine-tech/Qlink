@@ -1,14 +1,17 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuthStore } from '@/store/authStore';
 import { homePathForRole } from '@/config/navigation';
+import { AppLoader } from '@/components/feedback/PageLoader';
+import { TopProgressBar } from '@/components/layout/TopProgressBar';
 
 /** Shown while the session is restored or a page's code is first downloaded. */
 export function FullPageLoader() {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-surface-50">
-      <div className="flex flex-col items-center gap-3">
-        <div className="h-8 w-8 border-2 border-brand-600 border-t-transparent rounded-full animate-spin" />
-        <p className="text-sm text-surface-500">Loading...</p>
+    <div className="min-h-screen grid place-items-center bg-surface-50" role="status" aria-live="polite" aria-label="Loading">
+      <TopProgressBar active />
+      <div className="flex flex-col items-center gap-4 animate-fade-in">
+        <AppLoader size={60} />
+        <p className="text-sm font-medium text-surface-500">Loading...</p>
       </div>
     </div>
   );

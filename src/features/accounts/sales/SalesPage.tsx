@@ -197,7 +197,7 @@ function CustomerList({ onEdit }: { onEdit: (c: Customer) => void }) {
     { key: 'code', header: 'Code', sortable: true, sortValue: (r) => r.party.code, accessor: (r) => <span className="font-medium text-surface-900">{r.party.code}</span> },
     { key: 'name', header: 'Customer', sortable: true, sortValue: (r) => r.party.name, accessor: (r) => r.party.name },
     { key: 'phone', header: 'Phone', accessor: (r) => r.party.phone || '-' },
-    { key: 'terms', header: 'Terms', accessor: (r) => `${r.party.paymentTermsDays} days` },
+    { key: 'terms', header: 'Terms', align: 'right', accessor: (r) => `${r.party.paymentTermsDays} days` },
     { key: 'balance', header: 'Balance', sortable: true, sortValue: (r) => r.balance, className: 'text-right', headerClassName: 'text-right', accessor: (r) => <Kwd value={r.balance} muted /> },
     { key: 'status', header: 'Status', accessor: (r) => <DocStatus status={r.party.status} /> },
     ...(canManage ? [{ key: 'edit', header: '', accessor: (r: PartyWithBalance<Customer>) => (

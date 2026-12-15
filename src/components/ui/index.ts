@@ -8,5 +8,5 @@ export { StatCard } from './StatCard';
 export { Pagination } from './Pagination';
 export { Tabs } from './Tabs';
 export { Switch } from './Switch';
-export { Skeleton, TableSkeleton, CardSkeleton } from './Skeleton';
+export { Skeleton, TableSkeleton, TableRowsSkeleton, CardSkeleton, FieldsSkeleton, ChartSkeleton } from './Skeleton';
 export { Avatar } from './Avatar';

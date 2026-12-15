@@ -21,10 +21,10 @@ def detect_extension(data: bytes) -> str:
 
 
 async def _tenant_row(caller: Caller) -> Company | SubCompany:
-    """The caller's company (Admin) or sub company (HR)."""
+    """The caller's company (Admin, Accountant) or sub company (HR)."""
     m = Meter(BRANDING.METER_ROW)
     try:
-        if caller.role == ROLE.ADMIN:
+        if caller.role in ROLE.COMPANY_WIDE:
             row = await query.fetch_one(Company, [query.eq(COL.ID, caller.company_id)])
         elif caller.role == ROLE.HR:
             row = await query.fetch_one(SubCompany, [query.eq(COL.ID, caller.sub_company_id)])

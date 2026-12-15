@@ -6,7 +6,7 @@ import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
-import { Skeleton } from '@/components/ui/Skeleton';
+import { PageLoader } from '@/components/feedback/PageLoader';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { useToast } from '@/components/feedback/ToastContext';
 import { formatDate, formatDateTime, todayISO } from '@/utils/date';
@@ -141,7 +141,7 @@ export function ReceiptFormPage() {
                   <td className="px-4 py-2">{formatDate(o.date)}</td>
                   <td className={`px-4 py-2 ${o.daysOverdue ? 'text-danger-600' : ''}`}>{formatDate(o.dueDate)}{o.daysOverdue ? ` (${o.daysOverdue}d overdue)` : ''}</td>
                   <td className="px-4 py-2 text-right"><Kwd value={o.balance} /></td>
-                  <td className="px-4 py-2">
+                  <td className="px-4 py-2 text-right">
                     <DecimalInput value={alloc[o.id] ?? 0} onValueChange={(v) => setAlloc((a) => ({ ...a, [o.id]: v }))} aria-label={`Apply to ${o.number}`} invalid={(alloc[o.id] ?? 0) > o.balance} className="text-sm" />
                   </td>
                 </tr>
@@ -181,7 +181,7 @@ export function ReceiptViewPage() {
   const cancel = useCancelReceipt();
   const [cancelOpen, setCancelOpen] = useState(false);
 
-  if (isLoading) return <div className="page-container"><Skeleton className="h-64" /></div>;
+  if (isLoading) return <PageLoader />;
   if (error || !r) return <div className="page-container"><ErrorState title="Receipt not found" message={(error as Error | null)?.message} onRetry={refetch} /></div>;
   const allocated = sumFils(r.allocations.map((a) => a.amount));
   const account = chart.find((a) => a.id === r.accountId);

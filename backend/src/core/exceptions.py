@@ -12,7 +12,7 @@ quote it and it matches the server log:
 
     {"message": "...", "detail": "...", "code": "NOT_FOUND", "fields": {...}, "request_id": "cor-..."}
 
-`message` is what the AttendanceIQ frontend shows (same text as `detail`); `fields` is
+`message` is what the Unifyr frontend shows (same text as `detail`); `fields` is
 optional per-field detail. A subclass fixes its `code`; one raise may override it.
 """
 

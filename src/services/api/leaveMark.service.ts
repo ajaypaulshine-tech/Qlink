@@ -1,5 +1,5 @@
 import type { AttendanceRecord } from '@/types/attendance';
-import type { MarkLeavePayload } from '../mock/leaveMark.service';
+import type { MarkLeavePayload } from '@/types/attendance';
 import { apiClient } from '@/lib/axios';
 import { post } from './http';
 

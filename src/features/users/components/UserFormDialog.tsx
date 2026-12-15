@@ -20,7 +20,7 @@ const schema = z.object({
   phone: phoneField,
   username: usernameField,
   password: optionalPasswordField,
-  role: z.enum(['ADMIN', 'HR', 'SUPER_ADMIN_VIEWER']),
+  role: z.enum(['ADMIN', 'HR', 'ACCOUNTANT', 'SUPER_ADMIN_VIEWER']),
   companyId: z.string().optional(),
   subCompanyId: z.string().optional(),
   status: z.enum(['ACTIVE', 'INACTIVE']),
@@ -44,7 +44,7 @@ export function UserFormDialog({ open, onClose, editUser }: { open: boolean; onC
 
   const { data: companiesData } = useCompanies({ page: 1, pageSize: 100 });
 
-  const { register, handleSubmit, reset, watch, setValue, formState: { errors, isSubmitting } } = useForm<FormData>({
+  const { register, handleSubmit, reset, watch, setValue, setError, formState: { errors, isSubmitting } } = useForm<FormData>({
     resolver: zodResolver(schema),
     mode: 'onTouched',
     defaultValues: { role: 'HR', status: 'ACTIVE', companyId: currentUser?.companyId ?? '' },
@@ -64,9 +64,10 @@ export function UserFormDialog({ open, onClose, editUser }: { open: boolean; onC
     ? [
         { label: 'Admin', value: 'ADMIN' },
         { label: 'HR', value: 'HR' },
+        { label: 'Accountant', value: 'ACCOUNTANT' },
         { label: 'Super Admin (Read-only)', value: 'SUPER_ADMIN_VIEWER' },
       ]
-    : [{ label: 'HR', value: 'HR' }];
+    : [{ label: 'HR', value: 'HR' }, { label: 'Accountant', value: 'ACCOUNTANT' }];
 
   // Re-seed on every open so a cancelled edit or the last created user never leaks into the next form.
   useEffect(() => {
@@ -84,13 +85,17 @@ export function UserFormDialog({ open, onClose, editUser }: { open: boolean; onC
   }, [open, editUser, reset, currentUser]);
 
   async function onSubmit(data: FormData) {
+    if (!isEdit && !data.password) {
+      setError('password', { message: 'Set a temporary password for the new user' });
+      return;
+    }
     try {
       const payload = {
         ...data,
-        password: data.password || 'password123',
+        password: data.password || undefined,
         // Platform-level role: never tied to a company or sub company.
         ...(data.role === 'SUPER_ADMIN_VIEWER' ? { companyId: undefined, subCompanyId: undefined } : {}),
-        ...(data.role === 'ADMIN' ? { subCompanyId: undefined } : {}),
+        ...(data.role === 'ADMIN' || data.role === 'ACCOUNTANT' ? { subCompanyId: undefined } : {}),
       };
       if (isEdit && editUser) {
         await update.mutateAsync({ id: editUser.id, payload });
@@ -113,12 +118,17 @@ export function UserFormDialog({ open, onClose, editUser }: { open: boolean; onC
         <Input label="Email" type="email" required error={errors.email?.message} {...register('email')} />
         <Input label="Phone" required error={errors.phone?.message} {...register('phone')} />
         <Input label="Username" required error={errors.username?.message} {...register('username')} />
-        {!isEdit && <Input label="Password" type="password" error={errors.password?.message} {...register('password')} placeholder="Temporary password" />}
+        {!isEdit && <Input label="Password" type="password" required autoComplete="new-password" error={errors.password?.message} {...register('password')} placeholder="Temporary password" />}
         <Select label="Role" required options={roleOptions} error={errors.role?.message} {...register('role')} />
         <Select label="Status" required options={[{ label: 'Active', value: 'ACTIVE' }, { label: 'Inactive', value: 'INACTIVE' }]} error={errors.status?.message} {...register('status')} />
         {isViewerRole && (
           <p className="sm:col-span-2 rounded-lg bg-warning-50 px-3 py-2.5 text-xs text-warning-700 ring-1 ring-inset ring-warning-600/20">
             A read-only Super Admin can view every company, sub company, device, user and audit log, but cannot create, edit, deactivate or allocate anything.
+          </p>
+        )}
+        {selectedRole === 'ACCOUNTANT' && (
+          <p className="sm:col-span-2 rounded-lg bg-brand-50 px-3 py-2.5 text-xs text-brand-700 ring-1 ring-inset ring-brand-600/20">
+            An Accountant works only in the company's Accounts section (sales, purchases, banking, inventory, accounting and reports). They cannot see Time Management, employees, users or settings.
           </p>
         )}
         {isSuperAdmin && !isViewerRole && (

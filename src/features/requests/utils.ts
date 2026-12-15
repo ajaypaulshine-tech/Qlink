@@ -1,4 +1,4 @@
-import type { AttendanceRequest, LeaveType, RequestType } from '@/types/request';
+import type { AttendanceRequest, LeaveType, RequestActor, RequestType } from '@/types/request';
 import { formatDate } from '@/utils/date';
 
 export const REQUEST_TYPE_LABEL: Record<RequestType, string> = {
@@ -44,4 +44,9 @@ export function requestSummary(r: AttendanceRequest): string {
       return p.punchIn ? `IN ${p.punchIn}` : `OUT ${p.punchOut}`;
     })
     .join(', ');
+}
+
+/** Older requests have no requester id, so fall back to the name for those. */
+export function isOwnRequest(request: AttendanceRequest, actor: RequestActor): boolean {
+  return request.requestedById ? request.requestedById === actor.id : request.requestedBy === actor.name;
 }

@@ -1,7 +1,9 @@
-"""Leave balances per employee and calendar year (spec 7.2). Quotas are fixed (D8)."""
+"""Leave balances per employee and calendar year (spec 7.2). Quotas come from the company's attendance settings (D8)."""
 
 import datetime as dt
 
+from src.app.api.attendance_settings import service as attendance_settings
+from src.app.api.attendance_settings.schemas import SettingsBody
 from src.app.api.common import modules, tenancy
 from src.app.api.leave_balances.schemas import Balance, EmployeeBalance
 from src.app.api.requests import leave as leaves
@@ -42,9 +44,13 @@ async def list_balances(
         for row in requests:
             by_employee.setdefault(row.employee_id, []).append(row)
         holiday_cache: dict[str, set[dt.date]] = {}
+        settings_cache: dict[str, SettingsBody] = {}
         result: list[EmployeeBalance] = []
         for employee in employees:
-            balances = {t: Balance(total=LEAVES.QUOTAS.get(t)) for t in LEAVES.TYPES}
+            if employee.company_id not in settings_cache:
+                settings_cache[employee.company_id] = await attendance_settings.load(employee.company_id)
+            policy = settings_cache[employee.company_id]
+            balances = {t: Balance(total=policy.quota(t)) for t in LEAVES.TYPES}
             for row in by_employee.get(employee.id, []):
                 end = row.end_date or row.date
                 if employee.sub_company_id not in holiday_cache:

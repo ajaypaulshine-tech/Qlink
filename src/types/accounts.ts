@@ -220,17 +220,36 @@ interface DocBase {
   cancelReason?: string;
 }
 
-export interface Quotation extends DocBase {
+/** The commercial quotation layout's header and offer terms. `reference` is the customer's RFQ number. */
+export interface QuotationTerms {
+  /** Attn: the person at the customer. */
+  attention?: string;
+  /** Their Tel / Email. */
+  contact?: string;
+  docTitle?: string;
+  rfqDate?: string;
+  quoteBy?: string;
+  deliveryLeadTime?: string;
+  paymentTerms?: string;
+  /** Standard scope / exclusions note. */
+  generalNote?: string;
+}
+
+export interface Quotation extends DocBase, QuotationTerms {
   customerId: string;
   validUntil: string;
   status: QuotationStatus;
   invoiceId?: string;
+  /** Discount / round-off; `total` is the net after it. */
+  discount: Fils;
 }
 
 export interface SalesInvoice extends DocBase {
   customerId: string;
   dueDate: string;
   status: DocStatus;
+  /** Posted Dr Sales Discounts; `total` is the net the customer owes. */
+  discount: Fils;
   quotationId?: string;
   /** Payments and credit notes matched against this invoice. */
   paid: Fils;
@@ -423,6 +442,40 @@ export interface StockAdjustmentInput {
   lines: Array<{ itemId: string; qty: Qty; unitCost?: Fils }>;
 }
 
+export type PurchaseOrderStatus = 'DRAFT' | 'SENT' | 'CONVERTED' | 'CANCELLED';
+
+/** An order sent to a vendor. No posting and no stock movement; converted into a draft bill later. */
+export interface PurchaseOrder {
+  id: string;
+  number: string;
+  vendorId: string;
+  date: string;
+  /** When the goods are expected. */
+  expectedDate: string;
+  jobId?: string;
+  reference?: string;
+  deliveryAddress?: string;
+  notes?: string;
+  lines: DocLine[];
+  total: Fils;
+  status: PurchaseOrderStatus;
+  /** The draft bill it was converted into. */
+  billId?: string;
+  createdAt: string;
+  createdBy: string;
+}
+
+export interface PurchaseOrderInput {
+  vendorId: string;
+  date: string;
+  expectedDate: string;
+  jobId?: string;
+  reference?: string;
+  deliveryAddress?: string;
+  notes?: string;
+  lines: DocLineInput[];
+}
+
 export interface DocLineInput {
   itemId: string;
   qty: Qty;
@@ -437,8 +490,12 @@ export interface SalesDocInput {
   jobId?: string;
   reference?: string;
   notes?: string;
+  /** Quotations and invoices only. */
+  discount?: Fils;
   lines: DocLineInput[];
 }
+
+export type QuotationInput = SalesDocInput & QuotationTerms;
 
 export interface CreditNoteInput {
   customerId: string;
@@ -523,3 +580,226 @@ export interface OpenDocument {
   balance: Fils;
   daysOverdue: number;
 }
+
+// ── Service inputs and read models ────────────────────────────────────────────
+
+export interface AccountInput {
+  code: string;
+  name: string;
+  type: AccountType;
+  parentId?: string;
+  isGroup: boolean;
+  isBank?: boolean;
+  bankDetails?: Account['bankDetails'];
+  status?: Account['status'];
+}
+
+export interface PartyInput {
+  code: string;
+  name: string;
+  contactPerson?: string;
+  phone?: string;
+  email?: string;
+  address?: string;
+  registrationNo?: string;
+  paymentTermsDays: number;
+  openingBalance: Fils;
+  status?: 'ACTIVE' | 'INACTIVE';
+}
+
+export interface ItemInput {
+  code: string;
+  nameEn: string;
+  nameAr: string;
+  kind: ItemKind;
+  uom: string;
+  purchasePrice: Fils;
+  sellingPrice: Fils;
+  /** Opening stock can only be set when the item is created. */
+  openingQty?: Qty;
+  openingRate?: Fils;
+  status?: Item['status'];
+}
+
+export interface InvoiceView extends SalesInvoice {
+  paymentStatus: PaymentStatus | 'DRAFT' | 'CANCELLED';
+  balance: Fils;
+  /** Selling amount minus cost, per the costs captured at posting (estimated for drafts). */
+  margin: Fils;
+  cost: Fils;
+}
+
+export interface BillView extends PurchaseBill {
+  paymentStatus: PaymentStatus | 'DRAFT' | 'CANCELLED';
+  balance: Fils;
+}
+
+export interface MoneyAccountView {
+  account: Account;
+  balance: Fils;
+  /** Lines not yet ticked on a statement (banks only). */
+  uncleared: number;
+  lastReconciledOn?: string;
+}
+
+export interface BankAccountInput {
+  code: string;
+  name: string;
+  bankName: string;
+  accountNumber: string;
+  iban?: string;
+  openingBalance: Fils;
+}
+
+export interface BankLine {
+  entryId: string;
+  date: string;
+  number: string;
+  docType: DocType;
+  sourceId: string;
+  narration: string;
+  /** Money in (debit to the bank) and out (credit). */
+  debit: Fils;
+  credit: Fils;
+  clearedOn?: string;
+}
+
+export interface ReconciliationView {
+  account: Account;
+  statementDate: string;
+  bookBalance: Fils;
+  /** Sum of every line cleared on or before the statement date. */
+  clearedBalance: Fils;
+  /** Uncleared lines up to the statement date, plus lines cleared on this statement (so they can be unticked). */
+  lines: BankLine[];
+}
+
+export type CreditSource = 'RECEIPT' | 'CREDIT_NOTE' | 'PAYMENT' | 'PURCHASE_RETURN';
+
+export interface AvailableCredit {
+  source: CreditSource;
+  id: string;
+  number: string;
+  date: string;
+  /** Not yet matched to any document. */
+  available: Fils;
+}
+
+export interface ApplyCreditInput {
+  source: CreditSource;
+  sourceId: string;
+  /** Invoice (customer credits) or bill (vendor credits). */
+  documentId: string;
+  amount: Fils;
+}
+
+export interface ReportRow { account: Account; group?: string; amount: Fils }
+
+export interface ReportSection { key: string; label: string; rows: ReportRow[]; total: Fils }
+
+export interface ProfitAndLoss {
+  from: string;
+  to: string;
+  revenue: ReportSection;
+  costOfSales: ReportSection;
+  grossProfit: Fils;
+  otherIncome: ReportSection;
+  expenses: ReportSection;
+  netProfit: Fils;
+}
+
+export interface BalanceSheet {
+  asOf: string;
+  assets: ReportSection;
+  liabilities: ReportSection;
+  equity: ReportSection;
+  /** Income minus expenses to date, not yet closed into retained earnings. */
+  profitToDate: Fils;
+  totalLiabilitiesAndEquity: Fils;
+}
+
+export interface AgeingRow {
+  partyId: string;
+  code: string;
+  name: string;
+  phone?: string;
+  /** Not yet due, then one amount per ageing bucket (past due). */
+  current: Fils;
+  buckets: Fils[];
+  /** Balance not tied to an open document: opening balances, receipts or credits not yet applied. */
+  unapplied: Fils;
+  total: Fils;
+  lastPaymentDate?: string;
+}
+
+export interface AgeingReport {
+  side: 'customers' | 'vendors';
+  asOf: string;
+  bucketLabels: string[];
+  rows: AgeingRow[];
+  totals: { current: Fils; buckets: Fils[]; unapplied: Fils; total: Fils };
+}
+
+export interface JobCostingRow {
+  jobId: string;
+  code: string;
+  name: string;
+  customerName: string;
+  status: string;
+  /** Quotations that were not rejected. */
+  quoted: Fils;
+  revenue: Fils;
+  materials: Fils;
+  otherCosts: Fils;
+  profit: Fils;
+}
+
+export interface StockReportRow {
+  itemId: string;
+  code: string;
+  nameEn: string;
+  nameAr: string;
+  uom: string;
+  opening: Qty;
+  received: Qty;
+  issued: Qty;
+  closing: Qty;
+  avgCost: Fils;
+  /** Closing quantity at the current average cost. */
+  value: Fils;
+}
+
+export interface AnalysisRow { key: string; label: string; sub?: string; qty?: Qty; amount: Fils; cost?: Fils; margin?: Fils; count: number }
+
+export interface AccountsDashboard {
+  cashAndBank: Fils;
+  receivables: Fils;
+  receivablesOverdue: Fils;
+  payables: Fils;
+  payablesDueSoon: Fils;
+  stockValue: Fils;
+  monthSales: Fils;
+  monthPurchases: Fils;
+  monthGrossProfit: Fils;
+  monthNetProfit: Fils;
+  trend: Array<{ month: string; sales: number; purchases: number; profit: number }>;
+  overdueInvoices: Array<OpenDocument & { party: string }>;
+  billsDueSoon: Array<OpenDocument & { party: string }>;
+  topDebtors: Array<{ id: string; name: string; balance: Fils }>;
+}
+
+export type ImportKind = 'customers' | 'vendors' | 'items' | 'open-invoices' | 'open-bills' | 'account-balances';
+
+export interface PartyRow { code: string; name: string; contactPerson?: string; phone?: string; email?: string; paymentTermsDays: number }
+
+export interface ItemRow { code: string; nameEn: string; nameAr: string; kind: ItemKind; uom: string; purchasePrice: Fils; sellingPrice: Fils; openingQty: Qty; openingRate: Fils }
+
+export interface OpenDocRow { partyCode: string; number: string; date: string; dueDate: string; amount: Fils; reference?: string }
+
+export interface BalanceRow { code: string; debit: Fils; credit: Fils }
+
+export type ImportRow = PartyRow | ItemRow | OpenDocRow | BalanceRow;
+
+export interface RowCheck { index: number; errors: string[]; note?: string }
+
+export interface ImportCheck { rows: RowCheck[]; valid: number; invalid: number; summary: string }

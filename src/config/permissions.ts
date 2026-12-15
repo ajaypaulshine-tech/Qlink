@@ -136,6 +136,13 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'configuration:manage',
     'dashboard:hr',
   ],
+  // Works only in the company's Accounts package (the backend refuses every other API).
+  ACCOUNTANT: [
+    'accounts:view',
+    'accounts:manage',
+    'accounts:viewMargin',
+    'accounts:setup',
+  ],
 };
 
 /** Roles that use the platform-level (`/super-admin`) portal. */
@@ -151,6 +158,7 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   SUPER_ADMIN_VIEWER: 'Super Admin (Read-only)',
   ADMIN: 'Admin',
   HR: 'HR',
+  ACCOUNTANT: 'Accountant',
 };
 
 export function hasPermission(role: UserRole, permission: Permission): boolean {
@@ -171,4 +179,15 @@ export function canAccess(role: UserRole, permissions: Permission[]): boolean {
 
 export function canAccessAny(role: UserRole, permissions: Permission[]): boolean {
   return permissions.some((p) => hasPermission(role, p));
+}
+
+/**
+ * Who may edit or (de)activate whom. Nobody changes their own account here (that is the Profile page),
+ * Super Admin accounts are never managed from the Users screen, and Admin manages only the HR and Accountant
+ * users of their company.
+ */
+export function canManageUser(actor: { id: string; role: string; companyId?: string } | null, target: { id: string; role: string; companyId?: string }): boolean {
+  if (!actor || actor.id === target.id || target.role === 'SUPER_ADMIN') return false;
+  if (actor.role === 'SUPER_ADMIN') return true;
+  return actor.role === 'ADMIN' && (target.role === 'HR' || target.role === 'ACCOUNTANT') && target.companyId === actor.companyId;
 }

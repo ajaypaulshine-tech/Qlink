@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { Skeleton } from '@/components/ui/Skeleton';
+import { PageLoader } from '@/components/feedback/PageLoader';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { useToast } from '@/components/feedback/ToastContext';
 import { formatDate, formatDateTime } from '@/utils/date';
@@ -33,7 +33,7 @@ export function VoucherViewPage() {
   const cancel = useCancelVoucher();
   const [cancelOpen, setCancelOpen] = useState(false);
 
-  if (isLoading) return <div className="page-container"><Skeleton className="h-64" /></div>;
+  if (isLoading) return <PageLoader />;
   if (error || !v) return <div className="page-container"><ErrorState title="Voucher not found" message={(error as Error | null)?.message} onRetry={refetch} /></div>;
 
   const account = (accountId?: string) => {

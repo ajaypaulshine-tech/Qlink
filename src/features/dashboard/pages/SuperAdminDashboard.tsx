@@ -9,7 +9,7 @@ import { useChartTheme } from '@/components/charts/useChartTheme';
 import { PageHeader } from '@/components/common/PageHeader';
 import { useSuperAdminDashboard } from '../hooks/useDashboard';
 import { formatDateTime } from '@/utils/date';
-import { CardSkeleton } from '@/components/ui/Skeleton';
+import { AppLoader } from '@/components/feedback/PageLoader';
 
 const ACTION_VARIANT: Record<string, 'success' | 'info' | 'warning' | 'danger' | 'surface'> = {
   CREATED: 'success', UPDATED: 'info', ACTIVATED: 'success', APPROVED: 'success', ALLOCATED: 'info',
@@ -32,7 +32,7 @@ export function SuperAdminDashboard() {
       {/* KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {isLoading ? (
-          Array.from({ length: 8 }).map((_, i) => <CardSkeleton key={i} />)
+          <div className="col-span-full grid min-h-[140px] place-items-center" role="status" aria-label="Loading"><AppLoader /></div>
         ) : (
           <>
             <StatCard title="Total Companies" value={data?.totalCompanies ?? 0} icon={<Building2 className="h-5 w-5" />} color="blue" subtitle={`${data?.activeCompanies ?? 0} active`} />

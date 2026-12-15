@@ -29,7 +29,7 @@ export function ExpenseLinesEditor({ lines, onChange, accounts, errors = {} }: P
                 <th className="px-3 py-2.5 min-w-[240px]">Account</th>
                 <th className="px-3 py-2.5 min-w-[240px]">Description</th>
                 <th className="px-3 py-2.5 w-36 text-right">Amount (KWD)</th>
-                <th className="px-3 py-2.5 w-10" aria-label="Remove" />
+                <th className="px-3 py-2.5 w-10 text-right" aria-label="Remove" />
               </tr>
             </thead>
             <tbody className="divide-y divide-surface-100">
@@ -62,10 +62,10 @@ export function ExpenseLinesEditor({ lines, onChange, accounts, errors = {} }: P
                         aria-label={`Expense ${idx + 1} description`}
                       />
                     </td>
-                    <td className="px-3 py-2">
+                    <td className="px-3 py-2 text-right">
                       <DecimalInput value={l.amount} onValueChange={(amount) => update(l.key, { amount })} aria-label={`Expense ${idx + 1} amount`} className="text-sm" />
                     </td>
-                    <td className="px-2 py-2">
+                    <td className="px-2 py-2 text-right">
                       <button
                         type="button"
                         onClick={() => onChange(lines.filter((x) => x.key !== l.key))}

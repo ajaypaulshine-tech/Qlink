@@ -68,17 +68,17 @@ export function CompaniesPage() {
       ),
     },
     { key: 'location', header: 'Location', accessor: (r) => <span className="text-sm text-surface-600">{[r.city, r.state].filter(Boolean).join(', ') || '—'}</span> },
-    { key: 'subCompanyCount', header: 'Sub Companies', sortable: true, sortValue: (r) => r.subCompanyCount, accessor: (r) => <span className="font-medium">{r.subCompanyCount}</span>, width: '120px' },
-    { key: 'deviceCount', header: 'Devices', sortable: true, sortValue: (r) => r.deviceCount, accessor: (r) => <span className="font-medium">{r.deviceCount}</span>, width: '80px' },
-    { key: 'employeeCount', header: 'Employees', sortable: true, sortValue: (r) => r.employeeCount, accessor: (r) => <span className="font-medium">{r.employeeCount}</span>, width: '100px' },
+    { key: 'subCompanyCount', header: 'Sub Companies', align: 'right', sortable: true, sortValue: (r) => r.subCompanyCount, accessor: (r) => <span className="font-medium">{r.subCompanyCount}</span>, width: '120px' },
+    { key: 'deviceCount', header: 'Devices', align: 'right', sortable: true, sortValue: (r) => r.deviceCount, accessor: (r) => <span className="font-medium">{r.deviceCount}</span>, width: '80px' },
+    { key: 'employeeCount', header: 'Employees', align: 'right', sortable: true, sortValue: (r) => r.employeeCount, accessor: (r) => <span className="font-medium">{r.employeeCount}</span>, width: '100px' },
     { key: 'status', header: 'Status', sortable: true, sortValue: (r) => r.status, accessor: (r) => <StatusBadge status={r.status} />, width: '100px' },
     { key: 'createdAt', header: 'Created', sortable: true, sortValue: (r) => r.createdAt, accessor: (r) => formatDate(r.createdAt), width: '130px' },
     {
-      key: 'actions',
+      key: 'actions', align: 'right',
       header: 'Actions',
       width: '120px',
       accessor: (row) => (
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1 justify-end">
           <button onClick={(e) => { e.stopPropagation(); navigate(`/super-admin/companies/${row.id}`); }} className="p-1.5 rounded-lg text-surface-400 hover:text-brand-600 hover:bg-brand-50 transition-colors" title="View details">
             <Eye className="h-4 w-4" />
           </button>

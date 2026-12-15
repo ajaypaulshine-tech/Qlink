@@ -21,6 +21,7 @@ from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from src.core.artifacts.constants.default import AUTH, COL, ROLE, SECURITY, STATE
+from src.core.config import get_settings
 from src.core.exceptions import ForbiddenError, ReadOnlyAccountError, UnauthorizedError
 from src.core.lib import query, redis
 from src.core.lib.security import decode_token
@@ -81,6 +82,8 @@ async def get_caller(
         set_user_email(user.email)
         if user.role == ROLE.SUPER_ADMIN_VIEWER and request.method not in ROLE.READ_METHODS:
             raise ReadOnlyAccountError(AUTH.MSG_READ_ONLY)
+        if user.role == ROLE.ACCOUNTANT and not _accountant_may_call(request):
+            raise ForbiddenError(AUTH.MSG_ACCOUNTANT_ONLY)
         return Caller(
             user_id=user.id,
             email=user.email,
@@ -97,6 +100,19 @@ async def get_caller(
         raise
     finally:
         m.done()
+
+
+def _accountant_may_call(request: Request) -> bool:
+    """Accountants reach only the Accounts package, their own sign-in/profile, and read their module gate and logo.
+
+    No I/O: runs inside get_caller's try.
+    """
+    path = request.url.path.removeprefix(get_settings().api_prefix)
+    # R07: technical - the request's route path against a fixed allow-list in default.py, not free text
+    if path.startswith(AUTH.ACCOUNTANT_PATHS):
+        return True
+    # R07: technical - the request's route path against a fixed allow-list in default.py, not free text
+    return request.method in ROLE.READ_METHODS and path.startswith(AUTH.ACCOUNTANT_READ_PATHS)
 
 
 CurrentUser = Annotated[Caller, Depends(get_caller)]

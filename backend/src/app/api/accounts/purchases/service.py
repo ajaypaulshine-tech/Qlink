@@ -6,13 +6,12 @@ from decimal import Decimal
 
 from src.app.api.accounts import engine
 from src.app.api.accounts.access import Books
+from src.app.api.accounts.credits import service as credits
 from src.app.api.accounts.purchases import schemas as s
 from src.app.api.accounts.setup import service as setup
 from src.app.api.common import activity
 from src.core.artifacts.constants.default import (
-    ACC_PURCHASES as P,
-)
-from src.core.artifacts.constants.default import (
+    ACC_CREDITS,
     ACC_SETUP,
     ACCOUNTS,
     ACTION,
@@ -21,6 +20,9 @@ from src.core.artifacts.constants.default import (
     MODULE_NAME,
     STATE,
     TEXT,
+)
+from src.core.artifacts.constants.default import (
+    ACC_PURCHASES as P,
 )
 from src.core.exceptions import BadRequestError, ConflictError, NotFoundError
 from src.core.lib import db, query
@@ -35,6 +37,7 @@ from src.db.models.accounts import (
     AccPurchaseBill,
     AccPurchaseBillExpense,
     AccPurchaseBillLine,
+    AccPurchaseOrder,
     AccPurchaseReturn,
     AccPurchaseReturnLine,
     AccVendor,
@@ -430,10 +433,36 @@ async def _post_bill(tx: query.Runner, books: Books, bill: AccPurchaseBill) -> N
             actor=books.actor,
             tx=tx,
         )
-        await _log(
-            books, ACTION.CREATED, P.TARGET_BILL.format(number=number), tx,
-            P.DETAIL_AMOUNT.format(vendor=vendor.name, amount=bill.total),
+        # A return or advance the vendor still holds settles the new bill straight away.
+        details = P.DETAIL_AMOUNT.format(vendor=vendor.name, amount=bill.total)
+        applied = await credits.auto_apply(tx, books, ACC_SETUP.KIND_VENDOR, vendor.id, bill.id, bill.total - bill.paid)
+        if applied:
+            details = ACC_CREDITS.DETAILS_WITH_CREDITS.format(details=details, credits=applied)
+        await _log(books, ACTION.CREATED, P.TARGET_BILL.format(number=number), tx, details)
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()
+
+
+async def insert_draft_bill(tx: query.Runner, books: Books, body: s.BillIn) -> tuple[str, Decimal]:
+    """Checks the form and saves it as a draft bill (no number, no posting). Returns its id and total."""
+    m = Meter(P.METER_DRAFT_BILL)
+    try:
+        header, lines, expenses = await _bill_content(tx, books, body)
+        bill_id = new_id(IDS.ACC_BILL_PREFIX)
+        await query.insert(
+            AccPurchaseBill,
+            {
+                COL.ID: bill_id, COL.COMPANY_ID: books.company_id, COL.STATUS: ACCOUNTS.DRAFT, COL.PAID: ZERO,
+                **header,
+            },
+            actor=books.actor,
+            tx=tx,
         )  # fmt: skip
+        await _save_lines(tx, books, bill_id, lines, expenses)
+        return bill_id, header[COL.TOTAL]
     except Exception as exc:
         m.error(exc)
         raise
@@ -445,24 +474,11 @@ async def create_bill(books: Books, body: s.BillIn, post: bool) -> s.BillOut:
     m = Meter(P.METER_CREATE_BILL)
     try:
         async with db.transaction() as tx:
-            header, lines, expenses = await _bill_content(tx, books, body)
-            bill_id = new_id(IDS.ACC_BILL_PREFIX)
-            await query.insert(
-                AccPurchaseBill,
-                {
-                    COL.ID: bill_id, COL.COMPANY_ID: books.company_id, COL.STATUS: ACCOUNTS.DRAFT, COL.PAID: ZERO,
-                    **header,
-                },
-                actor=books.actor,
-                tx=tx,
-            )  # fmt: skip
-            await _save_lines(tx, books, bill_id, lines, expenses)
+            bill_id, total = await insert_draft_bill(tx, books, body)
             if post:
                 await _post_bill(tx, books, await _get_bill_row(books, bill_id, tx))
             else:
-                await _log(
-                    books, ACTION.CREATED, P.TARGET_BILL_DRAFT, tx, P.DETAIL_TOTAL.format(amount=header[COL.TOTAL])
-                )
+                await _log(books, ACTION.CREATED, P.TARGET_BILL_DRAFT, tx, P.DETAIL_TOTAL.format(amount=total))
             return await _bill_view(books, bill_id, tx)
     except Exception as exc:
         m.error(exc)
@@ -526,6 +542,11 @@ async def delete_bill(books: Books, bill_id: str) -> None:
                     model, _company(books, query.eq(COL.PURCHASE_BILL_ID, bill_id)), actor=books.actor, tx=tx
                 )
             await query.soft_delete(AccPurchaseBill, [query.eq(COL.ID, bill_id)], actor=books.actor, tx=tx)
+            # A purchase order converted into this draft is open again, so it can be converted later.
+            await query.update(
+                AccPurchaseOrder, {COL.STATUS: P.PO_SENT, COL.PURCHASE_BILL_ID: None},
+                _company(books, query.eq(COL.PURCHASE_BILL_ID, bill_id)), actor=books.actor, tx=tx,
+            )  # fmt: skip
             await _log(books, ACTION.DELETED, P.TARGET_BILL_DRAFT, tx, P.DETAIL_TOTAL.format(amount=bill.total))
     except Exception as exc:
         m.error(exc)

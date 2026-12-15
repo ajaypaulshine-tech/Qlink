@@ -6,12 +6,13 @@ import { Card, CardBody } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
-import { Skeleton } from '@/components/ui/Skeleton';
+import { PageLoader } from '@/components/feedback/PageLoader';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { useToast } from '@/components/feedback/ToastContext';
 import { todayISO, addDaysToDate } from '@/utils/date';
-import { formatKwd } from '@/lib/money';
-import type { Item, SalesDocInput } from '@/types/accounts';
+import { formatKwd, lineAmount, parseKwd, sumFils, toKwdString } from '@/lib/money';
+import { useAuthStore } from '@/store/authStore';
+import type { Item, QuotationInput, QuotationTerms } from '@/types/accounts';
 import {
   useCreateCreditNote,
   useCustomers,
@@ -27,6 +28,7 @@ import { useAccountsAccess } from '../hooks/useAccountsAccess';
 import { LineItemsEditor } from '../components/LineItemsEditor';
 import { blankLine, fromDocLines, lineErrors, type EditableLine } from '../components/lines';
 import { ACC } from '../components/shared';
+import { DEFAULT_GENERAL_NOTE } from './quotationText';
 
 export type SalesDocKind = 'quotation' | 'invoice' | 'credit-note';
 
@@ -64,6 +66,13 @@ export function SalesDocFormPage({ kind }: { kind: SalesDocKind }) {
   const [invoiceId, setInvoiceId] = useState(params.get('invoice') ?? '');
   const [restock, setRestock] = useState(true);
   const [lines, setLines] = useState<EditableLine[]>([blankLine()]);
+  const [discount, setDiscount] = useState('');
+  const { user } = useAuthStore();
+  const [terms, setTerms] = useState<QuotationTerms>({
+    quoteBy: user ? `${user.firstName} ${user.lastName}`.trim() : '',
+    generalNote: DEFAULT_GENERAL_NOTE,
+  });
+  const setTerm = (key: keyof QuotationTerms) => (e: { target: { value: string } }) => setTerms((t) => ({ ...t, [key]: e.target.value }));
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(!id && !params.get('invoice'));
@@ -84,6 +93,11 @@ export function SalesDocFormPage({ kind }: { kind: SalesDocKind }) {
       setDueDate('validUntil' in src ? src.validUntil : src.dueDate);
       setDueTouched(true);
       setLines(fromDocLines(src.lines));
+      setDiscount(src.discount ? toKwdString(src.discount) : '');
+      if ('validUntil' in src) {
+        const { attention, contact, docTitle, rfqDate, quoteBy, deliveryLeadTime, paymentTerms, generalNote } = src;
+        setTerms({ attention, contact, docTitle, rfqDate, quoteBy, deliveryLeadTime, paymentTerms, generalNote });
+      }
     }
     setLoaded(true);
   }, [loaded, kind, quotation.data, invoice.data]);
@@ -109,6 +123,11 @@ export function SalesDocFormPage({ kind }: { kind: SalesDocKind }) {
       linkedInvoice.lines.find((x) => x.itemId === l.itemId)?.unitCost ?? (item?.avgCost || item?.purchasePrice || 0);
   }, [kind, linkedInvoice]);
 
+  const hasDiscount = kind !== 'credit-note';
+  const linesTotal = sumFils(lines.map((l) => lineAmount(l.qty, l.rate)));
+  const discountFils = hasDiscount ? parseKwd(discount) : 0;
+  const discountError = discountFils < 0 ? 'Cannot be negative' : discountFils > linesTotal ? 'More than the lines total' : '';
+
   const errors = submitted ? lineErrors(lines) : {};
   const headerError = submitted && !customerId ? 'Choose a customer' : '';
 
@@ -123,8 +142,9 @@ export function SalesDocFormPage({ kind }: { kind: SalesDocKind }) {
 
   async function submit(post: boolean) {
     setSubmitted(true);
-    if (!customerId || Object.keys(lineErrors(lines)).length) return;
-    const input: SalesDocInput = {
+    if (!customerId || discountError || Object.keys(lineErrors(lines)).length) return;
+    const clean = (v?: string) => v?.trim() || undefined;
+    const input: QuotationInput = {
       customerId,
       date,
       dueDate,
@@ -132,6 +152,15 @@ export function SalesDocFormPage({ kind }: { kind: SalesDocKind }) {
       reference: reference.trim() || undefined,
       notes: notes.trim() || undefined,
       lines: lines.map((l) => ({ itemId: l.itemId, qty: l.qty, rate: l.rate })),
+      ...(hasDiscount ? { discount: discountFils } : {}),
+      ...(kind === 'quotation'
+        ? {
+            attention: clean(terms.attention), contact: clean(terms.contact), docTitle: clean(terms.docTitle),
+            rfqDate: terms.rfqDate || undefined, quoteBy: clean(terms.quoteBy),
+            deliveryLeadTime: clean(terms.deliveryLeadTime), paymentTerms: clean(terms.paymentTerms),
+            generalNote: clean(terms.generalNote),
+          }
+        : {}),
     };
     setBusy(true);
     try {
@@ -157,7 +186,7 @@ export function SalesDocFormPage({ kind }: { kind: SalesDocKind }) {
 
   const loadError = (kind === 'quotation' ? quotation.error : invoice.error) as Error | null;
   if (loadError && id) return <div className="page-container"><ErrorState title={`${meta.title} not found`} message={loadError.message} /></div>;
-  if (!loaded) return <div className="page-container space-y-4"><Skeleton className="h-10 w-64" /><Skeleton className="h-80" /></div>;
+  if (!loaded) return <PageLoader />;
   if (kind === 'invoice' && id && invoice.data && invoice.data.status !== 'DRAFT') {
     return <div className="page-container"><ErrorState title="This invoice is posted" message="Posted invoices cannot be edited. Cancel it and create a new one." /></div>;
   }
@@ -186,7 +215,11 @@ export function SalesDocFormPage({ kind }: { kind: SalesDocKind }) {
           )}
           <Select label="Job / project" value={jobId} onChange={(e) => setJobId(e.target.value)}
             options={[{ label: 'No job', value: '' }, ...jobOptions.map((j) => ({ label: `${j.code} · ${j.name}`, value: j.id }))]} />
-          <Input label="Reference" value={reference} maxLength={60} onChange={(e) => setReference(e.target.value)} placeholder="PO number, site, etc." />
+          <Input label={kind === 'quotation' ? 'RFQ ref' : 'Reference'} value={reference} maxLength={60} onChange={(e) => setReference(e.target.value)}
+            placeholder={kind === 'quotation' ? "Customer's RFQ number" : 'PO number, site, etc.'} />
+          {kind === 'quotation' && (
+            <Input label="RFQ date" type="date" value={terms.rfqDate ?? ''} max={date} onChange={setTerm('rfqDate')} />
+          )}
           {kind === 'credit-note' && (
             <label className="flex items-center gap-2 self-end pb-2 text-sm text-surface-700">
               <input type="checkbox" className="h-4 w-4 rounded border-surface-300" checked={restock} onChange={(e) => setRestock(e.target.checked)} />
@@ -195,6 +228,28 @@ export function SalesDocFormPage({ kind }: { kind: SalesDocKind }) {
           )}
         </CardBody>
       </Card>
+
+      {kind === 'quotation' && (
+        <Card>
+          <CardBody className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <p className="text-sm font-semibold text-surface-800 md:col-span-3">Commercial details (printed on the quotation)</p>
+            <Input label="Attn" value={terms.attention ?? ''} maxLength={200} onChange={setTerm('attention')} placeholder="Contact person at the customer" />
+            <Input label="Tel / Email" value={terms.contact ?? ''} maxLength={200} onChange={setTerm('contact')} />
+            <Input label="Quote by" value={terms.quoteBy ?? ''} maxLength={200} onChange={setTerm('quoteBy')} />
+            <div className="md:col-span-3">
+              <Input label="Document title" value={terms.docTitle ?? ''} maxLength={300} onChange={setTerm('docTitle')} placeholder="What this offer is for" />
+            </div>
+            <Input label="Delivery lead time" value={terms.deliveryLeadTime ?? ''} maxLength={200} onChange={setTerm('deliveryLeadTime')} placeholder="e.g. 2 to 3 weeks from PO" />
+            <div className="md:col-span-2">
+              <Input label="Payment terms" value={terms.paymentTerms ?? ''} maxLength={300} onChange={setTerm('paymentTerms')} placeholder="e.g. 50% advance, balance on delivery" />
+            </div>
+            <div className="md:col-span-3">
+              <label htmlFor="doc-general-note" className="form-label">General note</label>
+              <textarea id="doc-general-note" rows={3} maxLength={2000} className="form-input" value={terms.generalNote ?? ''} onChange={setTerm('generalNote')} />
+            </div>
+          </CardBody>
+        </Card>
+      )}
 
       <LineItemsEditor
         lines={lines}
@@ -205,10 +260,21 @@ export function SalesDocFormPage({ kind }: { kind: SalesDocKind }) {
         costOf={costOf}
         errors={errors}
         allowedItemIds={linkedInvoice ? linkedInvoice.lines.map((l) => l.itemId) : undefined}
+        totalLabel={hasDiscount ? 'Total amount' : undefined}
       />
 
+      {hasDiscount && (
+        <div className="ml-auto grid w-full max-w-sm grid-cols-[1fr_auto] items-end gap-x-4 gap-y-2 text-sm">
+          <Input label="Discount / round-off (KWD)" inputMode="decimal" value={discount} placeholder="0.000" error={discountError}
+            onChange={(e) => setDiscount(e.target.value)} />
+          <span className="pb-2 tabular-nums text-surface-600">{discountFils > 0 ? `-${formatKwd(discountFils)}` : ''}</span>
+          <span className="font-semibold text-surface-800">Net amount</span>
+          <span className="font-semibold tabular-nums text-surface-900">{formatKwd(linesTotal - Math.max(discountFils, 0))}</span>
+        </div>
+      )}
+
       <div>
-        <label htmlFor="doc-notes" className="form-label">Notes / terms</label>
+        <label htmlFor="doc-notes" className="form-label">{kind === 'quotation' ? 'General notes / validity terms' : 'Notes / terms'}</label>
         <textarea id="doc-notes" rows={3} maxLength={500} className="form-input" value={notes} onChange={(e) => setNotes(e.target.value)}
           placeholder={kind === 'credit-note' ? 'Reason for the return or adjustment' : 'Printed on the document'} />
       </div>

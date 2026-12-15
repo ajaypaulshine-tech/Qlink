@@ -5,6 +5,9 @@ import type {
   OpenDocument,
   PurchaseBill,
   PurchaseBillInput,
+  PurchaseOrder,
+  PurchaseOrderInput,
+  PurchaseOrderStatus,
   PurchaseReturn,
   PurchaseReturnInput,
   VendorPayment,
@@ -12,9 +15,9 @@ import type {
 } from '@/types/accounts';
 import { del, get, post, put } from '../http';
 import { fromFils, fromQty, nullToUndefined, toFils, toQty, unwrap } from './convert';
-import type { BillView } from '../../mock/accounts';
+import type { BillView } from '@/types/accounts';
 
-/** Purchases over HTTP: same signatures as services/mock/accounts/purchases.service.ts. */
+/** Purchases over HTTP. */
 
 const BASE = '/accounts';
 
@@ -99,6 +102,24 @@ interface ApiPayment {
   cancelledAt?: string | null;
 }
 
+interface ApiOrder {
+  id: string;
+  number: string;
+  vendorId: string;
+  date: string;
+  expectedDate: string;
+  jobId?: string | null;
+  reference?: string | null;
+  deliveryAddress?: string | null;
+  notes?: string | null;
+  lines: ApiLine[];
+  total: string;
+  status: PurchaseOrderStatus;
+  billId?: string | null;
+  createdAt: string;
+  createdBy: string;
+}
+
 interface ApiOpenDocument {
   id: string;
   number: string;
@@ -141,6 +162,9 @@ const toReturn = (row: ApiReturn): PurchaseReturn =>
 
 const toPayment = (row: ApiPayment): VendorPayment =>
   nullToUndefined({ ...row, amount: toFils(row.amount), allocations: row.allocations.map(toAllocation) }) as unknown as VendorPayment;
+
+const toOrder = (row: ApiOrder): PurchaseOrder =>
+  nullToUndefined({ ...row, lines: row.lines.map(toLine), total: toFils(row.total) }) as unknown as PurchaseOrder;
 
 const toLineBody = (lines: PurchaseBillInput['lines']) => lines.map((l) => ({ itemId: l.itemId, qty: fromQty(l.qty), rate: fromFils(l.rate) }));
 
@@ -225,5 +249,36 @@ export const vendorPaymentService = {
 
   async cancel(id: string, reason: string): Promise<VendorPayment> {
     return toPayment(await post<ApiPayment>(`${BASE}/vendor-payments/${id}/cancel`, { reason }));
+  },
+};
+
+export const purchaseOrderService = {
+  async list(params?: { vendorId?: string; status?: PurchaseOrderStatus; search?: string }): Promise<PurchaseOrder[]> {
+    return unwrap(await get<ApiOrder[] | { data: ApiOrder[] }>(`${BASE}/purchase-orders`, params)).map(toOrder);
+  },
+
+  async get(id: string): Promise<PurchaseOrder> {
+    return toOrder(await get<ApiOrder>(`${BASE}/purchase-orders/${id}`));
+  },
+
+  async create(input: PurchaseOrderInput): Promise<PurchaseOrder> {
+    return toOrder(await post<ApiOrder>(`${BASE}/purchase-orders`, { ...input, lines: toLineBody(input.lines) }));
+  },
+
+  async update(id: string, input: PurchaseOrderInput): Promise<PurchaseOrder> {
+    return toOrder(await put<ApiOrder>(`${BASE}/purchase-orders/${id}`, { ...input, lines: toLineBody(input.lines) }));
+  },
+
+  async setStatus(id: string, status: 'DRAFT' | 'SENT'): Promise<PurchaseOrder> {
+    return toOrder(await post<ApiOrder>(`${BASE}/purchase-orders/${id}/status`, { status }));
+  },
+
+  async cancel(id: string, reason: string): Promise<PurchaseOrder> {
+    return toOrder(await post<ApiOrder>(`${BASE}/purchase-orders/${id}/cancel`, { reason }));
+  },
+
+  /** Creates a draft bill with the order's vendor, job and lines; returns that bill. */
+  async convertToBill(id: string): Promise<BillView> {
+    return toBill(await post<ApiBill>(`${BASE}/purchase-orders/${id}/convert`));
   },
 };

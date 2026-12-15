@@ -250,10 +250,10 @@ export function MonthlyAttendancePage() {
                       <SortableTh label="Shift" sortKey="shiftName" activeKey={sortKey} dir={sortDir} onSort={handleSort} />
                       <SortableTh label="Punch In" sortKey="firstPunchIn" activeKey={sortKey} dir={sortDir} onSort={handleSort} />
                       <SortableTh label="Punch Out" sortKey="lastPunchOut" activeKey={sortKey} dir={sortDir} onSort={handleSort} />
-                      <SortableTh label="Working" sortKey="workingMinutes" activeKey={sortKey} dir={sortDir} onSort={handleSort} />
-                      <SortableTh label="Late" sortKey="lateMinutes" activeKey={sortKey} dir={sortDir} onSort={handleSort} />
-                      <SortableTh label="Early Out" sortKey="earlyOutMinutes" activeKey={sortKey} dir={sortDir} onSort={handleSort} />
-                      <SortableTh label="OT" sortKey="overtimeMinutes" activeKey={sortKey} dir={sortDir} onSort={handleSort} />
+                      <SortableTh label="Working" sortKey="workingMinutes" activeKey={sortKey} dir={sortDir} onSort={handleSort} className="text-right" />
+                      <SortableTh label="Late" sortKey="lateMinutes" activeKey={sortKey} dir={sortDir} onSort={handleSort} className="text-right" />
+                      <SortableTh label="Early Out" sortKey="earlyOutMinutes" activeKey={sortKey} dir={sortDir} onSort={handleSort} className="text-right" />
+                      <SortableTh label="OT" sortKey="overtimeMinutes" activeKey={sortKey} dir={sortDir} onSort={handleSort} className="text-right" />
                       <SortableTh label="Status" sortKey="status" activeKey={sortKey} dir={sortDir} onSort={handleSort} />
                     </tr>
                   </thead>
@@ -286,12 +286,12 @@ export function MonthlyAttendancePage() {
                             <span className="text-surface-300">—</span>
                           )}
                         </td>
-                        <td className="table-td font-mono text-xs">
+                        <td className="table-td text-right font-mono text-xs">
                           {r.workingMinutes > 0 ? minutesToDisplay(r.workingMinutes) : (
                             <span className="text-surface-300">—</span>
                           )}
                         </td>
-                        <td className="table-td">
+                        <td className="table-td text-right">
                           {r.lateMinutes > 0 ? (
                             <span className="text-xs text-warning-600 font-medium">
                               {minutesToDisplay(r.lateMinutes)}
@@ -300,7 +300,7 @@ export function MonthlyAttendancePage() {
                             <span className="text-surface-300">—</span>
                           )}
                         </td>
-                        <td className="table-td">
+                        <td className="table-td text-right">
                           {r.earlyOutMinutes > 0 ? (
                             <span className="text-xs text-orange-600 font-medium">
                               {minutesToDisplay(r.earlyOutMinutes)}
@@ -309,7 +309,7 @@ export function MonthlyAttendancePage() {
                             <span className="text-surface-300">—</span>
                           )}
                         </td>
-                        <td className="table-td">
+                        <td className="table-td text-right">
                           {r.overtimeMinutes > 0 ? (
                             <span className="text-xs text-brand-600 font-medium">
                               {minutesToDisplay(r.overtimeMinutes)}

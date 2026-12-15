@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Badge } from '@/components/ui/Badge';
-import { Skeleton } from '@/components/ui/Skeleton';
+import { TableSkeleton } from '@/components/ui/Skeleton';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { marginPercent, sumFils, toKwdString, type Fils } from '@/lib/money';
 import { cn } from '@/lib/utils';
@@ -116,7 +116,7 @@ function DateRange({ from, to, setFrom, setTo }: { from: string; to: string; set
 }
 
 function Loading() {
-  return <CardBody><Skeleton className="h-64" /></CardBody>;
+  return <TableSkeleton rows={8} columns={5} />;
 }
 
 function Failed({ error, onRetry }: { error: unknown; onRetry: () => void }) {
@@ -483,7 +483,7 @@ function StockReportView() {
                 <tr key={r.itemId} className="cursor-pointer hover:bg-surface-50" onClick={() => navigate(`${ACC}/inventory/items/${r.itemId}`)}>
                   <td className={cn(TD, 'whitespace-nowrap font-mono text-xs text-surface-500')}>{r.code}</td>
                   <td className={cn(TD, 'font-medium')}>{r.nameEn}</td>
-                  <td className={TD}><ArabicText>{r.nameAr}</ArabicText></td>
+                  <td className={cn(TD, 'text-right')}><ArabicText>{r.nameAr}</ArabicText></td>
                   <td className={cn(TD, 'text-right')}><QtyText value={r.opening} uom={r.uom} /></td>
                   <td className={cn(TD, 'text-right')}><QtyText value={r.received} uom={r.uom} /></td>
                   <td className={cn(TD, 'text-right')}><QtyText value={r.issued} uom={r.uom} /></td>

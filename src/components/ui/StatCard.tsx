@@ -1,5 +1,6 @@
 import { cn } from '@/lib/utils';
 import { TrendingUp, TrendingDown } from 'lucide-react';
+import { Skeleton } from './Skeleton';
 
 interface StatCardProps {
   title: string;
@@ -44,14 +45,14 @@ export function StatCard({
 
   if (loading) {
     return (
-      <div className={cn('card p-5 animate-pulse', className)}>
+      <div className={cn('card p-5', className)} role="status" aria-label={`Loading ${title}`}>
         <div className="flex items-start justify-between">
-          <div className="space-y-2 flex-1">
-            <div className="h-3 bg-surface-200 rounded w-1/2" />
-            <div className="h-8 bg-surface-200 rounded w-1/3" />
-            <div className="h-3 bg-surface-200 rounded w-2/3" />
+          <div className="space-y-2.5 flex-1">
+            <Skeleton className="h-3 w-1/2" />
+            <Skeleton className="h-7 w-1/3" />
+            <Skeleton className="h-2.5 w-2/3" />
           </div>
-          <div className="h-10 w-10 bg-surface-200 rounded-xl" />
+          <Skeleton className="h-10 w-10 rounded-xl" />
         </div>
       </div>
     );

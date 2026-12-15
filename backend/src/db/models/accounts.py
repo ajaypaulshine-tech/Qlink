@@ -232,6 +232,15 @@ class AccQuotation(Entity):
     job_id: str | None = None
     reference: str | None = None
     notes: str | None = None
+    attention: str | None = None
+    contact: str | None = None
+    doc_title: str | None = None
+    rfq_date: dt.date | None = None
+    quote_by: str | None = None
+    delivery_lead_time: str | None = None
+    payment_terms: str | None = None
+    general_note: str | None = None
+    discount: Decimal = Decimal(0)
     total: Decimal = Decimal(0)
     status: str = ACCOUNTS.DRAFT
     invoice_id: str | None = None
@@ -278,6 +287,7 @@ class AccSalesInvoice(Entity):
     job_id: str | None = None
     reference: str | None = None
     notes: str | None = None
+    discount: Decimal = Decimal(0)
     total: Decimal = Decimal(0)
     paid: Decimal = Decimal(0)
     status: str = ACCOUNTS.DRAFT
@@ -580,6 +590,51 @@ class AccPurchaseReturnLine(Entity):
     amount: Decimal = Decimal(0)
     unit_cost: Decimal | None = None
     est_unit_cost: Decimal | None = None
+    created_by: str | None = None
+    creation_date: dt.datetime | None = None
+
+
+class AccPurchaseOrder(Entity):
+    """Purchase orders sent to vendors (no ledger posting)."""
+
+    has_view: ClassVar[bool] = False
+    table: ClassVar[str | None] = ACC_TABLES.PURCHASE_ORDER
+
+    id: str
+    company_id: str
+    number: str
+    vendor_id: str
+    doc_date: dt.date
+    expected_date: dt.date
+    job_id: str | None = None
+    reference: str | None = None
+    delivery_address: str | None = None
+    notes: str | None = None
+    total: Decimal = Decimal(0)
+    status: str = ACCOUNTS.DRAFT
+    purchase_bill_id: str | None = None
+    created_by: str | None = None
+    creation_date: dt.datetime | None = None
+
+
+class AccPurchaseOrderLine(Entity):
+    """Purchase order lines."""
+
+    has_view: ClassVar[bool] = False
+    table: ClassVar[str | None] = ACC_TABLES.PURCHASE_ORDER_LINE
+
+    id: str
+    company_id: str
+    purchase_order_id: str
+    line_no: int
+    item_id: str
+    item_code: str
+    name_en: str
+    name_ar: str
+    uom: str
+    qty: Decimal
+    rate: Decimal = Decimal(0)
+    amount: Decimal = Decimal(0)
     created_by: str | None = None
     creation_date: dt.datetime | None = None
 

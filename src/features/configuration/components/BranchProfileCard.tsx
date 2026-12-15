@@ -91,7 +91,12 @@ export function BranchProfileCard() {
       <CardBody>
         {isLoading || !sub ? (
           <div className="space-y-4">
-            {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-10" />)}
+            {Array.from({ length: 5 }).map((_, i) => (
+              <div key={i} className="space-y-2">
+                <Skeleton className="h-3 w-28" />
+                <Skeleton className="h-10 rounded-xl" />
+              </div>
+            ))}
           </div>
         ) : (
           <form noValidate onSubmit={handleSubmit(onSubmit)} className="space-y-4">

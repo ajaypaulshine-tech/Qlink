@@ -1,17 +1,7 @@
 import { create } from 'zustand';
 import type { AuthUser } from '@/types/auth';
-import { setActivityActor } from '@/services/mock/activityLog.service';
 import { queryClient } from '@/lib/queryClient';
 import { useUIStore } from './uiStore';
-
-// Mock layer only: lets services attribute audit-log entries to the signed-in user.
-function syncActor(user: AuthUser | null) {
-  setActivityActor(
-    user
-      ? { id: user.id, name: `${user.firstName} ${user.lastName}`, role: user.role, companyId: user.companyId, subCompanyId: user.subCompanyId }
-      : null
-  );
-}
 
 interface AuthStore {
   user: AuthUser | null;
@@ -37,7 +27,6 @@ export const useAuthStore = create<AuthStore>((set) => ({
   setAuth: (user, token) => {
     localStorage.setItem(STORAGE_KEY_USER, JSON.stringify(user));
     localStorage.setItem(STORAGE_KEY_TOKEN, token);
-    syncActor(user);
     set({ user, token, isAuthenticated: true, isLoading: false });
   },
 
@@ -47,7 +36,6 @@ export const useAuthStore = create<AuthStore>((set) => ({
       if (!state.user) return state;
       const user = { ...state.user, ...patch };
       localStorage.setItem(STORAGE_KEY_USER, JSON.stringify(user));
-      syncActor(user);
       return { user };
     }),
 
@@ -57,7 +45,6 @@ export const useAuthStore = create<AuthStore>((set) => ({
     useUIStore.getState().setSelectedSubCompany('');
     localStorage.removeItem(STORAGE_KEY_USER);
     localStorage.removeItem(STORAGE_KEY_TOKEN);
-    syncActor(null);
     set({ user: null, token: null, isAuthenticated: false, isLoading: false });
   },
 
@@ -69,7 +56,6 @@ export const useAuthStore = create<AuthStore>((set) => ({
       const token = localStorage.getItem(STORAGE_KEY_TOKEN);
       if (userStr && token) {
         const user = JSON.parse(userStr) as AuthUser;
-        syncActor(user);
         set({ user, token, isAuthenticated: true, isLoading: false });
       } else {
         set({ isLoading: false });

@@ -24,6 +24,17 @@ export const SUPER_ADMIN_NAV: NavItem[] = [
   { label: 'Activity Logs', path: '/super-admin/activity-logs', icon: 'ScrollText', section: 'Audit' },
 ];
 
+/** The Accounts package. Admins see it after Time Management; Accountants see only this. */
+const ACCOUNTS_NAV: NavItem[] = [
+  { label: 'Dashboard', path: '/admin/accounts/dashboard', icon: 'LayoutDashboard', module: 'accounts', section: 'Accounts' },
+  { label: 'Sales', path: '/admin/accounts/sales', icon: 'Receipt', module: 'accounts', features: ['accounts.sales'], section: 'Accounts' },
+  { label: 'Purchases', path: '/admin/accounts/purchases', icon: 'ShoppingCart', module: 'accounts', features: ['accounts.purchases'], section: 'Accounts' },
+  { label: 'Banking', path: '/admin/accounts/banking', icon: 'Landmark', module: 'accounts', features: ['accounts.banking'], section: 'Accounts' },
+  { label: 'Inventory', path: '/admin/accounts/inventory', icon: 'Package', module: 'accounts', features: ['accounts.inventory'], section: 'Accounts' },
+  { label: 'Accounting', path: '/admin/accounts/accounting', icon: 'BookOpen', module: 'accounts', features: ['accounts.accounting'], section: 'Accounts' },
+  { label: 'Reports', path: '/admin/accounts/reports', icon: 'FileSpreadsheet', module: 'accounts', features: ['accounts.reports'], section: 'Accounts' },
+];
+
 export const ADMIN_NAV: NavItem[] = [
   { label: 'Dashboard', path: '/admin/dashboard', icon: 'LayoutDashboard', module: 'time', section: 'Time Management' },
   { label: 'Attendance', path: '/admin/attendance', icon: 'Clock', features: ['time.attendance'], section: 'Time Management' },
@@ -31,18 +42,7 @@ export const ADMIN_NAV: NavItem[] = [
   { label: 'Leaves', path: '/admin/leaves', icon: 'CalendarOff', features: ['time.leaves'], section: 'Time Management' },
   { label: 'Devices', path: '/admin/devices', icon: 'Monitor', features: ['time.devices'], section: 'Time Management' },
   { label: 'Reports', path: '/admin/reports', icon: 'FileBarChart', features: ['time.reports'], section: 'Time Management' },
-  {
-    label: 'Accounts', path: '/admin/accounts', icon: 'Wallet', module: 'accounts', section: 'Finance',
-    children: [
-      { label: 'Dashboard', path: '/admin/accounts/dashboard', icon: 'LayoutDashboard', module: 'accounts' },
-      { label: 'Sales', path: '/admin/accounts/sales', icon: 'Receipt', features: ['accounts.sales'] },
-      { label: 'Purchases', path: '/admin/accounts/purchases', icon: 'ShoppingCart', features: ['accounts.purchases'] },
-      { label: 'Banking', path: '/admin/accounts/banking', icon: 'Landmark', features: ['accounts.banking'] },
-      { label: 'Inventory', path: '/admin/accounts/inventory', icon: 'Package', features: ['accounts.inventory'] },
-      { label: 'Accounting', path: '/admin/accounts/accounting', icon: 'BookOpen', features: ['accounts.accounting'] },
-      { label: 'Reports', path: '/admin/accounts/reports', icon: 'FileSpreadsheet', features: ['accounts.reports'] },
-    ],
-  },
+  ...ACCOUNTS_NAV,
   { label: 'Employees', path: '/admin/employees', icon: 'Users', section: 'Organisation' },
   { label: 'Users', path: '/admin/users', icon: 'UserCog', section: 'Organisation' },
   { label: 'Configuration', path: '/admin/configuration', icon: 'Settings', section: 'Organisation' },
@@ -66,6 +66,8 @@ export function homePathForRole(role: UserRole): string {
       return '/super-admin/dashboard';
     case 'ADMIN':
       return '/admin/dashboard';
+    case 'ACCOUNTANT':
+      return '/admin/accounts/dashboard';
     default:
       return '/hr/dashboard';
   }
@@ -95,6 +97,8 @@ export function getNavForRole(role: UserRole): NavItem[] {
       return ADMIN_NAV;
     case 'HR':
       return HR_NAV;
+    case 'ACCOUNTANT':
+      return ACCOUNTS_NAV;
     default:
       return [];
   }

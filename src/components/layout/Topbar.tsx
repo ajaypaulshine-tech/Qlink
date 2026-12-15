@@ -39,7 +39,7 @@ export function Topbar({ contextLabel, onSearch }: TopbarProps) {
     navigate('/login');
   }
 
-  const profilePath = user?.role === 'ADMIN' ? '/admin/profile' : '/hr/profile';
+  const profilePath = user?.role === 'HR' ? '/hr/profile' : '/admin/profile';
 
   return (
     <header className="relative z-30 h-16 bg-card/70 backdrop-blur-xl border-b border-surface-200/80 flex items-center justify-between px-4 lg:px-6 gap-4 flex-shrink-0">

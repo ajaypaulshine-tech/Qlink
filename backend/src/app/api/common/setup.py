@@ -13,7 +13,7 @@ async def company_for(caller: Caller, company_id: str | None) -> str:
     """The company a company-level call acts on: the caller's own, or (platform roles) the one passed in."""
     m = Meter(SETUP.METER_ASSERT_COMPANY)
     try:
-        target = caller.company_id if caller.role in (ROLE.ADMIN, ROLE.HR) else company_id
+        target = caller.company_id if not caller.is_platform else company_id
         if not target:
             raise BadRequestError(SETUP.MSG_SELECT_COMPANY)
         if await query.fetch_one(Company, [query.eq(COL.ID, target)]) is None:
@@ -33,7 +33,7 @@ async def sub_company_in_scope(caller: Caller, sub_company_id: str | None, *, ac
         if not sub_company_id:
             raise BadRequestError(SETUP.MSG_SELECT_SUB_COMPANY)
         conds = [query.eq(COL.ID, sub_company_id)]
-        if caller.role == ROLE.ADMIN:
+        if caller.role in ROLE.COMPANY_WIDE:
             conds.append(query.eq(COL.COMPANY_ID, caller.company_id))
         elif caller.role == ROLE.HR:
             conds.append(query.eq(COL.ID, caller.sub_company_id))

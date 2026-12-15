@@ -320,6 +320,7 @@ class IDS:
     ACC_RECEIPT_PREFIX: Final = "rct"
     ACC_ALLOCATION_PREFIX: Final = "alo"
     ACC_BILL_PREFIX: Final = "bil"
+    ACC_PURCHASE_ORDER_PREFIX: Final = "pur"
     ACC_PURCHASE_RETURN_PREFIX: Final = "prt"
     ACC_PAYMENT_PREFIX: Final = "pay"
     ACC_VOUCHER_PREFIX: Final = "vch"
@@ -959,14 +960,20 @@ class QUERY:
 
 
 class ROLE:
-    """The four roles. Scope: platform (SUPER_*), one company (ADMIN), one sub company (HR)."""
+    """The roles. Scope: platform (SUPER_*), one company (ADMIN, ACCOUNTANT), one sub company (HR).
+
+    ACCOUNTANT works only in the Accounts package of their company (see AUTH.ACCOUNTANT_PATHS).
+    """
 
     SUPER_ADMIN: Final = "SUPER_ADMIN"
     SUPER_ADMIN_VIEWER: Final = "SUPER_ADMIN_VIEWER"
     ADMIN: Final = "ADMIN"
     HR: Final = "HR"
+    ACCOUNTANT: Final = "ACCOUNTANT"
     PLATFORM: Final = frozenset({SUPER_ADMIN, SUPER_ADMIN_VIEWER})
-    ALL: Final = frozenset({SUPER_ADMIN, SUPER_ADMIN_VIEWER, ADMIN, HR})
+    #: Roles scoped to one whole company.
+    COMPANY_WIDE: Final = frozenset({ADMIN, ACCOUNTANT})
+    ALL: Final = frozenset({SUPER_ADMIN, SUPER_ADMIN_VIEWER, ADMIN, HR, ACCOUNTANT})
     READ_METHODS: Final = frozenset({"GET", "HEAD", "OPTIONS"})
 
 
@@ -1001,13 +1008,18 @@ class AUTH:
     """`src/dependencies/auth.py`, `src/app/api/auth/` -- sign-in, token checks, role checks."""
 
     BEARER_SCHEME: Final = "bearer"
-    MSG_INVALID_CREDENTIALS: Final = "Invalid email or password"
-    MSG_USER_INACTIVE: Final = "Account is inactive. Contact your administrator."
-    MSG_ORG_INACTIVE: Final = "Your organisation is inactive. Contact your administrator."
+    MSG_INVALID_CREDENTIALS: Final = "That email and password don't match. Check them and try again."
+    MSG_USER_INACTIVE: Final = "Your account is switched off. Ask your administrator to turn it back on."
+    MSG_ORG_INACTIVE: Final = "Your company's workspace is paused. Ask your administrator to reactivate it."
     MSG_NOT_AUTHENTICATED: Final = "Authentication required"
-    MSG_TOO_MANY_ATTEMPTS: Final = "Too many sign-in attempts. Try again in a few minutes."
+    MSG_TOO_MANY_ATTEMPTS: Final = "Too many tries in a row. Take a short break and try again in a few minutes."
     MSG_READ_ONLY: Final = "This account is read-only and cannot make changes."
     MSG_ROLE_NOT_ALLOWED: Final = "You do not have permission to do this"
+    #: An Accountant may call only these API paths (after API_PREFIX): sign-in/profile and the Accounts package.
+    ACCOUNTANT_PATHS: Final = ("/auth/", "/accounts/")
+    #: ...and read these: their company's module subscription (feature gate) and logo.
+    ACCOUNTANT_READ_PATHS: Final = ("/platform/companies/", "/branding")
+    MSG_ACCOUNTANT_ONLY: Final = "Accountant accounts can use the Accounts section only"
     MSG_WRONG_CURRENT_PASSWORD: Final = "Current password is incorrect"
     MSG_SAME_PASSWORD: Final = "New password must be different from the current one"
     MSG_PASSWORD_TOO_SHORT: Final = "Password must be at least {minimum} characters"
@@ -1199,6 +1211,8 @@ class ACC_TABLES:
     PURCHASE_BILL_EXPENSE: Final = "ACC_PURCHASE_BILL_EXPENSE"
     PURCHASE_RETURN: Final = "ACC_PURCHASE_RETURN"
     PURCHASE_RETURN_LINE: Final = "ACC_PURCHASE_RETURN_LINE"
+    PURCHASE_ORDER: Final = "ACC_PURCHASE_ORDER"
+    PURCHASE_ORDER_LINE: Final = "ACC_PURCHASE_ORDER_LINE"
     VOUCHER: Final = "ACC_VOUCHER"
     STOCK_ADJUSTMENT: Final = "ACC_STOCK_ADJUSTMENT"
     STOCK_ADJUSTMENT_LINE: Final = "ACC_STOCK_ADJUSTMENT_LINE"
@@ -1229,6 +1243,7 @@ class ACCOUNTS:
     PERM_SETUP: Final = "accounts:setup"
     PERMISSIONS: Final = {
         ROLE.ADMIN: frozenset({PERM_VIEW, PERM_MANAGE, PERM_VIEW_MARGIN, PERM_SETUP}),
+        ROLE.ACCOUNTANT: frozenset({PERM_VIEW, PERM_MANAGE, PERM_VIEW_MARGIN, PERM_SETUP}),
     }
 
     # Document types (number series and journal entries)
@@ -1236,6 +1251,7 @@ class ACCOUNTS:
     SALES_INVOICE: Final = "SALES_INVOICE"
     DELIVERY_NOTE: Final = "DELIVERY_NOTE"
     SALES_RETURN: Final = "SALES_RETURN"
+    PURCHASE_ORDER: Final = "PURCHASE_ORDER"
     PURCHASE_BILL: Final = "PURCHASE_BILL"
     PURCHASE_RETURN: Final = "PURCHASE_RETURN"
     CASH_RECEIPT: Final = "CASH_RECEIPT"
@@ -1252,6 +1268,7 @@ class ACCOUNTS:
         (SALES_INVOICE, "Sales Invoices", "INV-"),
         (DELIVERY_NOTE, "Delivery Notes", "DN-"),
         (SALES_RETURN, "Sales Returns / Credit Notes", "SR-"),
+        (PURCHASE_ORDER, "Purchase Orders", "PO-"),
         (PURCHASE_BILL, "Purchase Bills", "PB-"),
         (PURCHASE_RETURN, "Purchase Returns / Vendor Credits", "PR-"),
         (CASH_RECEIPT, "Cash Receipts", "CR-"),
@@ -1282,6 +1299,7 @@ class ACCOUNTS:
     SYS_OPENING_EQUITY: Final = "OPENING_EQUITY"
     SYS_SALES: Final = "SALES"
     SYS_SALES_RETURNS: Final = "SALES_RETURNS"
+    SYS_SALES_DISCOUNT: Final = "SALES_DISCOUNT"
     SYS_SERVICE_INCOME: Final = "SERVICE_INCOME"
     SYS_COGS: Final = "COGS"
     SYS_PURCHASES_EXPENSE: Final = "PURCHASES_EXPENSE"
@@ -1317,6 +1335,7 @@ class ACCOUNTS:
         ("4000", "Income", INCOME, None, None, "G"),
         ("4100", "Sales", INCOME, "4000", SYS_SALES, "T"),
         ("4110", "Sales Returns", INCOME, "4000", SYS_SALES_RETURNS, "T"),
+        ("4120", "Sales Discounts", INCOME, "4000", SYS_SALES_DISCOUNT, "T"),
         ("4200", "Installation & Service Income", INCOME, "4000", SYS_SERVICE_INCOME, ""),
         ("4300", "Other Income", INCOME, "4000", None, ""),
         ("5000", "Expenses", EXPENSE, None, None, "G"),
@@ -1413,6 +1432,8 @@ class ACCOUNTS:
     METER_BALANCE: Final = "accounts.party_balance"
     METER_GATE: Final = "accounts.gate"
     METER_SEED: Final = "accounts.seed"
+    METER_SEED_SERIES: Final = "accounts.seed.missing_series"
+    METER_SEED_ACCOUNTS: Final = "accounts.seed.missing_accounts"
     METER_BUILD_LINES: Final = "accounts.build_lines"
     METER_ASSERT_OPEN: Final = "accounts.assert_open_period"
 
@@ -1604,6 +1625,10 @@ class ACC_SALES:
     NOTES_MAX: Final = 1000
     ADDRESS_MAX: Final = 500
     REASON_MAX: Final = 500
+    PARTY_TEXT_MAX: Final = 200
+    DOC_TITLE_MAX: Final = 300
+    PAYMENT_TERMS_MAX: Final = 300
+    GENERAL_NOTE_MAX: Final = 2000
     MAX_DIGITS: Final = 18
     PLACES: Final = 3
     QTY_FORMAT: Final = "f"
@@ -1634,6 +1659,7 @@ class ACC_SALES:
     MSG_HAS_CREDIT_NOTES: Final = "Cancel the credit notes linked to this invoice first"
     MSG_REASON: Final = "Give a reason for cancelling"
     MSG_INV_TOTAL: Final = "An invoice total must be more than zero"
+    MSG_DISCOUNT_OVER: Final = "The discount cannot be more than the total of the lines"
     MSG_DN_ONLY_POSTED: Final = "Delivery notes can only be made from posted invoices"
     MSG_DN_NO_QTY: Final = "Enter a quantity to deliver for at least one item"
     MSG_DN_NOT_ON_INVOICE: Final = "That item is not on the invoice"
@@ -1673,6 +1699,7 @@ class ACC_SALES:
     NARRATION_RECEIPT: Final = "Receipt from {name}"
     NARRATION_RECEIPT_REF: Final = "Receipt from {name} ({reference})"
     MEMO_COGS: Final = "Cost of goods sold"
+    MEMO_DISCOUNT: Final = "Discount"
     MEMO_RESTOCK: Final = "Returned to stock"
     NUMBER_CANCELLED: Final = "{number} (cancelled)"
 
@@ -1774,6 +1801,11 @@ class ACC_PURCHASES:
     PAYMENTS_PATH: Final = "/vendor-payments"
     PAYMENT_PATH: Final = "/vendor-payments/{payment_id}"
     PAYMENT_CANCEL_PATH: Final = "/vendor-payments/{payment_id}/cancel"
+    ORDERS_PATH: Final = "/purchase-orders"
+    ORDER_PATH: Final = "/purchase-orders/{order_id}"
+    ORDER_STATUS_PATH: Final = "/purchase-orders/{order_id}/status"
+    ORDER_CANCEL_PATH: Final = "/purchase-orders/{order_id}/cancel"
+    ORDER_CONVERT_PATH: Final = "/purchase-orders/{order_id}/convert"
     ALIAS_FROM: Final = "from"
     ALIAS_TO: Final = "to"
     QUERY_POST: Final = "post"
@@ -1805,6 +1837,28 @@ class ACC_PURCHASES:
     MEMO_PRICE_DIFF: Final = "Return price differs from cost"
     NUMBER_CANCELLED: Final = "{number} (cancelled)"
     NO_NUMBER: Final = "Draft"
+    ADDRESS_MAX: Final = 500
+
+    # Purchase orders (no ledger posting; converted into a draft bill)
+    PO_SENT: Final = "SENT"
+    PO_CONVERTED: Final = "CONVERTED"
+    PO_CANCELLED: Final = "CANCELLED"
+    LABEL_ORDER: Final = "Purchase order"
+    TARGET_ORDER: Final = "Purchase order {number}"
+    TARGET_BILL_FROM_ORDER: Final = "Draft bill from purchase order {number}"
+    DETAIL_MARKED: Final = "Marked {status}"
+    MSG_PO_EXPECTED_BEFORE: Final = "Expected date cannot be before the order date"
+    MSG_PO_LOCKED: Final = "This purchase order has been {status} and can no longer be changed"
+    METER_PO_LIST: Final = "accounts.purchase_order.list"
+    METER_PO_GET: Final = "accounts.purchase_order.get"
+    METER_PO_OUT: Final = "accounts.purchase_order.out"
+    METER_PO_CREATE: Final = "accounts.purchase_order.create"
+    METER_PO_UPDATE: Final = "accounts.purchase_order.update"
+    METER_PO_STATUS: Final = "accounts.purchase_order.status"
+    METER_PO_CANCEL: Final = "accounts.purchase_order.cancel"
+    METER_PO_CONVERT: Final = "accounts.purchase_order.convert"
+    METER_PO_CONTENT: Final = "accounts.purchase_order.content"
+    METER_DRAFT_BILL: Final = "accounts.bill.insert_draft"
 
     MSG_VENDOR_INACTIVE: Final = "{name} is inactive"
     MSG_DUE_BEFORE: Final = "Due date cannot be before the bill date"
@@ -1886,6 +1940,8 @@ class ACC_PURCHASES:
 
 
 PurchasePayMethodName = Literal["CASH", "BANK"]
+#: Statuses a user may set on a purchase order (CONVERTED and CANCELLED come from their own actions).
+PurchaseOrderSetStatusName = Literal["DRAFT", "SENT"]
 
 
 # ── ACC_PURCHASES end ──
@@ -2060,6 +2116,9 @@ class ACC_CREDITS:
     TARGET_INVOICE: Final = "Invoice {number}"
     TARGET_BILL: Final = "Bill {number}"
     DETAILS: Final = "{amount} applied from {credit}"
+    #: Posting log line when the party's unused credit was applied straight away ("...; 40.000 applied from PR-0003").
+    DETAILS_WITH_CREDITS: Final = "{details}; {credits}"
+    DETAILS_SEPARATOR: Final = ", "
     SQL_LOCK_ROW: Final = "SELECT ID FROM {table} WHERE ID = :id AND COMPANY_ID = :company_id FOR UPDATE"
 
     MSG_AMOUNT: Final = "Amount must be more than zero"
@@ -2075,6 +2134,7 @@ class ACC_CREDITS:
     METER_CUSTOMER: Final = "accounts.credits.customer"
     METER_VENDOR: Final = "accounts.credits.vendor"
     METER_APPLY: Final = "accounts.credits.apply"
+    METER_AUTO_APPLY: Final = "accounts.credits.auto_apply"
     METER_AVAILABLE: Final = "accounts.credits.available"
     METER_LOCK: Final = "accounts.credits.lock"
 
@@ -2674,6 +2734,7 @@ class COL:
     ALLOW_NEGATIVE_STOCK: Final = "allow_negative_stock"
     AMOUNT: Final = "amount"
     APPLIED: Final = "applied"
+    ATTENTION: Final = "attention"
     AUTO_ABSENT: Final = "auto_absent"
     AVATAR_URL: Final = "avatar_url"
     AVG_COST: Final = "avg_cost"
@@ -2688,6 +2749,7 @@ class COL:
     CACHE_READ_TOKENS: Final = "cache_read_tokens"
     CANCEL_REASON: Final = "cancel_reason"
     CANCELLED_AT: Final = "cancelled_at"
+    CASUAL_LEAVE_DAYS: Final = "casual_leave_days"
     CITY: Final = "city"
     CLEARED_ON: Final = "cleared_on"
     CODE: Final = "code"
@@ -2695,6 +2757,7 @@ class COL:
     COMPANY_ID: Final = "company_id"
     COMPANY_NAME: Final = "company_name"
     CONFIG: Final = "config"
+    CONTACT: Final = "contact"
     CONTACT_PERSON: Final = "contact_person"
     COUNTER_ACCOUNT_ID: Final = "counter_account_id"
     COUNTRY: Final = "country"
@@ -2712,6 +2775,7 @@ class COL:
     DEALLOCATION_REASON: Final = "deallocation_reason"
     DEBIT: Final = "debit"
     DELIVERY_ADDRESS: Final = "delivery_address"
+    DELIVERY_LEAD_TIME: Final = "delivery_lead_time"
     DELIVERY_NOTE_ID: Final = "delivery_note_id"
     DEPARTMENT: Final = "department"
     DEPARTMENT_ID: Final = "department_id"
@@ -2722,12 +2786,15 @@ class COL:
     DEVICE_ID: Final = "device_id"
     DEVICE_NAME: Final = "device_name"
     DIRECTION_FIXED: Final = "direction_fixed"
+    DISCOUNT: Final = "discount"
     DOC_DATE: Final = "doc_date"
+    DOC_TITLE: Final = "doc_title"
     DOC_TYPE: Final = "doc_type"
     DOCUMENT_ID: Final = "document_id"
     DOCUMENT_TYPE: Final = "document_type"
     DUE_DATE: Final = "due_date"
     EARLY_OUT_THRESHOLD_MINUTES: Final = "early_out_threshold_minutes"
+    EARNED_LEAVE_DAYS: Final = "earned_leave_days"
     EFFECTIVE_END_DATE: Final = "effective_end_date"
     EFFECTIVE_START_DATE: Final = "effective_start_date"
     EMAIL: Final = "email"
@@ -2743,10 +2810,12 @@ class COL:
     ENTRY_DATE: Final = "entry_date"
     ENTRY_ID: Final = "entry_id"
     EST_UNIT_COST: Final = "est_unit_cost"
+    EXPECTED_DATE: Final = "expected_date"
     FIRMWARE_VERSION: Final = "firmware_version"
     FIRST_NAME: Final = "first_name"
     FISCAL_YEAR_START_MONTH: Final = "fiscal_year_start_month"
     FULL_NAME: Final = "full_name"
+    GENERAL_NOTE: Final = "general_note"
     GRACE_PERIOD_MINUTES: Final = "grace_period_minutes"
     HOLIDAY_DATE: Final = "holiday_date"
     HR_COUNT: Final = "hr_count"
@@ -2822,6 +2891,7 @@ class COL:
     PASSWORD: Final = "password"
     PASSWORD_HASH: Final = "password_hash"
     PAYMENT_ID: Final = "payment_id"
+    PAYMENT_TERMS: Final = "payment_terms"
     PAYMENT_TERMS_DAYS: Final = "payment_terms_days"
     PAYMENT_TYPE: Final = "payment_type"
     PHONE: Final = "phone"
@@ -2834,10 +2904,12 @@ class COL:
     PUNCHES_LAST7_DAYS: Final = "punches_last7_days"
     PUNCHES_TODAY: Final = "punches_today"
     PURCHASE_BILL_ID: Final = "purchase_bill_id"
+    PURCHASE_ORDER_ID: Final = "purchase_order_id"
     PURCHASE_PRICE: Final = "purchase_price"
     PURCHASE_RETURN_ID: Final = "purchase_return_id"
     QTY: Final = "qty"
     QUOTATION_ID: Final = "quotation_id"
+    QUOTE_BY: Final = "quote_by"
     RATE: Final = "rate"
     REASON: Final = "reason"
     REASONING_TOKENS: Final = "reasoning_tokens"
@@ -2855,6 +2927,7 @@ class COL:
     REVIEW_COMMENT: Final = "review_comment"
     REVIEWED_AT: Final = "reviewed_at"
     REVIEWED_BY: Final = "reviewed_by"
+    RFQ_DATE: Final = "rfq_date"
     ROLE: Final = "role"
     SALES_INVOICE_ID: Final = "sales_invoice_id"
     SECRET_HASH: Final = "secret_hash"
@@ -2863,6 +2936,7 @@ class COL:
     SERVICE: Final = "service"
     SHIFT_ID: Final = "shift_id"
     SHIFT_NAME: Final = "shift_name"
+    SICK_LEAVE_DAYS: Final = "sick_leave_days"
     SOURCE: Final = "source"
     SOURCE_ID: Final = "source_id"
     START_DATE: Final = "start_date"
@@ -3031,15 +3105,16 @@ class USERS:
     MSG_DUPLICATE_EMAIL: Final = "A user with this email already exists"
     MSG_DUPLICATE_USERNAME: Final = "A user with this username already exists"
     MSG_ONLY_SUPER_ADMIN_VIEWER: Final = "Only a Super Admin can create a read-only Super Admin"
-    MSG_ADMIN_HR_ONLY: Final = "Admins can only create HR users for their own company"
+    MSG_ADMIN_HR_ONLY: Final = "Admins can only create HR or Accountant users for their own company"
     MSG_CANNOT_MANAGE: Final = "You cannot change this user"
-    MSG_ROLE_NOT_CREATABLE: Final = "Choose Super Admin (Read-only), Admin or HR"
+    MSG_ROLE_NOT_CREATABLE: Final = "Choose Super Admin (Read-only), Admin, HR or Accountant"
     MSG_COMPANY_REQUIRED: Final = "Select a company for this user"
     MSG_SUB_COMPANY_REQUIRED: Final = "Select a sub company for this HR user"
     MSG_SUB_COMPANY_MISMATCH: Final = "The sub company does not belong to the selected company"
     MSG_COMPANY_INACTIVE: Final = "Select an active company"
-    CREATABLE_ROLES: Final = frozenset({ROLE.SUPER_ADMIN_VIEWER, ROLE.ADMIN, ROLE.HR})
-    ADMIN_FILTER_ROLE: Final = ROLE.HR
+    CREATABLE_ROLES: Final = frozenset({ROLE.SUPER_ADMIN_VIEWER, ROLE.ADMIN, ROLE.HR, ROLE.ACCOUNTANT})
+    #: The users an Admin sees, creates and manages in their company.
+    ADMIN_MANAGED_ROLES: Final = (ROLE.HR, ROLE.ACCOUNTANT)
     FULL_NAME: Final = "{first} {last}"
     MSG_CANNOT_DEACTIVATE_SELF: Final = "You cannot deactivate your own account"
     ACTIVITY_PASSWORD_RESET: Final = "Password reset"
@@ -3210,7 +3285,12 @@ class SETTINGS:
     DEFAULT_OVERTIME_THRESHOLD: Final = 30
     DEFAULT_OVERTIME_ENABLED: Final = True
     DEFAULT_AUTO_ABSENT: Final = False
+    DEFAULT_CASUAL_LEAVE_DAYS: Final = 12
+    DEFAULT_SICK_LEAVE_DAYS: Final = 10
+    DEFAULT_EARNED_LEAVE_DAYS: Final = 15
     MAX_MINUTES: Final = 1440
+    #: A yearly leave allowance can never exceed the days in a year.
+    MAX_LEAVE_DAYS: Final = 366
     ACTIVITY_TARGET: Final = "Attendance settings"
 
 
@@ -3362,8 +3442,8 @@ class LEAVES:
     UNPAID: Final = "UNPAID"
     TYPES: Final = (CASUAL, SICK, EARNED, UNPAID)
     TYPE_PATTERN: Final = "^(CASUAL|SICK|EARNED|UNPAID)$"
-    #: D8: fixed yearly quotas. UNPAID has none.
-    QUOTAS: Final = {CASUAL: 12, SICK: 10, EARNED: 15}
+    #: D8: yearly quotas come from the company's attendance settings; the field holding each one. UNPAID has none.
+    QUOTA_FIELDS: Final = {CASUAL: COL.CASUAL_LEAVE_DAYS, SICK: COL.SICK_LEAVE_DAYS, EARNED: COL.EARNED_LEAVE_DAYS}
     MAX_SPAN_DAYS: Final = 60
 
 

@@ -1,7 +1,7 @@
 import { Navigate, Outlet } from 'react-router-dom';
 import { useAuthStore } from '@/store/authStore';
 import { getNavForRole, visibleNav } from '@/config/navigation';
-import { Skeleton } from '@/components/ui/Skeleton';
+import { PageLoader } from '@/components/feedback/PageLoader';
 import { FeatureDisabled } from '@/features/modules/components/FeatureDisabled';
 import { useFeatureAccess } from '@/features/modules/hooks/useModules';
 import { featureName, moduleName, type FeatureKey, type ModuleKey } from '@/config/modules';
@@ -23,12 +23,7 @@ export function FeatureRoute({ features, module, redirectToFirstAvailable }: Fea
   const access = useFeatureAccess();
   const { user } = useAuthStore();
   if (access.isLoading) {
-    return (
-      <div className="page-container space-y-4">
-        <Skeleton className="h-8 w-48" />
-        <Skeleton className="h-48" />
-      </div>
-    );
+    return <PageLoader />;
   }
   const allowed =
     (!module || access.isModuleEnabled(module)) &&

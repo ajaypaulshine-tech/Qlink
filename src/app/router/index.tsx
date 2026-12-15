@@ -43,7 +43,7 @@ export const router = createBrowserRouter([
 
       // Printable documents (A4, no app chrome)
       {
-        element: <RoleRoute allowedRoles={['ADMIN']} />,
+        element: <RoleRoute allowedRoles={['ADMIN', 'ACCOUNTANT']} />,
         children: [
           gated({ module: 'accounts' }, { path: '/print/accounts/:kind/:id', lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'PrintDocumentPage') }),
         ],
@@ -72,27 +72,35 @@ export const router = createBrowserRouter([
         ],
       },
 
-      // ADMIN
+      // ADMIN, and ACCOUNTANT for the Accounts package and their profile only
       {
-        element: <RoleRoute allowedRoles={['ADMIN']} />,
+        element: <RoleRoute allowedRoles={['ADMIN', 'ACCOUNTANT']} />,
         children: [
           {
             path: '/admin',
             element: <AdminLayout />,
             children: [
-              { index: true, element: <Navigate to="/admin/dashboard" replace /> },
-              gated({ module: 'time', redirectToFirstAvailable: true }, { path: 'dashboard', lazy: page(() => import('@/features/dashboard/pages/AdminDashboard'), 'AdminDashboard') }),
+              { index: true, element: <HomeRedirect /> },
               { path: 'profile', lazy: page(() => import('@/features/profile/pages/ProfilePage'), 'ProfilePage') },
-              gated({ features: ['time.attendance'] }, { path: 'attendance', lazy: page(() => import('@/features/attendance/pages/AttendancePage'), 'AttendancePage') }),
-              gated({ features: ['time.attendance'] }, { path: 'attendance/monthly', lazy: page(() => import('@/features/attendance/pages/MonthlyAttendancePage'), 'MonthlyAttendancePage') }),
-              gated({ features: ['time.attendance'] }, { path: 'attendance/:employeeId', lazy: page(() => import('@/features/attendance/pages/AttendanceDetailPage'), 'AttendanceDetailPage') }),
-              gated({ features: ['time.requests', 'time.leaves'] }, { path: 'requests', lazy: page(() => import('@/features/requests/pages/RequestsPage'), 'RequestsPage') }),
-              gated({ features: ['time.leaves'] }, { path: 'leaves', lazy: page(() => import('@/features/leaves/pages/LeavePage'), 'LeavePage') }),
-              { path: 'employees', lazy: page(() => import('@/features/employees/pages/EmployeesPage'), 'EmployeesPage') },
-              { path: 'employees/:employeeId', lazy: page(() => import('@/features/employees/pages/EmployeeDetailPage'), 'EmployeeDetailPage') },
-              gated({ features: ['time.devices'] }, { path: 'devices', lazy: page(() => import('@/features/devices/pages/DevicesPage'), 'DevicesPage') }),
-              gated({ features: ['time.devices'] }, { path: 'devices/:deviceId', lazy: page(() => import('@/features/devices/pages/DeviceDetailPage'), 'DeviceDetailPage') }),
-              gated({ features: ['time.reports'] }, { path: 'reports', lazy: page(() => import('@/features/reports/pages/ReportsPage'), 'ReportsPage') }),
+              {
+                element: <RoleRoute allowedRoles={['ADMIN']} />,
+                children: [
+                  gated({ module: 'time', redirectToFirstAvailable: true }, { path: 'dashboard', lazy: page(() => import('@/features/dashboard/pages/AdminDashboard'), 'AdminDashboard') }),
+                  gated({ features: ['time.attendance'] }, { path: 'attendance', lazy: page(() => import('@/features/attendance/pages/AttendancePage'), 'AttendancePage') }),
+                  gated({ features: ['time.attendance'] }, { path: 'attendance/monthly', lazy: page(() => import('@/features/attendance/pages/MonthlyAttendancePage'), 'MonthlyAttendancePage') }),
+                  gated({ features: ['time.attendance'] }, { path: 'attendance/:employeeId', lazy: page(() => import('@/features/attendance/pages/AttendanceDetailPage'), 'AttendanceDetailPage') }),
+                  gated({ features: ['time.requests', 'time.leaves'] }, { path: 'requests', lazy: page(() => import('@/features/requests/pages/RequestsPage'), 'RequestsPage') }),
+                  gated({ features: ['time.leaves'] }, { path: 'leaves', lazy: page(() => import('@/features/leaves/pages/LeavePage'), 'LeavePage') }),
+                  { path: 'employees', lazy: page(() => import('@/features/employees/pages/EmployeesPage'), 'EmployeesPage') },
+                  { path: 'employees/:employeeId', lazy: page(() => import('@/features/employees/pages/EmployeeDetailPage'), 'EmployeeDetailPage') },
+                  gated({ features: ['time.devices'] }, { path: 'devices', lazy: page(() => import('@/features/devices/pages/DevicesPage'), 'DevicesPage') }),
+                  gated({ features: ['time.devices'] }, { path: 'devices/:deviceId', lazy: page(() => import('@/features/devices/pages/DeviceDetailPage'), 'DeviceDetailPage') }),
+                  gated({ features: ['time.reports'] }, { path: 'reports', lazy: page(() => import('@/features/reports/pages/ReportsPage'), 'ReportsPage') }),
+                  { path: 'users', lazy: page(() => import('@/features/users/pages/UsersPage'), 'UsersPage') },
+                  { path: 'configuration', lazy: page(() => import('@/features/configuration/pages/ConfigurationPage'), 'ConfigurationPage') },
+                  { path: 'configuration/:section', lazy: page(() => import('@/features/configuration/pages/ConfigurationPage'), 'ConfigurationPage') },
+                ],
+              },
               // Accounts package (module 'accounts'); each area also needs its own feature.
               gated({ module: 'accounts' }, { path: 'accounts', lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'AccountsIndex') }),
               gated({ features: ['accounts.sales'] }, {
@@ -137,6 +145,9 @@ export const router = createBrowserRouter([
                 children: [
                   { index: true, lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'PurchasesPage') },
                   { path: ':tab', lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'PurchasesPage') },
+                  { path: 'orders/new', lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'PurchaseOrderFormPage') },
+                  { path: 'orders/:id', lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'PurchaseOrderViewPage') },
+                  { path: 'orders/:id/edit', lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'PurchaseOrderFormPage') },
                   { path: 'bills/new', lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'BillFormPage') },
                   { path: 'bills/:id', lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'BillViewPage') },
                   { path: 'bills/:id/edit', lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'BillFormPage') },
@@ -166,9 +177,6 @@ export const router = createBrowserRouter([
                   { path: 'vouchers/:id', lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'VoucherViewPage') },
                 ],
               }),
-              { path: 'users', lazy: page(() => import('@/features/users/pages/UsersPage'), 'UsersPage') },
-              { path: 'configuration', lazy: page(() => import('@/features/configuration/pages/ConfigurationPage'), 'ConfigurationPage') },
-              { path: 'configuration/:section', lazy: page(() => import('@/features/configuration/pages/ConfigurationPage'), 'ConfigurationPage') },
             ],
           },
         ],

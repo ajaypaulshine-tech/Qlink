@@ -2,6 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   accountsSettingsService,
   billService,
+  purchaseOrderService,
   chartService,
   creditNoteService,
   customerService,
@@ -39,9 +40,12 @@ import type {
   Job,
   NumberSeries,
   PurchaseBillInput,
+  PurchaseOrderInput,
+  PurchaseOrderStatus,
   PurchaseReturnInput,
   QuotationStatus,
   ReceiptInput,
+  QuotationInput,
   SalesDocInput,
   VendorPaymentInput,
   ContraInput,
@@ -86,6 +90,8 @@ export const accKeys = {
   vendor: (id: string) => [...accKeys.all, 'vendor', id] as const,
   bills: (p?: object) => [...accKeys.all, 'bills', p] as const,
   bill: (id: string) => [...accKeys.all, 'bill', id] as const,
+  purchaseOrders: (p?: object) => [...accKeys.all, 'purchaseOrders', p] as const,
+  purchaseOrder: (id: string) => [...accKeys.all, 'purchaseOrder', id] as const,
   openBills: (vendorId: string) => [...accKeys.all, 'openBills', vendorId] as const,
   purchaseReturns: (p?: object) => [...accKeys.all, 'purchaseReturns', p] as const,
   purchaseReturn: (id: string) => [...accKeys.all, 'purchaseReturn', id] as const,
@@ -145,7 +151,7 @@ export const useQuotations = (p?: { customerId?: string; status?: QuotationStatu
 export const useQuotation = (id: string) =>
   useQuery({ queryKey: accKeys.quotation(id), queryFn: () => quotationService.get(id), enabled: !!id, ...fresh });
 export const useSaveQuotation = () =>
-  useMutation({ mutationFn: ({ id, input }: { id?: string; input: SalesDocInput }) => (id ? quotationService.update(id, input) : quotationService.create(input)) });
+  useMutation({ mutationFn: ({ id, input }: { id?: string; input: QuotationInput }) => (id ? quotationService.update(id, input) : quotationService.create(input)) });
 export const useSetQuotationStatus = () =>
   useMutation({ mutationFn: ({ id, status }: { id: string; status: Exclude<QuotationStatus, 'CONVERTED'> }) => quotationService.setStatus(id, status) });
 export const useConvertQuotation = () => useMutation({ mutationFn: (id: string) => quotationService.convertToInvoice(id) });
@@ -207,6 +213,18 @@ export const useSaveBill = () =>
 export const usePostBill = () => useMutation({ mutationFn: (id: string) => billService.post(id) });
 export const useDeleteDraftBill = () => useMutation({ mutationFn: (id: string) => billService.deleteDraft(id) });
 export const useCancelBill = () => useMutation({ mutationFn: ({ id, reason }: { id: string; reason: string }) => billService.cancel(id, reason) });
+
+export const usePurchaseOrders = (p?: { vendorId?: string; status?: PurchaseOrderStatus; search?: string }) =>
+  useQuery({ queryKey: accKeys.purchaseOrders(p), queryFn: () => purchaseOrderService.list(p), ...fresh });
+export const usePurchaseOrder = (id: string) =>
+  useQuery({ queryKey: accKeys.purchaseOrder(id), queryFn: () => purchaseOrderService.get(id), enabled: !!id, ...fresh });
+export const useSavePurchaseOrder = () =>
+  useMutation({ mutationFn: ({ id, input }: { id?: string; input: PurchaseOrderInput }) => (id ? purchaseOrderService.update(id, input) : purchaseOrderService.create(input)) });
+export const useSetPurchaseOrderStatus = () =>
+  useMutation({ mutationFn: ({ id, status }: { id: string; status: 'DRAFT' | 'SENT' }) => purchaseOrderService.setStatus(id, status) });
+export const useCancelPurchaseOrder = () =>
+  useMutation({ mutationFn: ({ id, reason }: { id: string; reason: string }) => purchaseOrderService.cancel(id, reason) });
+export const useConvertPurchaseOrder = () => useMutation({ mutationFn: (id: string) => purchaseOrderService.convertToBill(id) });
 export const useOpenBills = (vendorId: string) =>
   useQuery({ queryKey: accKeys.openBills(vendorId), queryFn: () => billService.openForVendor(vendorId), enabled: !!vendorId, ...fresh });
 

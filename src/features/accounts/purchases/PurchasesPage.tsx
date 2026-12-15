@@ -8,15 +8,16 @@ import { Select } from '@/components/ui/Select';
 import { Input } from '@/components/ui/Input';
 import { DataTable, type Column } from '@/components/tables/DataTable';
 import { formatDate } from '@/utils/date';
-import type { PartyWithBalance, PurchaseReturn, Vendor, VendorPayment } from '@/types/accounts';
+import type { PartyWithBalance, PurchaseOrder, PurchaseOrderStatus, PurchaseReturn, Vendor, VendorPayment } from '@/types/accounts';
 import type { BillView } from '@/services/accounts';
-import { useBills, usePurchaseReturns, useSaveVendor, useVendorPayments, useVendors } from '../hooks/useAccounts';
+import { useBills, usePurchaseOrders, usePurchaseReturns, useSaveVendor, useVendorPayments, useVendors } from '../hooks/useAccounts';
 import { useAccountsAccess, useLookups } from '../hooks/useAccountsAccess';
 import { DocStatus, Kwd } from '../components/Money';
 import { ACC } from '../components/shared';
 import { CustomerFormDialog } from '../sales/CustomerFormDialog';
 
 const TABS = [
+  { id: 'orders', label: 'Purchase Orders' },
   { id: 'bills', label: 'Bills' },
   { id: 'returns', label: 'Purchase Returns' },
   { id: 'payments', label: 'Payments' },
@@ -24,6 +25,7 @@ const TABS = [
 ];
 
 const NEW_LABEL: Record<string, string> = {
+  orders: 'New purchase order',
   bills: 'New bill',
   returns: 'New return',
   payments: 'Record payment',
@@ -52,6 +54,7 @@ export function PurchasesPage() {
       />
       <Tabs tabs={TABS} activeTab={tab} onChange={(t) => navigate(`${ACC}/purchases/${t}`, { replace: true })} />
 
+      {tab === 'orders' && <OrderList />}
       {tab === 'bills' && <BillList />}
       {tab === 'returns' && <ReturnList />}
       {tab === 'payments' && <PaymentList />}
@@ -77,6 +80,43 @@ const STATUS_FILTER = [
   { label: 'Paid', value: 'PAID' },
   { label: 'Cancelled', value: 'CANCELLED' },
 ];
+
+const ORDER_STATUS_FILTER = [
+  { label: 'All statuses', value: '' },
+  { label: 'Draft', value: 'DRAFT' },
+  { label: 'Sent', value: 'SENT' },
+  { label: 'Converted to bill', value: 'CONVERTED' },
+  { label: 'Cancelled', value: 'CANCELLED' },
+];
+
+function OrderList() {
+  const navigate = useNavigate();
+  const { vendorName, jobCode } = useLookups();
+  const [status, setStatus] = useState('');
+  const [search, setSearch] = useState('');
+  const { data = [], isLoading, error, refetch } = usePurchaseOrders({ status: (status || undefined) as PurchaseOrderStatus | undefined, search: search || undefined });
+  const columns: Column<PurchaseOrder>[] = [
+    { key: 'number', header: 'Order', sortable: true, sortValue: (r) => r.number, accessor: (r) => <span className="font-medium text-surface-900">{r.number}</span> },
+    { key: 'date', header: 'Date', sortable: true, sortValue: (r) => r.date, accessor: (r) => formatDate(r.date) },
+    { key: 'vendor', header: 'Vendor', sortable: true, sortValue: (r) => vendorName(r.vendorId), accessor: (r) => vendorName(r.vendorId) },
+    { key: 'expected', header: 'Expected', sortable: true, sortValue: (r) => r.expectedDate, accessor: (r) => formatDate(r.expectedDate) },
+    { key: 'job', header: 'Job', accessor: (r) => jobCode(r.jobId) || '-' },
+    { key: 'reference', header: 'Reference', accessor: (r) => r.reference || '-' },
+    { key: 'total', header: 'Total', sortable: true, sortValue: (r) => r.total, className: 'text-right', headerClassName: 'text-right', accessor: (r) => <Kwd value={r.total} /> },
+    { key: 'status', header: 'Status', accessor: (r) => <DocStatus status={r.status} /> },
+  ];
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-3">
+        <div className="w-48"><Select options={ORDER_STATUS_FILTER} value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status" /></div>
+        <div className="w-64"><Input placeholder="Search order number or reference" value={search} maxLength={50} onChange={(e) => setSearch(e.target.value)} aria-label="Search purchase orders" /></div>
+      </div>
+      <DataTable data={data} columns={columns} keyExtractor={(r) => r.id} loading={isLoading} error={error ? (error as Error).message : null} onRetry={refetch}
+        onRowClick={(r) => navigate(`${ACC}/purchases/orders/${r.id}`)}
+        emptyState={{ title: 'No purchase orders yet', description: 'Create one to order goods from a vendor, then convert it into a bill when their invoice arrives.' }} />
+    </div>
+  );
+}
 
 function BillList() {
   const navigate = useNavigate();
@@ -154,7 +194,7 @@ function VendorList({ onEdit }: { onEdit: (v: Vendor) => void }) {
     { key: 'name', header: 'Vendor', sortable: true, sortValue: (r) => r.party.name, accessor: (r) => r.party.name },
     { key: 'contact', header: 'Contact', accessor: (r) => r.party.contactPerson || '-' },
     { key: 'phone', header: 'Phone', accessor: (r) => r.party.phone || '-' },
-    { key: 'terms', header: 'Terms', accessor: (r) => `${r.party.paymentTermsDays} days` },
+    { key: 'terms', header: 'Terms', align: 'right', accessor: (r) => `${r.party.paymentTermsDays} days` },
     { key: 'balance', header: 'We owe', sortable: true, sortValue: (r) => r.balance, className: 'text-right', headerClassName: 'text-right', accessor: (r) => <Kwd value={r.balance} muted /> },
     { key: 'status', header: 'Status', accessor: (r) => <DocStatus status={r.party.status} /> },
     ...(canManage ? [{ key: 'edit', header: '', accessor: (r: PartyWithBalance<Vendor>) => (

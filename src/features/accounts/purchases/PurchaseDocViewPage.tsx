@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Banknote, Pencil, Undo2 } from 'lucide-react';
+import { ArrowLeft, Banknote, Pencil, Printer, Undo2 } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { Skeleton } from '@/components/ui/Skeleton';
+import { PageLoader } from '@/components/feedback/PageLoader';
 import { ConfirmDialog } from '@/components/ui/Dialog';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { useToast } from '@/components/feedback/ToastContext';
@@ -39,7 +39,8 @@ export function PurchaseDocViewPage({ kind }: { kind: PurchaseDocKind }) {
   const ret = kind === 'return' ? returnQuery.data : undefined;
 
   const { data: payments = [] } = useVendorPayments(bill ? { vendorId: bill.vendorId } : undefined);
-  const { data: returns = [] } = usePurchaseReturns(bill ? { billId: bill.id } : undefined);
+  // All of the vendor's returns: the ones made against this bill, and others whose credit settled it.
+  const { data: vendorReturns = [] } = usePurchaseReturns(bill ? { vendorId: bill.vendorId } : undefined);
 
   const postBill = usePostBill();
   const deleteDraft = useDeleteDraftBill();
@@ -58,18 +59,25 @@ export function PurchaseDocViewPage({ kind }: { kind: PurchaseDocKind }) {
     }
   }
 
-  if (query.isLoading) return <div className="page-container space-y-4"><Skeleton className="h-10 w-72" /><Skeleton className="h-64" /></div>;
+  if (query.isLoading) return <PageLoader />;
   if (query.error || !doc) return <div className="page-container"><ErrorState title="Document not found" message={(query.error as Error | null)?.message} onRetry={query.refetch} /></div>;
 
   const status = bill?.paymentStatus ?? ret?.status ?? '';
   const expenseLines = bill?.expenseLines ?? [];
   const billPayments = bill ? payments.filter((p) => p.status === 'POSTED' && p.allocations.some((a) => a.documentId === bill.id)) : [];
+  const returns = bill ? vendorReturns.filter((r) => r.billId === bill.id) : [];
+  // Credit from another return that settled this bill (applied on posting or later): no money moved.
+  const creditsApplied = bill
+    ? vendorReturns.filter((r) => r.status === 'POSTED' && r.billId !== bill.id && r.applications?.some((a) => a.documentId === bill.id))
+    : [];
 
   return (
     <div className="page-container">
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="ghost" size="sm" leftIcon={<ArrowLeft className="h-4 w-4" />} onClick={() => navigate(`${ACC}/purchases/${kind === 'bill' ? 'bills' : 'returns'}`)}>Back</Button>
         <div className="ml-auto flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" leftIcon={<Printer className="h-4 w-4" />}
+            onClick={() => window.open(`/print/accounts/${kind === 'bill' ? 'bill' : 'purchase-return'}/${doc.id}`, '_blank')}>Print</Button>
           {canManage && bill?.status === 'DRAFT' && (
             <>
               <Button variant="outline" size="sm" onClick={() => setDeleteOpen(true)}>Delete draft</Button>
@@ -137,7 +145,7 @@ export function PurchaseDocViewPage({ kind }: { kind: PurchaseDocKind }) {
                   <tr key={l.id}>
                     <td className="px-4 py-2.5 font-mono text-xs text-surface-500">{l.itemCode}</td>
                     <td className="px-4 py-2.5 text-surface-900">{l.nameEn}</td>
-                    <td className="px-4 py-2.5"><ArabicText>{l.nameAr}</ArabicText></td>
+                    <td className="px-4 py-2.5 text-right"><ArabicText>{l.nameAr}</ArabicText></td>
                     <td className="px-4 py-2.5 text-right"><QtyText value={l.qty} uom={l.uom} /></td>
                     <td className="px-4 py-2.5 text-right"><Kwd value={l.rate} /></td>
                     <td className="px-4 py-2.5 text-right font-medium"><Kwd value={l.amount} /></td>
@@ -193,8 +201,11 @@ export function PurchaseDocViewPage({ kind }: { kind: PurchaseDocKind }) {
 
       {bill?.status === 'POSTED' && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <Linked title="Payments" empty="No payments yet"
-            rows={billPayments.map((p) => ({ id: p.id, to: `${ACC}/purchases/payments/${p.id}`, label: p.number, sub: formatDate(p.date), amount: p.allocations.find((a) => a.documentId === bill.id)?.amount ?? 0 }))} />
+          <Linked title="Payments and credits" empty="No payments yet"
+            rows={[
+              ...billPayments.map((p) => ({ id: p.id, to: `${ACC}/purchases/payments/${p.id}`, label: p.number, sub: formatDate(p.date), amount: p.allocations.find((a) => a.documentId === bill.id)?.amount ?? 0 })),
+              ...creditsApplied.map((r) => ({ id: r.id, to: `${ACC}/purchases/returns/${r.id}`, label: r.number, sub: 'Credit applied · no money paid', amount: r.applications?.find((a) => a.documentId === bill.id)?.amount ?? 0 })),
+            ]} />
           <Linked title="Purchase returns" empty="No returns"
             rows={returns.map((r) => ({ id: r.id, to: `${ACC}/purchases/returns/${r.id}`, label: r.number, sub: r.status === 'CANCELLED' ? 'Cancelled' : formatDate(r.date), amount: r.total }))} />
         </div>

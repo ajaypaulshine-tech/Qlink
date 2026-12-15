@@ -5,7 +5,8 @@ import { Card, CardHeader, CardBody } from '@/components/ui/Card';
 import { AttendanceTrendChart } from '@/components/charts/AttendanceTrendChart';
 import { DepartmentAttendanceChart } from '@/components/charts/DepartmentAttendanceChart';
 import { PageHeader } from '@/components/common/PageHeader';
-import { CardSkeleton } from '@/components/ui/Skeleton';
+import { Skeleton } from '@/components/ui/Skeleton';
+import { AppLoader } from '@/components/feedback/PageLoader';
 import { useAdminDashboard } from '../hooks/useDashboard';
 import { useAuthStore } from '@/store/authStore';
 import { useUIStore } from '@/store/uiStore';
@@ -50,7 +51,7 @@ export function AdminDashboard() {
       {/* KPI cards */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
         {isLoading ? (
-          Array.from({ length: 6 }).map((_, i) => <CardSkeleton key={i} />)
+          <div className="col-span-full grid min-h-[140px] place-items-center" role="status" aria-label="Loading"><AppLoader /></div>
         ) : (
           <>
             <StatCard
@@ -126,10 +127,10 @@ export function AdminDashboard() {
                 {Array.from({ length: 4 }).map((_, i) => (
                   <div key={i} className="space-y-1.5">
                     <div className="flex justify-between">
-                      <div className="h-3 bg-surface-200 rounded w-24 animate-pulse" />
-                      <div className="h-3 bg-surface-200 rounded w-10 animate-pulse" />
+                      <Skeleton className="h-3 w-24" />
+                      <Skeleton className="h-3 w-10" />
                     </div>
-                    <div className="h-2 bg-surface-100 rounded-full animate-pulse" />
+                    <Skeleton className="h-2 rounded-full" />
                   </div>
                 ))}
               </div>

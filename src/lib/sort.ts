@@ -21,20 +21,3 @@ export function compareForSort(a: unknown, b: unknown, dir: SortDir): number {
       : String(av).localeCompare(String(bv), undefined, { numeric: true, sensitivity: 'base' });
   return dir === 'asc' ? cmp : -cmp;
 }
-
-/**
- * Sorts a full list by a dynamic field name before it's paginated — mock services call this so
- * "sort by X" actually reorders the whole list, not just whichever rows happen to land on the
- * current page. `getValue` maps a sort key to the value on a row; return `undefined` for a key
- * the service doesn't support and the list is returned unsorted (falls back to insertion order).
- */
-export function sortRecords<T>(
-  records: T[],
-  sortBy: string | undefined,
-  sortDir: SortDir | undefined,
-  getValue: (row: T, key: string) => unknown
-): T[] {
-  if (!sortBy) return records;
-  const dir = sortDir ?? 'asc';
-  return [...records].sort((a, b) => compareForSort(getValue(a, sortBy), getValue(b, sortBy), dir));
-}

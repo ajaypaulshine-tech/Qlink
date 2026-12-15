@@ -12,7 +12,7 @@ import { Select } from '@/components/ui/Select';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Dialog } from '@/components/ui/Dialog';
 import { Badge } from '@/components/ui/Badge';
-import { Skeleton } from '@/components/ui/Skeleton';
+import { Skeleton, TableSkeleton } from '@/components/ui/Skeleton';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { useToast } from '@/components/feedback/ToastContext';
 import { DataTable, type Column } from '@/components/tables/DataTable';
@@ -101,7 +101,22 @@ function AccountCards() {
   if (isLoading) {
     return (
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {[0, 1, 2].map((i) => <Skeleton key={i} className="h-44" />)}
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="card p-5 space-y-5">
+            <div className="flex items-center gap-3">
+              <Skeleton className="h-10 w-10 rounded-xl" />
+              <div className="flex-1 space-y-2">
+                <Skeleton className="h-3.5 w-1/2" />
+                <Skeleton className="h-2.5 w-1/3" />
+              </div>
+            </div>
+            <Skeleton className="h-7 w-2/5" />
+            <div className="flex gap-2">
+              <Skeleton className="h-8 w-20 rounded-xl" />
+              <Skeleton className="h-8 w-24 rounded-xl" />
+            </div>
+          </div>
+        ))}
       </div>
     );
   }
@@ -406,7 +421,7 @@ function Reconciliation() {
               </div>
             } />
           {isLoading ? (
-            <CardBody><Skeleton className="h-40" /></CardBody>
+            <TableSkeleton rows={5} columns={5} />
           ) : error ? (
             <CardBody><ErrorState title="Could not load reconciliation" message={(error as Error).message} onRetry={refetch} /></CardBody>
           ) : (

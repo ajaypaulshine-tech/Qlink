@@ -1,10 +1,13 @@
 """Pure-logic checks: shift arithmetic, module gate, leave days, month ranges, hashing, query building."""
 
 import datetime as dt
+from decimal import Decimal
 
 import pytest
 
+from src.app.api.accounts.sales import common as sales
 from src.app.api.attendance.service import month_range
+from src.app.api.attendance_settings.schemas import SettingsBody
 from src.app.api.common import modules
 from src.app.api.requests import leave
 from src.app.api.shifts.service import derive, minutes_of
@@ -13,6 +16,7 @@ from src.core.lib import query
 from src.core.lib.security import hash_device_secret, hash_password, verify_device_secret, verify_password
 from src.db.models.attendance import Employee
 from src.db.models.company import SubCompany
+from src.dependencies.auth import _accountant_may_call
 
 
 def test_shift_derived_fields():
@@ -87,3 +91,69 @@ def test_query_builder_rejects_unknown_columns_and_binds_values():
     assert "DROP" not in where and list(binds.values()) == ["x; DROP TABLE"]
     with pytest.raises(BadRequestError):
         query._where(set(SubCompany.model_fields), [query.eq("nope", 1)], {})
+
+
+def test_leave_quotas_come_from_company_settings():
+    defaults = SettingsBody()
+    assert (defaults.quota("CASUAL"), defaults.quota("SICK"), defaults.quota("EARNED")) == (12, 10, 15)
+    assert defaults.quota("UNPAID") is None
+    custom = SettingsBody.model_validate(dict(casualLeaveDays=8, sickLeaveDays=0, earnedLeaveDays=21))
+    assert (custom.quota("CASUAL"), custom.quota("SICK"), custom.quota("EARNED")) == (8, 0, 21)
+    with pytest.raises(ValueError):
+        SettingsBody.model_validate(dict(casualLeaveDays=-1))
+    with pytest.raises(ValueError):
+        SettingsBody.model_validate(dict(earnedLeaveDays=400))
+
+
+def _request(method: str, path: str):
+    from starlette.requests import Request
+
+    return Request(dict(type="http", method=method, path=path, headers=[], query_string=b""))
+
+
+def test_accountant_reaches_only_accounts():
+    assert _accountant_may_call(_request("GET", "/api/v1/accounts/invoices"))
+    assert _accountant_may_call(_request("POST", "/api/v1/accounts/invoices"))
+    assert _accountant_may_call(_request("GET", "/api/v1/auth/me"))
+    assert _accountant_may_call(_request("PATCH", "/api/v1/auth/profile"))
+    assert _accountant_may_call(_request("GET", "/api/v1/platform/companies/cmp-1/modules"))
+    assert _accountant_may_call(_request("GET", "/api/v1/branding"))
+    assert not _accountant_may_call(_request("PUT", "/api/v1/platform/companies/cmp-1/modules"))
+    assert not _accountant_may_call(_request("PUT", "/api/v1/branding/logo"))
+    for path in (
+        "/api/v1/employees",
+        "/api/v1/attendance/daily",
+        "/api/v1/users",
+        "/api/v1/dashboard/admin",
+        "/api/v1/companies",
+    ):
+        assert not _accountant_may_call(_request("GET", path))
+
+
+def test_converted_or_cancelled_purchase_orders_are_locked():
+    from src.app.api.accounts.purchases.order_service import _open
+    from src.core.exceptions import ConflictError
+    from src.db.models.accounts import AccPurchaseOrder
+
+    def order(status: str) -> AccPurchaseOrder:
+        return AccPurchaseOrder(
+            id="pur-1", company_id="cmp-1", number="PO-00001", vendor_id="ven-1",
+            doc_date=dt.date(2026, 12, 15), expected_date=dt.date(2026, 12, 22), status=status,
+        )  # fmt: skip
+
+    _open(order("DRAFT"))
+    _open(order("SENT"))
+    for closed in ("CONVERTED", "CANCELLED"):
+        with pytest.raises(ConflictError):
+            _open(order(closed))
+
+
+def test_discount_comes_off_the_lines_total_and_cannot_exceed_it():
+    line = sales.LineData(
+        item_id="i", item_code="C", name_en="Cable", name_ar="", uom="M", kind="STOCK",
+        qty=Decimal("10"), rate=Decimal("2.500"), amount=Decimal("25.000"), est_unit_cost=Decimal(0),
+    )  # fmt: skip
+    assert sales.net_of([line, line], Decimal("0.500")) == Decimal("49.500")
+    assert sales.net_of([line], Decimal(0)) == Decimal("25.000")
+    with pytest.raises(BadRequestError):
+        sales.net_of([line], Decimal("25.001"))

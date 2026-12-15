@@ -1,4 +1,4 @@
-import type { AdminDashboardData, HRDashboardData, SuperAdminDashboardData } from '../mock/dashboard.service';
+import type { AdminDashboardData, HRDashboardData, SuperAdminDashboardData } from '@/types/dashboard';
 import { get } from './http';
 
 export const dashboardService = {

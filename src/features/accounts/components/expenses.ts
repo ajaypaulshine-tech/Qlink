@@ -21,3 +21,10 @@ export function expenseErrors(lines: EditableExpense[]): Record<string, string> 
   }
   return errors;
 }
+
+/** Accounts a bill's expense line may post to: active, non-group expense or asset accounts that no document posts to by itself. */
+export function isExpenseTarget(a: { isGroup: boolean; status: string; type: string; systemKey?: string; isBank?: boolean; isCash?: boolean }): boolean {
+  const reserved = ['RECEIVABLES', 'PAYABLES', 'INVENTORY', 'OPENING_EQUITY', 'RETAINED_EARNINGS'];
+  return !a.isGroup && a.status === 'ACTIVE' && (a.type === 'EXPENSE' || a.type === 'ASSET') &&
+    !reserved.includes(a.systemKey ?? '') && !a.isBank && !a.isCash;
+}

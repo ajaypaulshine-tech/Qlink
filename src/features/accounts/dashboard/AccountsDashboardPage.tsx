@@ -4,7 +4,8 @@ import { PageHeader } from '@/components/common/PageHeader';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { StatCard } from '@/components/ui/StatCard';
-import { CardSkeleton, Skeleton } from '@/components/ui/Skeleton';
+import { FieldsSkeleton, ChartSkeleton } from '@/components/ui/Skeleton';
+import { AppLoader } from '@/components/feedback/PageLoader';
 import { BarChart } from '@/components/charts/BarChart';
 import { useChartTheme } from '@/components/charts/useChartTheme';
 import { ErrorState } from '@/components/feedback/ErrorState';
@@ -41,7 +42,7 @@ export function AccountsDashboardPage() {
         )} />
 
       {isLoading || !d ? (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">{Array.from({ length: 4 }).map((_, i) => <CardSkeleton key={i} />)}</div>
+        <div className="grid min-h-[140px] place-items-center" role="status" aria-label="Loading"><AppLoader /></div>
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard title="Cash & bank" value={formatKwd(d.cashAndBank)} icon={<Landmark className="h-4 w-4" />} color="blue" subtitle="All cash and bank accounts" onClick={go(`${ACC}/banking/accounts`, 'accounts.banking')} />
@@ -63,7 +64,7 @@ export function AccountsDashboardPage() {
                 { dataKey: 'purchases', color: '#94a3b8', name: 'Purchases' },
                 { dataKey: 'profit', color: '#22c55e', name: 'Net profit' },
               ]} />
-            ) : <Skeleton className="h-64" />}
+            ) : <ChartSkeleton />}
           </CardBody>
         </Card>
         <Card>
@@ -80,7 +81,7 @@ export function AccountsDashboardPage() {
                 </div>
                 {has('accounts.reports') && <Button variant="ghost" size="sm" className="w-full" onClick={() => navigate(`${ACC}/reports/pl`)}>Open profit & loss</Button>}
               </>
-            ) : <Skeleton className="h-40" />}
+            ) : <FieldsSkeleton rows={4} />}
           </CardBody>
         </Card>
       </div>

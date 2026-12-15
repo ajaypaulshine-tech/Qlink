@@ -6,7 +6,8 @@ import { Card, CardBody } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
-import { Skeleton } from '@/components/ui/Skeleton';
+import { TableRowsSkeleton } from '@/components/ui/Skeleton';
+import { PageLoader } from '@/components/feedback/PageLoader';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { useToast } from '@/components/feedback/ToastContext';
 import { formatDate, formatDateTime, todayISO } from '@/utils/date';
@@ -74,16 +75,16 @@ export function DeliveryNoteFormPage() {
                 <tr><th className="px-4 py-2.5">Code</th><th className="px-4 py-2.5">Item (English)</th><th className="px-4 py-2.5 text-right">Item (Arabic)</th><th className="px-4 py-2.5 text-right">Invoiced</th><th className="px-4 py-2.5 text-right">Delivered</th><th className="px-4 py-2.5 w-36 text-right">Deliver now</th></tr>
               </thead>
               <tbody className="divide-y divide-surface-100">
-                {isLoading && <tr><td colSpan={6} className="p-4"><Skeleton className="h-8" /></td></tr>}
+                {isLoading && <TableRowsSkeleton columns={6} />}
                 {!isLoading && remaining.length === 0 && <tr><td colSpan={6} className="px-4 py-6 text-center text-surface-400">This invoice has no stock items to deliver.</td></tr>}
                 {remaining.map((r) => (
                   <tr key={r.itemId}>
                     <td className="px-4 py-2 font-mono text-xs">{r.itemCode}</td>
                     <td className="px-4 py-2">{r.nameEn}</td>
-                    <td className="px-4 py-2"><ArabicText>{r.nameAr}</ArabicText></td>
+                    <td className="px-4 py-2 text-right"><ArabicText>{r.nameAr}</ArabicText></td>
                     <td className="px-4 py-2 text-right"><QtyText value={r.invoiced} uom={r.uom} /></td>
                     <td className="px-4 py-2 text-right"><QtyText value={r.delivered} /></td>
-                    <td className="px-4 py-2"><DecimalInput kind="qty" value={qty[r.itemId] ?? 0} onValueChange={(v) => setQty((q) => ({ ...q, [r.itemId]: v }))} aria-label={`Deliver ${r.itemCode}`} className="text-sm" /></td>
+                    <td className="px-4 py-2 text-right"><DecimalInput kind="qty" value={qty[r.itemId] ?? 0} onValueChange={(v) => setQty((q) => ({ ...q, [r.itemId]: v }))} aria-label={`Deliver ${r.itemCode}`} className="text-sm" /></td>
                   </tr>
                 ))}
               </tbody>
@@ -110,7 +111,7 @@ export function DeliveryNoteViewPage() {
   const { customerName } = useLookups();
   const { data: dn, isLoading, error, refetch } = useDeliveryNote(id);
   const { data: invoices = [] } = useInvoices();
-  if (isLoading) return <div className="page-container"><Skeleton className="h-64" /></div>;
+  if (isLoading) return <PageLoader />;
   if (error || !dn) return <div className="page-container"><ErrorState title="Delivery note not found" message={(error as Error | null)?.message} onRetry={refetch} /></div>;
   const invoice = invoices.find((i) => i.id === dn.invoiceId);
   return (
@@ -142,7 +143,7 @@ export function DeliveryNoteViewPage() {
             {dn.lines.map((l) => (
               <tr key={l.id}>
                 <td className="px-4 py-2.5 font-mono text-xs">{l.itemCode}</td><td className="px-4 py-2.5">{l.nameEn}</td>
-                <td className="px-4 py-2.5"><ArabicText>{l.nameAr}</ArabicText></td><td className="px-4 py-2.5 text-right"><QtyText value={l.qty} uom={l.uom} /></td>
+                <td className="px-4 py-2.5 text-right"><ArabicText>{l.nameAr}</ArabicText></td><td className="px-4 py-2.5 text-right"><QtyText value={l.qty} uom={l.uom} /></td>
               </tr>
             ))}
           </tbody>

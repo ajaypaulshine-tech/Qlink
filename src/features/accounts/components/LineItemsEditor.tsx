@@ -57,7 +57,7 @@ export function LineItemsEditor({ lines, onChange, items, priceField, showMargin
               <th className="px-3 py-2.5 w-32 text-right">Rate (KWD)</th>
               <th className="px-3 py-2.5 w-32 text-right">Amount</th>
               {showMargin && <th className="px-3 py-2.5 w-28 text-right">Margin</th>}
-              <th className="px-3 py-2.5 w-10" aria-label="Remove" />
+              <th className="px-3 py-2.5 w-10 text-right" aria-label="Remove" />
             </tr>
           </thead>
           <tbody className="divide-y divide-surface-100">
@@ -92,14 +92,14 @@ export function LineItemsEditor({ lines, onChange, items, priceField, showMargin
                     )}
                     {error && <p className="form-error">{error}</p>}
                   </td>
-                  <td className="px-3 py-2.5">
+                  <td className="px-3 py-2.5 text-right">
                     {item ? <ArabicText className="text-surface-700">{item.nameAr}</ArabicText> : <span className="text-surface-300">-</span>}
                   </td>
-                  <td className="px-3 py-2">
+                  <td className="px-3 py-2 text-right">
                     <DecimalInput kind="qty" value={l.qty} onValueChange={(qty) => update(l.key, { qty })} aria-label={`Line ${idx + 1} quantity`} className="text-sm" />
                     {item && <p className="mt-1 text-right text-2xs text-surface-400">{item.uom}</p>}
                   </td>
-                  <td className="px-3 py-2">
+                  <td className="px-3 py-2 text-right">
                     <DecimalInput value={l.rate} onValueChange={(rate) => update(l.key, { rate })} aria-label={`Line ${idx + 1} rate`} className="text-sm" />
                   </td>
                   <td className="px-3 py-2.5 text-right font-medium text-surface-900">
@@ -111,7 +111,7 @@ export function LineItemsEditor({ lines, onChange, items, priceField, showMargin
                       <p className="text-2xs text-surface-400">{marginPercent(margin, amount)}</p>
                     </td>
                   )}
-                  <td className="px-2 py-2">
+                  <td className="px-2 py-2 text-right">
                     <button
                       type="button"
                       onClick={() => onChange(lines.filter((x) => x.key !== l.key))}

@@ -88,6 +88,9 @@ class AttendanceSettings(Entity):
     overtime_threshold_minutes: int
     overtime_enabled: bool
     auto_absent: bool
+    casual_leave_days: int
+    sick_leave_days: int
+    earned_leave_days: int
 
 
 class ManualEntry(Entity):

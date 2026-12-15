@@ -5,9 +5,9 @@ export type { SortDir };
 
 /**
  * Client-side sort for tables that already have their full dataset in hand (raw `<table>`
- * pages that fetch everything and paginate locally). For server-paginated lists, sort the
- * mock service's data before it slices the page instead — sorting only the visible page would
- * silently reorder just those rows.
+ * pages that fetch everything and paginate locally). For server-paginated lists, the API sorts
+ * before it slices the page instead, since sorting only the visible page would silently reorder
+ * just those rows.
  */
 export function useSort<T>(data: T[], getValue: (row: T, key: string) => unknown) {
   const [sortKey, setSortKey] = useState<string | null>(null);

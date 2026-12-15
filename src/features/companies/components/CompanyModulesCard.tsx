@@ -3,7 +3,7 @@ import { Clock, Wallet, type LucideIcon } from 'lucide-react';
 import { Card, CardHeader, CardBody } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Switch } from '@/components/ui/Switch';
-import { Skeleton } from '@/components/ui/Skeleton';
+import { FieldsSkeleton } from '@/components/ui/Skeleton';
 import { ConfirmDialog } from '@/components/ui/Dialog';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { useToast } from '@/components/feedback/ToastContext';
@@ -31,7 +31,7 @@ export function CompanyModulesCard({ companyId, companyName, canEdit }: Props) {
   const [confirmOff, setConfirmOff] = useState<ModuleKey | null>(null);
 
   if (error) return <ErrorState title="Could not load modules" onRetry={refetch} />;
-  if (isLoading || !modules) return <Skeleton className="h-64" />;
+  if (isLoading || !modules) return <Card><CardBody><FieldsSkeleton rows={6} /></CardBody></Card>;
 
   async function save(next: CompanyModules, message: string) {
     try {

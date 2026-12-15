@@ -61,7 +61,7 @@ async def get_quotation(quotation_id: str, books: SalesBooks) -> s.QuotationOut:
 
 
 @router.post(ACC_SALES.QUOTATIONS_PATH, status_code=status.HTTP_201_CREATED, **NO_NULLS)
-async def create_quotation(body: s.SalesDocIn, books: SalesBooks) -> s.QuotationOut:
+async def create_quotation(body: s.QuotationIn, books: SalesBooks) -> s.QuotationOut:
     m = Meter(ACC_SALES.METER_QT_CREATE)
     try:
         return await quotation_service.create_quotation(books, body)
@@ -73,7 +73,7 @@ async def create_quotation(body: s.SalesDocIn, books: SalesBooks) -> s.Quotation
 
 
 @router.put(ACC_SALES.QUOTATION_PATH, **NO_NULLS)
-async def update_quotation(quotation_id: str, body: s.SalesDocIn, books: SalesBooks) -> s.QuotationOut:
+async def update_quotation(quotation_id: str, body: s.QuotationIn, books: SalesBooks) -> s.QuotationOut:
     m = Meter(ACC_SALES.METER_QT_UPDATE)
     try:
         return await quotation_service.update_quotation(books, quotation_id, body)

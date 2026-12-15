@@ -2,9 +2,9 @@ import type { Account, ContraInput, DocType, JournalLine, JournalVoucherInput, M
 import type { Fils } from '@/lib/money';
 import { get, post, put } from '../http';
 import { fromFils, nullToUndefined, toFils, unwrap } from './convert';
-import type { BankAccountInput, BankLine, MoneyAccountView, ReconciliationView } from '../../mock/accounts';
+import type { BankAccountInput, BankLine, MoneyAccountView, ReconciliationView } from '@/types/accounts';
 
-/** Banking, vouchers and reconciliation over HTTP: same signatures as services/mock/accounts/banking.service.ts. */
+/** Banking, vouchers and reconciliation over HTTP. */
 
 const BASE = '/accounts';
 

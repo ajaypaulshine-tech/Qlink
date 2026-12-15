@@ -1,8 +1,8 @@
 import { post } from '../http';
 import { fromFils, fromQty, nullToUndefined } from './convert';
-import type { ImportCheck, ImportKind, ImportRow } from '../../mock/accounts';
+import type { ImportCheck, ImportKind, ImportRow } from '@/types/accounts';
 
-/** Legacy migration over HTTP: same signatures as services/mock/accounts/migration.service.ts. */
+/** Legacy migration over HTTP. */
 
 const BASE = '/accounts/import';
 

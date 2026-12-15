@@ -7,7 +7,8 @@ import { Avatar } from '@/components/ui/Avatar';
 import { AttendanceTrendChart } from '@/components/charts/AttendanceTrendChart';
 import { DepartmentAttendanceChart } from '@/components/charts/DepartmentAttendanceChart';
 import { PageHeader } from '@/components/common/PageHeader';
-import { CardSkeleton } from '@/components/ui/Skeleton';
+import { Skeleton } from '@/components/ui/Skeleton';
+import { AppLoader } from '@/components/feedback/PageLoader';
 import { useHRDashboard } from '../hooks/useDashboard';
 import { useAuthStore } from '@/store/authStore';
 import { formatTime, minutesToDisplay, todayISO } from '@/utils/date';
@@ -38,7 +39,7 @@ export function HRDashboard() {
       {/* ── KPI cards: 5 only ─────────────────────────────────── */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         {isLoading ? (
-          Array.from({ length: 5 }).map((_, i) => <CardSkeleton key={i} />)
+          <div className="col-span-full grid min-h-[140px] place-items-center" role="status" aria-label="Loading"><AppLoader /></div>
         ) : (
           <>
             <StatCard
@@ -110,10 +111,10 @@ export function HRDashboard() {
                 {Array.from({ length: 5 }).map((_, i) => (
                   <div key={i} className="space-y-1.5">
                     <div className="flex justify-between">
-                      <div className="h-3 bg-surface-200 rounded w-24 animate-pulse" />
-                      <div className="h-3 bg-surface-200 rounded w-10 animate-pulse" />
+                      <Skeleton className="h-3 w-24" />
+                      <Skeleton className="h-3 w-10" />
                     </div>
-                    <div className="h-2 bg-surface-100 rounded-full animate-pulse" />
+                    <Skeleton className="h-2 rounded-full" />
                   </div>
                 ))}
               </div>
@@ -139,7 +140,7 @@ export function HRDashboard() {
                   <th className="table-th">Shift</th>
                   <th className="table-th">Punch In</th>
                   <th className="table-th">Punch Out</th>
-                  <th className="table-th">Working</th>
+                  <th className="table-th text-right">Working</th>
                   <th className="table-th">Status</th>
                 </tr>
               </thead>
@@ -166,7 +167,7 @@ export function HRDashboard() {
                         ? <span className="font-mono text-xs">{formatTime(r.lastPunchOut)}</span>
                         : <span className="text-surface-300">—</span>}
                     </td>
-                    <td className="table-td font-mono text-xs">
+                    <td className="table-td text-right font-mono text-xs">
                       {r.workingMinutes > 0 ? minutesToDisplay(r.workingMinutes) : '—'}
                     </td>
                     <td className="table-td">

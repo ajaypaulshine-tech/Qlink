@@ -10,7 +10,8 @@ import { Input } from '@/components/ui/Input';
 import { StatusBadge, Badge } from '@/components/ui/Badge';
 import { Avatar } from '@/components/ui/Avatar';
 import { Pagination } from '@/components/ui/Pagination';
-import { CardSkeleton, TableSkeleton } from '@/components/ui/Skeleton';
+import { TableSkeleton } from '@/components/ui/Skeleton';
+import { AppLoader } from '@/components/feedback/PageLoader';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { EmptyState } from '@/components/feedback/EmptyState';
 import { useDailyAttendance } from '../hooks/useAttendance';
@@ -159,7 +160,7 @@ export function AttendancePage() {
 
       {/* Stats — 5 cards: Total, Present, Absent, Late, Early Out */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-        {isLoading ? Array.from({ length: 6 }).map((_, i) => <CardSkeleton key={i} />) : (
+        {isLoading ? <div className="col-span-full grid min-h-[140px] place-items-center" role="status" aria-label="Loading"><AppLoader /></div> : (
           <>
             <StatCard title="Total" value={stats?.total ?? 0} icon={<Users className="h-4 w-4" />} color="blue" subtitle="Employees" />
             <StatCard title="Present" value={stats?.present ?? 0} icon={<Clock className="h-4 w-4" />} color="green" subtitle="Incl. late & early out" />
@@ -194,11 +195,11 @@ export function AttendancePage() {
                       <SortableTh label="Shift" sortKey="shiftName" activeKey={sortKey} dir={sortDir} onSort={handleSort} />
                       <SortableTh label="Punch In" sortKey="firstPunchIn" activeKey={sortKey} dir={sortDir} onSort={handleSort} />
                       <SortableTh label="Punch Out" sortKey="lastPunchOut" activeKey={sortKey} dir={sortDir} onSort={handleSort} />
-                      <SortableTh label="Working" sortKey="workingMinutes" activeKey={sortKey} dir={sortDir} onSort={handleSort} />
-                      <SortableTh label="Late" sortKey="lateMinutes" activeKey={sortKey} dir={sortDir} onSort={handleSort} />
-                      <SortableTh label="OT" sortKey="overtimeMinutes" activeKey={sortKey} dir={sortDir} onSort={handleSort} />
+                      <SortableTh label="Working" sortKey="workingMinutes" activeKey={sortKey} dir={sortDir} onSort={handleSort} className="text-right" />
+                      <SortableTh label="Late" sortKey="lateMinutes" activeKey={sortKey} dir={sortDir} onSort={handleSort} className="text-right" />
+                      <SortableTh label="OT" sortKey="overtimeMinutes" activeKey={sortKey} dir={sortDir} onSort={handleSort} className="text-right" />
                       <SortableTh label="Status" sortKey="status" activeKey={sortKey} dir={sortDir} onSort={handleSort} />
-                      <th className="table-th">Actions</th>
+                      <th className="table-th text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -218,17 +219,17 @@ export function AttendancePage() {
                         <td className="table-td text-surface-600">{r.shiftName}</td>
                         <td className="table-td">{r.firstPunchIn ? <span className="font-mono text-xs">{formatTime(r.firstPunchIn)}</span> : <span className="text-surface-400">—</span>}</td>
                         <td className="table-td">{r.lastPunchOut ? <span className="font-mono text-xs">{formatTime(r.lastPunchOut)}</span> : <span className="text-surface-400">—</span>}</td>
-                        <td className="table-td font-mono text-xs">{r.workingMinutes > 0 ? minutesToDisplay(r.workingMinutes) : '—'}</td>
-                        <td className="table-td">{r.lateMinutes > 0 ? <span className="text-xs text-warning-600 font-medium">{minutesToDisplay(r.lateMinutes)}</span> : <span className="text-surface-300">—</span>}</td>
-                        <td className="table-td">{r.overtimeMinutes > 0 ? <span className="text-xs text-brand-600 font-medium">{minutesToDisplay(r.overtimeMinutes)}</span> : <span className="text-surface-300">—</span>}</td>
+                        <td className="table-td text-right font-mono text-xs">{r.workingMinutes > 0 ? minutesToDisplay(r.workingMinutes) : '—'}</td>
+                        <td className="table-td text-right">{r.lateMinutes > 0 ? <span className="text-xs text-warning-600 font-medium">{minutesToDisplay(r.lateMinutes)}</span> : <span className="text-surface-300">—</span>}</td>
+                        <td className="table-td text-right">{r.overtimeMinutes > 0 ? <span className="text-xs text-brand-600 font-medium">{minutesToDisplay(r.overtimeMinutes)}</span> : <span className="text-surface-300">—</span>}</td>
                         <td className="table-td">
                           <div className="flex items-center gap-1.5">
                             <StatusBadge status={r.status} />
                             {r.isManual && <Badge variant="brand" size="sm">Manual</Badge>}
                           </div>
                         </td>
-                        <td className="table-td">
-                          <div className="flex items-center gap-1">
+                        <td className="table-td text-right">
+                          <div className="flex items-center justify-end gap-1">
                             <button
                               onClick={() => navigate(`${basePath}/attendance/${r.employeeId}?date=${date}`)}
                               className="p-1.5 rounded-lg text-surface-400 hover:text-brand-600 hover:bg-brand-50 transition-colors"

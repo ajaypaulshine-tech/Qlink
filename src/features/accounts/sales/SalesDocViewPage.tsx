@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, FileText, Pencil, Printer, Receipt as ReceiptIcon, Truck, Undo2 } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { Skeleton } from '@/components/ui/Skeleton';
+import { PageLoader } from '@/components/feedback/PageLoader';
 import { ConfirmDialog } from '@/components/ui/Dialog';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { useToast } from '@/components/feedback/ToastContext';
@@ -44,7 +44,8 @@ export function SalesDocViewPage({ kind }: { kind: SalesDocKind }) {
   const doc = query.data;
 
   const { data: receipts = [] } = useReceipts(kind === 'invoice' && doc ? { customerId: doc.customerId } : undefined);
-  const { data: creditNotes = [] } = useCreditNotes(kind === 'invoice' ? { invoiceId: id } : undefined);
+  // All of the customer's credit notes: the ones raised on this invoice, and others whose credit settled it.
+  const { data: customerCredits = [] } = useCreditNotes(kind === 'invoice' && doc ? { customerId: doc.customerId } : undefined);
   const { data: deliveryNotes = [] } = useDeliveryNotes(kind === 'invoice' ? { invoiceId: id } : undefined);
 
   const postInvoice = usePostInvoice();
@@ -66,7 +67,7 @@ export function SalesDocViewPage({ kind }: { kind: SalesDocKind }) {
     }
   }
 
-  if (query.isLoading) return <div className="page-container space-y-4"><Skeleton className="h-10 w-72" /><Skeleton className="h-64" /></div>;
+  if (query.isLoading) return <PageLoader />;
   if (query.error || !doc) return <div className="page-container"><ErrorState title="Document not found" message={(query.error as Error | null)?.message} onRetry={query.refetch} /></div>;
 
   const title = kind === 'quotation' ? 'Quotation' : kind === 'invoice' ? 'Sales invoice' : 'Credit note';
@@ -78,6 +79,11 @@ export function SalesDocViewPage({ kind }: { kind: SalesDocKind }) {
   const cost = sumFils(doc.lines.map(lineCost));
   const margin = doc.total - cost;
   const invoiceReceipts = inv ? receipts.filter((r) => r.status === 'POSTED' && r.allocations.some((a) => a.documentId === inv.id)) : [];
+  const creditNotes = inv ? customerCredits.filter((c) => c.invoiceId === inv.id) : [];
+  // Credit from another credit note that settled this invoice (applied on posting or later): no money moved.
+  const creditsApplied = inv
+    ? customerCredits.filter((c) => c.status === 'POSTED' && c.invoiceId !== inv.id && c.applications?.some((a) => a.documentId === inv.id))
+    : [];
   const printPath = `/print/accounts/${kind}/${doc.id}`;
 
   return (
@@ -142,7 +148,14 @@ export function SalesDocViewPage({ kind }: { kind: SalesDocKind }) {
             {inv && <Field label="Due date">{formatDate(inv.dueDate)}</Field>}
             {cn && <Field label="Against invoice">{cn.invoiceId ? <Link className="text-brand-600 hover:underline" to={`${ACC}/sales/invoices/${cn.invoiceId}`}>Open invoice</Link> : 'None'}</Field>}
             <Field label="Job / project">{jobCode(doc.jobId)}</Field>
-            <Field label="Reference">{doc.reference}</Field>
+            <Field label={q ? 'RFQ ref' : 'Reference'}>{doc.reference}</Field>
+            {q?.rfqDate && <Field label="RFQ date">{formatDate(q.rfqDate)}</Field>}
+            {q?.attention && <Field label="Attn">{q.attention}</Field>}
+            {q?.contact && <Field label="Tel / Email">{q.contact}</Field>}
+            {q?.quoteBy && <Field label="Quote by">{q.quoteBy}</Field>}
+            {q?.docTitle && <Field label="Document title">{q.docTitle}</Field>}
+            {q?.deliveryLeadTime && <Field label="Delivery lead time">{q.deliveryLeadTime}</Field>}
+            {q?.paymentTerms && <Field label="Payment terms">{q.paymentTerms}</Field>}
             {cn && <Field label="Stock">{cn.restock ? 'Returned to stock' : 'No stock movement'}</Field>}
             {q?.invoiceId && <Field label="Invoice"><Link className="text-brand-600 hover:underline" to={`${ACC}/sales/invoices/${q.invoiceId}`}>Open invoice</Link></Field>}
             {inv?.opening && <Field label="Source">Imported from the old system</Field>}
@@ -175,7 +188,7 @@ export function SalesDocViewPage({ kind }: { kind: SalesDocKind }) {
                   <tr key={l.id}>
                     <td className="px-4 py-2.5 font-mono text-xs text-surface-500">{l.itemCode}</td>
                     <td className="px-4 py-2.5 text-surface-900">{l.nameEn}</td>
-                    <td className="px-4 py-2.5"><ArabicText>{l.nameAr}</ArabicText></td>
+                    <td className="px-4 py-2.5 text-right"><ArabicText>{l.nameAr}</ArabicText></td>
                     <td className="px-4 py-2.5 text-right"><QtyText value={l.qty} uom={l.uom} /></td>
                     <td className="px-4 py-2.5 text-right"><Kwd value={l.rate} /></td>
                     <td className="px-4 py-2.5 text-right font-medium"><Kwd value={l.amount} /></td>
@@ -187,7 +200,13 @@ export function SalesDocViewPage({ kind }: { kind: SalesDocKind }) {
           </table>
         </div>
         <CardBody className="flex flex-col items-end gap-1 border-t border-surface-100 text-sm">
-          <div className="flex w-full max-w-xs justify-between font-semibold text-surface-900"><span>Total</span><Kwd value={doc.total} code /></div>
+          {'discount' in doc && doc.discount > 0 && (
+            <>
+              <div className="flex w-full max-w-xs justify-between text-surface-500"><span>Total amount</span><Kwd value={doc.total + doc.discount} /></div>
+              <div className="flex w-full max-w-xs justify-between text-surface-500"><span>Discount / round-off</span><span>-<Kwd value={doc.discount} /></span></div>
+            </>
+          )}
+          <div className="flex w-full max-w-xs justify-between font-semibold text-surface-900"><span>{'discount' in doc && doc.discount > 0 ? 'Net amount' : 'Total'}</span><Kwd value={doc.total} code /></div>
           {inv?.status === 'POSTED' && (
             <>
               <div className="flex w-full max-w-xs justify-between text-surface-500"><span>Paid / credited</span><Kwd value={inv.paid} /></div>
@@ -207,7 +226,10 @@ export function SalesDocViewPage({ kind }: { kind: SalesDocKind }) {
 
       {inv?.status === 'POSTED' && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-          <Linked title="Receipts" empty="No receipts yet" rows={invoiceReceipts.map((r) => ({ id: r.id, to: `${ACC}/sales/receipts/${r.id}`, label: r.number, sub: formatDate(r.date), amount: r.allocations.find((a) => a.documentId === inv.id)?.amount ?? 0 }))} />
+          <Linked title="Receipts and credits" empty="No receipts yet" rows={[
+            ...invoiceReceipts.map((r) => ({ id: r.id, to: `${ACC}/sales/receipts/${r.id}`, label: r.number, sub: formatDate(r.date), amount: r.allocations.find((a) => a.documentId === inv.id)?.amount ?? 0 })),
+            ...creditsApplied.map((c) => ({ id: c.id, to: `${ACC}/sales/credit-notes/${c.id}`, label: c.number, sub: 'Credit applied · no money received', amount: c.applications?.find((a) => a.documentId === inv.id)?.amount ?? 0 })),
+          ]} />
           <Linked title="Credit notes" empty="No credit notes" rows={creditNotes.map((c) => ({ id: c.id, to: `${ACC}/sales/credit-notes/${c.id}`, label: c.number, sub: c.status === 'CANCELLED' ? 'Cancelled' : formatDate(c.date), amount: c.total }))} />
           <Linked title="Delivery notes" empty="Nothing delivered yet" rows={deliveryNotes.map((d) => ({ id: d.id, to: `${ACC}/sales/delivery-notes/${d.id}`, label: d.number, sub: `${formatDate(d.date)} · ${d.lines.length} line(s)` }))} />
         </div>

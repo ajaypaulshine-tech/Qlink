@@ -2,7 +2,7 @@ import type { StockAdjustment, StockAdjustmentInput, StockAdjustmentLine } from 
 import { get, post } from '../http';
 import { fromFils, fromQty, nullToUndefined, toFils, toQty, unwrap } from './convert';
 
-/** Stock adjustments over HTTP: same signatures as services/mock/accounts/adjustments.service.ts. */
+/** Stock adjustments over HTTP. */
 
 const BASE = '/accounts/stock-adjustments';
 

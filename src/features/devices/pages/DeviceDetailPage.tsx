@@ -7,7 +7,7 @@ import { Card, CardHeader, CardBody } from '@/components/ui/Card';
 import { StatCard } from '@/components/ui/StatCard';
 import { Tabs } from '@/components/ui/Tabs';
 import { Input } from '@/components/ui/Input';
-import { Skeleton } from '@/components/ui/Skeleton';
+import { PageLoader } from '@/components/feedback/PageLoader';
 import { DataTable, type Column } from '@/components/tables/DataTable';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { useAuthStore } from '@/store/authStore';
@@ -75,11 +75,7 @@ export function DeviceDetailPage() {
 
   if (isLoading) {
     return (
-      <div className="page-container space-y-4">
-        <Skeleton className="h-8 w-48" />
-        <Skeleton className="h-28" />
-        <Skeleton className="h-64" />
-      </div>
+      <PageLoader />
     );
   }
 

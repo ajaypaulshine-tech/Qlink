@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertCircle, ArrowRight, Clock, Eye, EyeOff, Lock, Mail, Users, Wallet } from 'lucide-react';
+import { AlertCircle, ArrowRight, Building2, Clock, Eye, EyeOff, Lock, Mail, Wallet } from 'lucide-react';
 import { loginSchema, type LoginFormData } from '../schemas/login.schema';
 import { useAuth } from '../hooks/useAuth';
 import { Button } from '@/components/ui/Button';
@@ -10,16 +10,7 @@ import { Input } from '@/components/ui/Input';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { env } from '@/config/environment';
 import { homePathForRole } from '@/config/navigation';
-import { cn } from '@/lib/utils';
-
-// Demo accounts are kept for the mock phase. Remove this block (and the chips below) when real auth is live.
-const DEMO_ACCOUNTS = [
-  // { short: 'Super Admin', role: 'Super Admin', description: 'Platform-wide access', email: 'superadmin@example.com', password: 'password123', icon: Shield }, // needs Shield from lucide-react
-  { short: 'Read-only', role: 'Super Admin (Read-only)', description: 'View only', email: 'viewer@example.com', password: 'password123', icon: Eye },
-  { short: 'Admin', role: 'Admin', description: 'All sub companies', email: 'admin@example.com', password: 'password123', icon: Users },
-  { short: 'HR', role: 'HR', description: 'One sub company', email: 'hr@example.com', password: 'password123', icon: Clock },
-  { short: 'Qlink Accounts', role: 'Admin (Accounts)', description: 'Qlink, Kuwait (KWD)', email: 'admin@qlink.com', password: 'password123', icon: Wallet },
-];
+import { BrandLogo } from '@/components/layout/Sidebar';
 
 /** Soft drifting colour glows over a faint grid. One continuous canvas behind both halves of the page. */
 function Ambience() {
@@ -42,18 +33,12 @@ function Ambience() {
   );
 }
 
-function BrandMark({ className }: { className?: string }) {
-  return (
-    <div
-      className={cn(
-        'flex items-center justify-center rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 shadow-lg shadow-brand-600/30',
-        className
-      )}
-    >
-      <Clock className="h-1/2 w-1/2 text-white" />
-    </div>
-  );
-}
+/** The three parts of the product, named as they are in the app's navigation. */
+const PILLARS = [
+  { icon: Clock, title: 'Time Management', text: 'Punches from every device and branch, turned into attendance, leave and reports.' },
+  { icon: Building2, title: 'Organisation', text: 'Employees, users, shifts and holidays, set up once for the whole company.' },
+  { icon: Wallet, title: 'Accounts', text: 'Sales, purchases, banking and stock, with books that balance in KWD.' },
+];
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -65,13 +50,8 @@ export function LoginPage() {
   const {
     register,
     handleSubmit,
-    setValue,
-    watch,
     formState: { errors, isSubmitting },
   } = useForm<LoginFormData>({ resolver: zodResolver(loginSchema), mode: 'onTouched' });
-
-  const currentEmail = watch('email');
-  const selectedDemo = DEMO_ACCOUNTS.find((a) => a.email === currentEmail);
 
   async function onSubmit(data: LoginFormData) {
     setServerError('');
@@ -79,7 +59,7 @@ export function LoginPage() {
       const signedIn = await login(data);
       navigate(redirectTarget(signedIn.role), { replace: true });
     } catch (err) {
-      setServerError(err instanceof Error ? err.message : 'Login failed. Please try again.');
+      setServerError(err instanceof Error ? err.message : "We couldn't sign you in just now. Please try again.");
     }
   }
 
@@ -91,12 +71,6 @@ export function LoginPage() {
     return from && from.startsWith(portal) ? from : home;
   }
 
-  function fillDemo(email: string, password: string) {
-    setValue('email', email, { shouldValidate: false });
-    setValue('password', password, { shouldValidate: false });
-    setServerError('');
-  }
-
   if (isAuthenticated && user) return <Navigate to={redirectTarget(user.role)} replace />;
 
   return (
@@ -106,8 +80,8 @@ export function LoginPage() {
       {/* Top bar: brand + theme toggle */}
       <header className="absolute inset-x-0 top-0 z-20 flex items-center justify-between px-5 py-5 sm:px-8 lg:px-12 lg:py-7">
         <div className="flex items-center gap-3 animate-fade-up">
-          <BrandMark className="h-10 w-10" />
-          <span className="text-lg font-semibold tracking-tight">{env.appName}</span>
+          <BrandLogo className="h-10 w-10" />
+          <span className="font-brand text-xl font-bold tracking-tight">{env.appName}</span>
         </div>
         <ThemeToggle />
       </header>
@@ -121,17 +95,17 @@ export function LoginPage() {
               style={{ animationDelay: '60ms' }}
             >
               <span className="h-1.5 w-1.5 rounded-full bg-brand-500" />
-              Workforce attendance management
+              Time · People · Accounts, in one place
             </p>
 
             <h1
               className="mt-6 animate-fade-up text-5xl font-bold leading-[1.08] tracking-tight xl:text-6xl"
               style={{ animationDelay: '140ms' }}
             >
-              <span className="block">Every punch,</span>
-              <span className="block">every branch,</span>
+              <span className="block">Your people.</span>
+              <span className="block">Your books.</span>
               <span className="block bg-gradient-to-r from-brand-600 via-brand-500 to-cyan-500 bg-clip-text pb-1 text-transparent dark:from-brand-300 dark:via-brand-400 dark:to-cyan-300">
-                accounted for.
+                Unified.
               </span>
             </h1>
 
@@ -139,9 +113,23 @@ export function LoginPage() {
               className="mt-5 max-w-md animate-fade-up text-lg leading-relaxed text-surface-500"
               style={{ animationDelay: '220ms' }}
             >
-              Biometric attendance, shifts and payroll inputs — in one calm dashboard.
+              Stop juggling a punch-clock app, spreadsheets and a separate accounting tool. {env.appName} runs the
+              whole business from one sign-in.
             </p>
 
+            <ul className="mt-9 max-w-lg space-y-4">
+              {PILLARS.map(({ icon: Icon, title, text }, i) => (
+                <li key={title} className="flex animate-fade-up items-start gap-3.5" style={{ animationDelay: `${300 + i * 80}ms` }}>
+                  <span className="mt-0.5 flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl border border-surface-200/80 bg-card/70 text-brand-600 backdrop-blur dark:text-brand-400">
+                    <Icon className="h-4 w-4" />
+                  </span>
+                  <span>
+                    <span className="block text-sm font-semibold text-surface-900">{title}</span>
+                    <span className="block text-sm leading-relaxed text-surface-500">{text}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
           </section>
 
           {/* ── Sign-in card ─────────────────────────────────────────────── */}
@@ -150,7 +138,7 @@ export function LoginPage() {
               <div className="pointer-events-none absolute inset-x-10 -top-px h-px bg-gradient-to-r from-transparent via-brand-500/70 to-transparent" />
 
               <h2 className="text-2xl font-bold tracking-tight">Welcome back</h2>
-              <p className="mt-1.5 text-sm text-surface-500">Sign in to continue to your workspace.</p>
+              <p className="mt-1.5 text-sm text-surface-500">Sign in to pick up where your team left off.</p>
 
               {serverError && (
                 <div
@@ -197,62 +185,13 @@ export function LoginPage() {
                 />
 
                 <Button type="submit" className="cta-shimmer w-full" size="lg" loading={isSubmitting} rightIcon={<ArrowRight className="h-4 w-4" />}>
-                  Sign in
+                  {isSubmitting ? 'Signing you in' : `Sign in to ${env.appName}`}
                 </Button>
               </form>
 
-              {/* ── Demo accounts ─────────────────────────────────────────── */}
-              <div className="mt-8">
-                <div className="flex items-center gap-3">
-                  <span className="h-px flex-1 bg-surface-200" />
-                  <span className="text-xs font-medium uppercase tracking-wider text-surface-400">Demo accounts</span>
-                  <span className="h-px flex-1 bg-surface-200" />
-                </div>
-
-                <div
-                  className="mt-4 grid gap-2"
-                  style={{ gridTemplateColumns: `repeat(${DEMO_ACCOUNTS.length}, minmax(0, 1fr))` }}
-                >
-                  {DEMO_ACCOUNTS.map(({ short, role, description, email, password, icon: Icon }) => {
-                    const selected = currentEmail === email;
-                    return (
-                      <button
-                        key={email}
-                        type="button"
-                        onClick={() => fillDemo(email, password)}
-                        aria-pressed={selected}
-                        title={`${role} — ${description}`}
-                        className={cn(
-                          'flex items-center justify-center gap-1.5 rounded-xl border px-2 py-2.5 text-sm font-medium transition-all duration-200',
-                          'focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
-                          selected
-                            ? 'border-brand-500 bg-brand-50 text-brand-700 shadow-sm shadow-brand-500/10'
-                            : 'border-surface-200 bg-card text-surface-600 hover:-translate-y-0.5 hover:border-surface-300 hover:text-surface-900'
-                        )}
-                      >
-                        <Icon className="hidden h-4 w-4 flex-shrink-0 xs:block" />
-                        <span className="truncate">{short}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <p className="mt-3 min-h-[2.25rem] text-center text-xs leading-relaxed text-surface-500">
-                  {selectedDemo ? (
-                    <>
-                      <span className="font-medium text-surface-700">{selectedDemo.role}</span> · {selectedDemo.description}
-                      <br />
-                      <span className="font-mono">{selectedDemo.email}</span>
-                    </>
-                  ) : (
-                    <>Pick an account to fill the form</>
-                  )}
-                </p>
-                <p className="text-center text-xs text-surface-400">
-                  Password for all:{' '}
-                  <code className="rounded bg-surface-100 px-1.5 py-0.5 font-mono text-surface-700">password123</code>
-                </p>
-              </div>
+              <p className="mt-6 text-center text-xs leading-relaxed text-surface-400">
+                No account yet, or forgot your password? Your company administrator can set you up in a minute.
+              </p>
             </div>
           </main>
         </div>

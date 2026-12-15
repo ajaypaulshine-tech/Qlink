@@ -44,7 +44,21 @@ class SalesDocIn(ApiModel):
     job_id: str | None = None
     reference: str | None = Field(default=None, max_length=ACC_SALES.REF_MAX)
     notes: str | None = Field(default=None, max_length=ACC_SALES.NOTES_MAX)
+    discount: Decimal = Field(default=Decimal(0), ge=0, **_AMOUNT)
     lines: list[LineIn]
+
+
+class QuotationIn(SalesDocIn):
+    """A quotation also carries the commercial layout's header and offer terms. `reference` is the RFQ number."""
+
+    attention: str | None = Field(default=None, max_length=ACC_SALES.PARTY_TEXT_MAX)
+    contact: str | None = Field(default=None, max_length=ACC_SALES.PARTY_TEXT_MAX)
+    doc_title: str | None = Field(default=None, max_length=ACC_SALES.DOC_TITLE_MAX)
+    rfq_date: dt.date | None = None
+    quote_by: str | None = Field(default=None, max_length=ACC_SALES.PARTY_TEXT_MAX)
+    delivery_lead_time: str | None = Field(default=None, max_length=ACC_SALES.PARTY_TEXT_MAX)
+    payment_terms: str | None = Field(default=None, max_length=ACC_SALES.PAYMENT_TERMS_MAX)
+    general_note: str | None = Field(default=None, max_length=ACC_SALES.GENERAL_NOTE_MAX)
 
 
 class QuotationStatusIn(ApiModel):
@@ -146,7 +160,16 @@ class QuotationOut(ApiModel):
     job_id: str | None = None
     reference: str | None = None
     notes: str | None = None
+    attention: str | None = None
+    contact: str | None = None
+    doc_title: str | None = None
+    rfq_date: dt.date | None = None
+    quote_by: str | None = None
+    delivery_lead_time: str | None = None
+    payment_terms: str | None = None
+    general_note: str | None = None
     lines: list[LineOut]
+    discount: Decimal
     total: Decimal
     status: str
     invoice_id: str | None = None
@@ -157,9 +180,12 @@ class QuotationOut(ApiModel):
     def of(cls, row: AccQuotation, lines: list[AccQuotationLine], margin: bool) -> Self:
         return cls(
             id=row.id, number=row.number, customer_id=row.customer_id, date=row.doc_date, valid_until=row.valid_until,
-            job_id=row.job_id, reference=row.reference, notes=row.notes,
-            lines=[LineOut.of(x, margin) for x in lines], total=row.total, status=row.status,
-            invoice_id=row.invoice_id, created_at=row.creation_date, created_by=row.created_by,
+            job_id=row.job_id, reference=row.reference, notes=row.notes, attention=row.attention,
+            contact=row.contact, doc_title=row.doc_title, rfq_date=row.rfq_date, quote_by=row.quote_by,
+            delivery_lead_time=row.delivery_lead_time, payment_terms=row.payment_terms,
+            general_note=row.general_note, lines=[LineOut.of(x, margin) for x in lines], discount=row.discount,
+            total=row.total, status=row.status, invoice_id=row.invoice_id, created_at=row.creation_date,
+            created_by=row.created_by,
         )  # fmt: skip
 
 
@@ -175,6 +201,7 @@ class InvoiceOut(ApiModel):
     reference: str | None = None
     notes: str | None = None
     lines: list[LineOut]
+    discount: Decimal
     total: Decimal
     paid: Decimal
     status: str
@@ -197,7 +224,7 @@ class InvoiceOut(ApiModel):
     ) -> Self:  # fmt: skip
         return cls(
             id=row.id, number=row.number, customer_id=row.customer_id, date=row.doc_date, due_date=row.due_date,
-            job_id=row.job_id, reference=row.reference, notes=row.notes,
+            job_id=row.job_id, reference=row.reference, notes=row.notes, discount=row.discount,
             lines=[LineOut.of(x, margin) for x in lines], total=row.total, paid=row.paid, status=row.status,
             quotation_id=row.quotation_id, opening=row.is_opening, created_at=row.creation_date,
             created_by=row.created_by, posted_at=row.posted_at, cancelled_at=row.cancelled_at,

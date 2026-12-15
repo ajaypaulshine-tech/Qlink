@@ -11,9 +11,11 @@ from src.dependencies.auth import CurrentUser, require_roles
 router = APIRouter(prefix=BRANDING.PREFIX, tags=[BRANDING.TAG])
 
 _TENANT = Depends(require_roles(ROLE.ADMIN, ROLE.HR))
+#: Accountants see their company's logo too but cannot change it.
+_READERS = Depends(require_roles(ROLE.ADMIN, ROLE.HR, ROLE.ACCOUNTANT))
 
 
-@router.get(BRANDING.PATH, dependencies=[_TENANT])
+@router.get(BRANDING.PATH, dependencies=[_READERS])
 async def get_branding(caller: CurrentUser) -> Branding:
     m = Meter(BRANDING.METER_GET)
     try:

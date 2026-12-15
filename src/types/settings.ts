@@ -12,4 +12,8 @@ export interface AttendanceSettings {
   overtimeThresholdMinutes: number;
   overtimeEnabled: boolean;
   autoAbsent: boolean;
+  /** Days each employee gets per calendar year. Unpaid leave has no limit. */
+  casualLeaveDays: number;
+  sickLeaveDays: number;
+  earnedLeaveDays: number;
 }

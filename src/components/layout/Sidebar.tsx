@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { Clock, ChevronDown, X, PanelLeftClose, PanelLeft } from 'lucide-react';
+import { ChevronDown, X, PanelLeftClose, PanelLeft } from 'lucide-react';
+import { env } from '@/config/environment';
 import { cn } from '@/lib/utils';
 import type { NavItem } from '@/config/navigation';
 import { NAV_ICONS } from '@/config/navIcons';
@@ -84,16 +85,25 @@ function NavItemComponent({ item, collapsed }: { item: NavItem; collapsed: boole
   );
 }
 
-/** The app's logo: a clock on an accent gradient. */
+/**
+ * The Strata mark: a ledger margin whose lines grow upward like a chart, ending in a sky-blue dot for "now".
+ * Fixed brand colours (slate tile, white lines, sky dot) so the logo stays the same whatever accent is chosen.
+ */
 export function BrandLogo({ className }: { className?: string }) {
   return (
-    <div className={cn('flex-shrink-0 h-9 w-9 rounded-xl bg-gradient-to-br from-brand-400 via-brand-600 to-brand-800 shadow-lg shadow-brand-600/30 ring-1 ring-inset ring-white/20 flex items-center justify-center', className)}>
-      <Clock className="h-[18px] w-[18px] text-white" />
+    <div className={cn('flex-shrink-0 h-9 w-9 rounded-xl bg-[#0F172A] shadow-md shadow-slate-900/20 ring-1 ring-inset ring-white/10 flex items-center justify-center', className)}>
+      <svg viewBox="0 0 48 48" className="h-[70%] w-[70%]" aria-hidden="true">
+        <rect x="7" y="8" width="5" height="32" rx="2.5" fill="#fff" />
+        <rect x="16" y="31" width="11" height="5" rx="2.5" fill="#fff" opacity=".5" />
+        <rect x="16" y="22" width="16" height="5" rx="2.5" fill="#fff" opacity=".75" />
+        <rect x="16" y="13" width="21" height="5" rx="2.5" fill="#fff" />
+        <circle cx="42" cy="15.5" r="3.6" fill="#38BDF8" />
+      </svg>
     </div>
   );
 }
 
-export function Sidebar({ navItems, brandName = 'AttendanceIQ', roleName }: SidebarProps) {
+export function Sidebar({ navItems, brandName = env.appName, roleName }: SidebarProps) {
   const { sidebarCollapsed, mobileSidebarOpen, setMobileSidebarOpen, toggleSidebar } = useUIStore();
   const { pathname } = useLocation();
 
@@ -116,7 +126,7 @@ export function Sidebar({ navItems, brandName = 'AttendanceIQ', roleName }: Side
         <BrandLogo />
         {!collapsed && (
           <div className="min-w-0 animate-fade-in">
-            <p className="text-[15px] font-bold tracking-tight text-surface-900 truncate">{brandName}</p>
+            <p className="font-brand text-[17px] font-bold leading-tight tracking-tight text-surface-900 truncate">{brandName}</p>
             {roleName && <p className="text-2xs text-surface-400 font-medium truncate">{roleName}</p>}
           </div>
         )}

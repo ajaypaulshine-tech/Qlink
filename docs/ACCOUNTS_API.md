@@ -4,17 +4,17 @@ Version 1.0 · For the backend developer · Source of truth for BRD v1.0 (Qlink 
 
 Sign-in, companies, users, company modules and Time Management are specified in [PLATFORM_TIME_API.md](PLATFORM_TIME_API.md), which shares the conventions in section 2.
 
-The frontend is already built against an in-memory mock of this API (`src/services/mock/accounts/`). Every endpoint below maps to one mock function, and the mock contains the exact business rules the backend must enforce. When a rule here and the mock disagree, raise it; do not silently pick one.
+The API is implemented in `backend/src/app/api/accounts/` and the frontend calls it through `src/services/api/accounts/`. Where this document mentions "the mock", it means the in-browser prototype the rules were first written against; that prototype has been removed, and the backend is now the implementation. When a rule here and the backend disagree, raise it; do not silently pick one.
 
 ---
 
 ## 1. How integration works
 
-1. Implement the endpoints in this document.
-2. In the frontend, replace each mock function body with an `apiClient` call (`src/lib/axios.ts`). Page components and hooks do not change.
-3. Convert money and quantities at that boundary (see 2.4): the frontend works in integer fils internally, the API speaks decimal strings.
+1. The backend implements the endpoints in this document.
+2. Each frontend service in `src/services/api/accounts/` calls them through `apiClient` (`src/lib/axios.ts`). Page components and hooks only use those services.
+3. Money and quantities are converted at that boundary (see 2.4): the frontend works in integer fils internally, the API speaks decimal strings.
 
-| Mock module (frontend) | API resource |
+| Frontend service (`src/services/api/accounts/`) | API resource |
 |---|---|
 | `setup.service.ts` → `chartService` | `/accounts/chart` |
 | `setup.service.ts` → `customerService`, `vendorService` | `/accounts/customers`, `/accounts/vendors` |
@@ -40,12 +40,12 @@ Frontend status: every module is built: Dashboard, Sales, Purchases, Banking (ac
 ### 2.2 Roles and permissions
 | Permission | Meaning | Roles today |
 |---|---|---|
-| `accounts:view` | Read any Accounts screen | ADMIN |
-| `accounts:manage` | Create, post and cancel documents | ADMIN |
-| `accounts:viewMargin` | See cost, margin and average cost | ADMIN |
-| `accounts:setup` | Chart of accounts, number series, settings, period lock | ADMIN |
+| `accounts:view` | Read any Accounts screen | ADMIN, ACCOUNTANT |
+| `accounts:manage` | Create, post and cancel documents | ADMIN, ACCOUNTANT |
+| `accounts:viewMargin` | See cost, margin and average cost | ADMIN, ACCOUNTANT |
+| `accounts:setup` | Chart of accounts, number series, settings, period lock | ADMIN, ACCOUNTANT |
 
-A future `ACCOUNTANT` role is expected. Keep permissions data-driven so a role can be added without code changes.
+`ACCOUNTANT` is a company user who works only in Accounts. An Admin (or Super Admin) creates them; they have no sub company. Every API outside `/accounts/*` returns `403`, except their own `/auth/*` calls and reading their company's module subscription and logo. Permissions stay data-driven (`ACCOUNTS.PERMISSIONS`), so a narrower role can be added without code changes.
 
 Super Admin roles do not use Accounts. `SUPER_ADMIN_VIEWER` is read-only everywhere: every non-GET request returns `403 READ_ONLY_ACCOUNT`.
 
@@ -110,7 +110,7 @@ Every write logs to the platform activity log: user, action (`CREATED`, `UPDATED
 ### 3.1 Auth
 | Method | Path | Notes |
 |---|---|---|
-| POST | `/auth/login` | `{ email, password }` → `{ token, user }`. Reject inactive users, and users whose company or sub-company is inactive (`Your organisation is inactive. Contact your administrator.`). |
+| POST | `/auth/login` | `{ email, password }` → `{ token, user }`. Reject inactive users, and users whose company or sub-company is inactive (`Your company's workspace is paused. Ask your administrator to reactivate it.`). |
 | GET | `/auth/me` | Current user, used on reload |
 | POST | `/auth/logout` | Invalidate the token |
 
@@ -151,8 +151,8 @@ All tables have `id` (UUID or prefixed string), `company_id` (FK, indexed, part 
 | `acc_journal_entries` | `date`, `doc_type`, `source_id`, `number`, `narration`, `reversal_of` |
 | `acc_journal_lines` | `entry_id`, `account_id`, `debit`, `credit`, `customer_id`, `vendor_id`, `job_id`, `memo`, `cleared_on date null` (bank reconciliation) |
 | `acc_stock_movements` | `item_id`, `date`, `doc_type`, `source_id`, `number`, `qty` (signed), `unit_cost`, `party_name` |
-| `acc_quotations` + `acc_quotation_lines` | header: `number`, `customer_id`, `date`, `valid_until`, `job_id`, `reference`, `notes`, `total`, `status`, `invoice_id` |
-| `acc_sales_invoices` + lines | `number` (null while draft), `customer_id`, `date`, `due_date`, `job_id`, `reference`, `notes`, `total`, `paid`, `status`, `quotation_id`, `posted_at`, `cancelled_at`, `cancel_reason` |
+| `acc_quotations` + `acc_quotation_lines` | header: `number`, `customer_id`, `date`, `valid_until`, `job_id`, `reference`, `notes`, `attention`, `contact`, `doc_title`, `rfq_date`, `quote_by`, `delivery_lead_time`, `payment_terms`, `general_note`, `discount`, `total` (net), `status`, `invoice_id` |
+| `acc_sales_invoices` + lines | `number` (null while draft), `customer_id`, `date`, `due_date`, `job_id`, `reference`, `notes`, `discount`, `total` (net), `paid`, `status`, `quotation_id`, `posted_at`, `cancelled_at`, `cancel_reason` |
 | `acc_delivery_notes` + lines | `number`, `invoice_id`, `customer_id`, `date`, `delivery_address`, `notes` |
 | `acc_credit_notes` + lines | `number`, `customer_id`, `invoice_id`, `date`, `restock`, `job_id`, `total`, `allocated`, `status` |
 | `acc_receipts` | `number`, `customer_id`, `date`, `method` (CASH, BANK), `account_id`, `amount`, `reference`, `notes`, `status` |
@@ -267,12 +267,16 @@ Vendors: identical at `/vendors` with Payables, credit-normal (balance = what we
 Body (shared by quotations and invoices, `SalesDocInput`):
 ```json
 { "customerId": "...", "date": "2026-12-11", "dueDate": "2027-01-10", "jobId": null,
-  "reference": "PO-7781", "notes": "...",
+  "reference": "PO-7781", "notes": "...", "discount": "0.500",
   "lines": [ { "itemId": "...", "qty": "10", "rate": "27.000" } ] }
 ```
-For quotations `dueDate` is the valid-until date. Each line stores `estUnitCost` = item `avg_cost` (stock) or `purchase_price` (service) at save time, for job costing.
+For quotations `dueDate` is the valid-until date and `reference` is the customer's RFQ number.
 
-Convert: copies customer, job, notes and lines (re-snapshotting names), `reference` = quotation reference or its number, `date` = today, `due_date` = today + customer terms. Quotation → `CONVERTED`, `invoice_id` set. Rejected or already converted → 409.
+**Discount.** `discount` (default `0`, never negative, never more than the lines total, else 400) is the "Discount / RoundOff" of the commercial layout. `total` is always the **net** after it, so balances, receipts, ageing and margin need no change. A posted invoice adds one line to its entry: Dr Sales Discounts (`4120`, system key `SALES_DISCOUNT`, trading) for the discount, so Receivables gets the net and income keeps the full line amounts. Books created before this account existed get it on the first Accounts request after the upgrade (if code `4120` is already taken, posting a discounted invoice answers 400 naming the missing account).
+
+**Commercial quotation fields** (quotations only, all optional text unless noted): `attention` (Attn), `contact` (Tel / Email), `docTitle`, `rfqDate` (date), `quoteBy`, `deliveryLeadTime`, `paymentTerms`, `generalNote` (standard scope / exclusions note; the form pre-fills a default). The quotation print (`/print/accounts/quotation/{id}`) is the client's "Commercial Quotation" sheet: these fields, the lines as Sl. No. / Description / Quantity / Unit / Unit Price / Ext. Price, Total Amount, Discount / RoundOff, Net Amount in figures and in words, Validity (days and date from `validUntil`), and `notes` as General Notes. Each line stores `estUnitCost` = item `avg_cost` (stock) or `purchase_price` (service) at save time, for job costing.
+
+Convert: copies customer, job, notes, discount and lines (re-snapshotting names), `reference` = quotation reference or its number, `date` = today, `due_date` = today + customer terms. Quotation → `CONVERTED`, `invoice_id` set. Rejected or already converted → 409.
 
 ### 6.5 Sales invoices (BR-SAL-03, 04, 05)
 | Method | Path | Notes |
@@ -369,11 +373,14 @@ Mirror of Sales with vendors and payables.
 | Resource | Endpoints | Series |
 |---|---|---|
 | Vendors | as customers, `/vendors` | |
+| Purchase orders | `GET/POST /purchase-orders`, `GET/PUT /purchase-orders/{id}`, `POST /purchase-orders/{id}/status` (`DRAFT` or `SENT`), `POST /purchase-orders/{id}/cancel` `{ reason }`, `POST /purchase-orders/{id}/convert` (returns a draft bill) | PURCHASE_ORDER (`PO-`) |
 | Purchase bills | `GET/POST /bills`, `GET/PUT /bills/{id}` (draft), `POST /bills/{id}/post`, `DELETE` draft, `POST /bills/{id}/cancel`, `GET /vendors/{id}/open-bills` | PURCHASE_BILL |
 | Purchase returns / vendor credits | `GET/POST /purchase-returns`, `POST /purchase-returns/{id}/cancel` | PURCHASE_RETURN |
 | Vendor payments | `GET/POST /vendor-payments`, `POST /vendor-payments/{id}/cancel` | CASH_PAYMENT or BANK_PAYMENT |
 
 Bill body: `{ vendorId, vendorRef, date, dueDate, jobId?, reference?, notes?, lines: [{ itemId, qty, rate }] }`. Also allow **expense lines** without an item: `{ accountId, description, amount }` for non-stock costs and direct job expenses.
+
+**Purchase orders**: `{ vendorId, date, expectedDate, jobId?, reference?, deliveryAddress?, notes?, lines: [{ itemId, qty, rate }] }`. Numbered when saved, never posted, no stock movement. Statuses `DRAFT`, `SENT`, `CONVERTED`, `CANCELLED`; converted or cancelled orders cannot be edited (`409`). **Convert** creates a draft bill with the order's vendor, job, notes and lines, dated today, due on the vendor's payment terms, `reference` = the order number; the order becomes `CONVERTED` with `billId` set. Deleting that draft bill sets the order back to `SENT`. Companies created before purchase orders existed get the `PO-` series automatically on their next request.
 
 **Bill posting**
 ```
@@ -470,6 +477,7 @@ Money already on a party's account (no posting needed) can settle an open docume
 - The credit must belong to the same party as the invoice or bill; `amount` cannot exceed the credit's available amount or the document's balance.
 - Receipts and payments gain an allocation line (merged per document). Credit notes and purchase returns record `applications[]` and increase `allocated`.
 - Cancelling a credit note or purchase return gives back the linked document's share and every application.
+- **Applied on posting.** When an invoice or bill is posted, the party's unused credit is applied to it straight away, oldest first, up to its total, in the posting's transaction. So a bill posted after a purchase return shows Paid or Partial, matching the payables balance. `POST /credits/apply` remains for credit that arrives after the document was posted.
 
 ## 9. Ledger and setup endpoints (frontend built)
 
@@ -566,7 +574,7 @@ Rules: dates `YYYY-MM-DD`, not in the future, due date on or after the date, amo
 | D8 | Number series | Contra series added; numbers do not restart per financial year. |
 | D9 | Tax | None (no VAT in Kuwait). No tax fields. |
 | D10 | Financial year | Starts January (setting). |
-| D11 | Credit/receipt left over | Stays on the party's account; `POST /credits/apply` (8.5) allocates it to open invoices or bills later. |
+| D11 | Credit/receipt left over | Stays on the party's account until the party's next invoice or bill is posted, which uses it automatically; `POST /credits/apply` (8.5) allocates it to documents that are already open. |
 | D12 | Journals on control accounts | Journal vouchers cannot post to Receivables, Payables or Inventory; use credit notes, purchase returns, receipts, payments and stock adjustments so party statements and stock always agree with the ledger. |
 
 ---

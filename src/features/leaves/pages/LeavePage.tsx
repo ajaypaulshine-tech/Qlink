@@ -80,7 +80,7 @@ export function LeavePage() {
     },
     ...(canCreate
       ? [{
-          key: 'actions', header: 'Actions', width: '100px',
+          key: 'actions', align: 'right' as const, header: 'Actions', width: '100px',
           accessor: (b: LeaveBalance) => (
             <Button size="sm" variant="outline" onClick={() => setApplyFor({ employeeId: b.employeeId })}>Apply</Button>
           ),

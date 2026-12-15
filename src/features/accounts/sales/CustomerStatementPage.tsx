@@ -4,7 +4,8 @@ import { ArrowLeft, Plus } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { Skeleton } from '@/components/ui/Skeleton';
+import { TableRowsSkeleton } from '@/components/ui/Skeleton';
+import { PageLoader } from '@/components/feedback/PageLoader';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { formatDate, todayISO } from '@/utils/date';
 import { useAccountLedger, useCustomer, useOpenInvoices } from '../hooks/useAccounts';
@@ -25,7 +26,7 @@ export function CustomerStatementPage() {
   const ledger = useAccountLedger({ customerId: id, from, to }, !!id);
   const { data: open = [] } = useOpenInvoices(id);
 
-  if (isLoading) return <div className="page-container"><Skeleton className="h-64" /></div>;
+  if (isLoading) return <PageLoader />;
   if (error || !data) return <div className="page-container"><ErrorState title="Customer not found" message={(error as Error | null)?.message} onRetry={refetch} /></div>;
   const c = data.party;
 
@@ -90,7 +91,7 @@ export function CustomerStatementPage() {
             </thead>
             <tbody className="divide-y divide-surface-100">
               <tr className="bg-surface-50/50"><td className="px-4 py-2" colSpan={5}>Opening balance on {formatDate(from)}</td><td className="px-4 py-2 text-right font-medium"><Kwd value={ledger.data?.opening ?? 0} /></td></tr>
-              {ledger.isLoading && <tr><td colSpan={6} className="p-4"><Skeleton className="h-8" /></td></tr>}
+              {ledger.isLoading && <TableRowsSkeleton columns={6} />}
               {ledger.data?.rows.map((r, i) => {
                 const to2 = sourcePath(r.docType, r.sourceId);
                 return (

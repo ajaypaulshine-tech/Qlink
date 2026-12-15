@@ -6,17 +6,16 @@ import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
-import { Skeleton } from '@/components/ui/Skeleton';
+import { PageLoader } from '@/components/feedback/PageLoader';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { useToast } from '@/components/feedback/ToastContext';
 import { todayISO, addDaysToDate } from '@/utils/date';
 import { formatKwd, lineAmount, sumFils } from '@/lib/money';
-import { isExpenseTarget } from '@/services/accounts';
 import type { DocLineInput } from '@/types/accounts';
 import { useBill, useBills, useChart, useCreatePurchaseReturn, useItems, useJobs, useSaveBill, useVendors } from '../hooks/useAccounts';
 import { LineItemsEditor } from '../components/LineItemsEditor';
 import { ExpenseLinesEditor } from '../components/ExpenseLinesEditor';
-import { expenseErrors, type EditableExpense } from '../components/expenses';
+import { expenseErrors, isExpenseTarget, type EditableExpense } from '../components/expenses';
 import { blankLine, fromDocLines, lineErrors, newLineKey, type EditableLine } from '../components/lines';
 import { ACC } from '../components/shared';
 import { Kwd } from '../components/Money';
@@ -147,7 +146,7 @@ export function PurchaseDocFormPage({ kind }: { kind: PurchaseDocKind }) {
   }
 
   if (source.error && sourceBillId) return <div className="page-container"><ErrorState title="Bill not found" message={(source.error as Error).message} /></div>;
-  if (!loaded) return <div className="page-container space-y-4"><Skeleton className="h-10 w-64" /><Skeleton className="h-80" /></div>;
+  if (!loaded) return <PageLoader />;
   if (isBill && id && source.data && source.data.status !== 'DRAFT') {
     return <div className="page-container"><ErrorState title="This bill is posted" message="Posted bills cannot be edited. Cancel it and enter it again." /></div>;
   }

@@ -44,6 +44,12 @@ _PAYMENT_TYPE = {
     ACC_CREDITS.SOURCE_PAYMENT: ACCOUNTS.ALLOC_VENDOR_PAYMENT,
     ACC_CREDITS.SOURCE_PURCHASE_RETURN: ACCOUNTS.ALLOC_PURCHASE_RETURN,
 }
+_SOURCE_MODEL: dict[str, type[query.Entity]] = {
+    ACC_CREDITS.SOURCE_RECEIPT: AccReceipt,
+    ACC_CREDITS.SOURCE_CREDIT_NOTE: AccCreditNote,
+    ACC_CREDITS.SOURCE_PAYMENT: AccVendorPayment,
+    ACC_CREDITS.SOURCE_PURCHASE_RETURN: AccPurchaseReturn,
+}
 
 
 async def _held_money(
@@ -148,6 +154,39 @@ async def _lock(tx: query.Runner, books: Books, model: type[query.Entity], row_i
         m.done()
 
 
+async def auto_apply(
+    tx: query.Runner, books: Books, kind: str, party_id: str, document_id: str, outstanding: Decimal
+) -> str | None:
+    """Settles a just-posted invoice (customer) or bill (vendor) from the party's unused credit, oldest first, inside
+    the posting's transaction, so the document's status matches the party balance the ledger already nets.
+    Returns what was applied, for the posting's activity-log line, or None when there was nothing to apply."""
+    m = Meter(ACC_CREDITS.METER_AUTO_APPLY)
+    try:
+        customer_side = kind == ACC_SETUP.KIND_CUSTOMER
+        candidates = await _available(books, kind, party_id)
+        for credit in candidates:
+            await _lock(tx, books, _SOURCE_MODEL[credit.source], credit.id)
+        # Re-read once the sources are locked: another apply may have used some of them in between.
+        applied: list[str] = []
+        for credit in await _available(books, kind, party_id) if candidates else []:
+            if outstanding <= 0:
+                break
+            amount = min(credit.available, outstanding)
+            await engine.allocate(
+                tx, books, payment_type=_PAYMENT_TYPE[credit.source], payment_id=credit.id,
+                document_type=ACCOUNTS.DOC_INVOICE if customer_side else ACCOUNTS.DOC_BILL, document_id=document_id,
+                amount=amount,
+            )  # fmt: skip
+            outstanding -= amount
+            applied.append(ACC_CREDITS.DETAILS.format(amount=amount, credit=credit.number))
+        return ACC_CREDITS.DETAILS_SEPARATOR.join(applied) or None
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()
+
+
 async def apply_credit(books: Books, body: s.ApplyCreditIn) -> None:
     """Settles `amount` of a credit against a posted invoice (customer side) or bill (vendor side)."""
     m = Meter(ACC_CREDITS.METER_APPLY)
@@ -158,12 +197,7 @@ async def apply_credit(books: Books, body: s.ApplyCreditIn) -> None:
         )
         if body.amount <= 0:
             raise BadRequestError(ACC_CREDITS.MSG_AMOUNT)
-        source_model = {
-            ACC_CREDITS.SOURCE_RECEIPT: AccReceipt,
-            ACC_CREDITS.SOURCE_CREDIT_NOTE: AccCreditNote,
-            ACC_CREDITS.SOURCE_PAYMENT: AccVendorPayment,
-            ACC_CREDITS.SOURCE_PURCHASE_RETURN: AccPurchaseReturn,
-        }[body.source]
+        source_model = _SOURCE_MODEL[body.source]
         async with db.transaction() as tx:
             await _lock(tx, books, source_model, body.source_id)
             document_model = AccSalesInvoice if customer_side else AccPurchaseBill

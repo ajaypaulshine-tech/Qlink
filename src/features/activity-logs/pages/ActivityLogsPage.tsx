@@ -23,6 +23,7 @@ const ROLE_OPTIONS = [
   { label: 'Super Admin (Read-only)', value: 'SUPER_ADMIN_VIEWER' },
   { label: 'Admin', value: 'ADMIN' },
   { label: 'HR', value: 'HR' },
+  { label: 'Accountant', value: 'ACCOUNTANT' },
 ];
 
 const all = (label: string, opts: { label: string; value: string }[]) => [{ label, value: '' }, ...opts];

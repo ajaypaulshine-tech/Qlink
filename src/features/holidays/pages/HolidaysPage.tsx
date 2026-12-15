@@ -49,9 +49,9 @@ export function HolidaysPage() {
     { key: 'date', header: 'Date', sortable: true, sortValue: (r) => r.date, accessor: (r) => formatDate(r.date, 'dd MMM yyyy (EEEE)'), width: '200px' },
     { key: 'status', header: 'Status', sortable: true, sortValue: (r) => r.status, accessor: (r) => <StatusBadge status={r.status} />, width: '100px' },
     {
-      key: 'actions', header: 'Actions', width: '90px',
+      key: 'actions', align: 'right', header: 'Actions', width: '90px',
       accessor: (row) => (
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1 justify-end">
           <button onClick={() => { setEditHoliday(row); setFormOpen(true); }} className="p-1.5 rounded-lg text-surface-400 hover:text-brand-600 hover:bg-brand-50 transition-colors"><Pencil className="h-4 w-4" /></button>
           <button onClick={() => setDeleteTarget(row)} className="p-1.5 rounded-lg text-surface-400 hover:text-danger-600 hover:bg-danger-50 transition-colors"><Trash2 className="h-4 w-4" /></button>
         </div>

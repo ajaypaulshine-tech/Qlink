@@ -12,17 +12,17 @@ import { UserFormDialog } from '../components/UserFormDialog';
 import { UserDetailDialog } from '../components/UserDetailDialog';
 import { useToast } from '@/components/feedback/ToastContext';
 import { useAuthStore } from '@/store/authStore';
-import { hasPermission, isSuperAdminRole, ROLE_LABELS } from '@/config/permissions';
+import { canManageUser, hasPermission, isSuperAdminRole, ROLE_LABELS } from '@/config/permissions';
 import { useCompanies } from '@/features/companies/hooks/useCompanies';
 import type { AppUser } from '@/types/user';
 import { formatDate } from '@/utils/date';
 import type { SortDir } from '@/lib/sort';
-import { canManageUser } from '@/services/mock/user.service';
 
 const ROLE_OPTIONS = [
   { label: 'All Roles', value: '' },
   { label: 'Admin', value: 'ADMIN' },
   { label: 'HR', value: 'HR' },
+  { label: 'Accountant', value: 'ACCOUNTANT' },
   // { label: 'Super Admin (Read-only)', value: 'SUPER_ADMIN_VIEWER' },
 ];
 
@@ -83,14 +83,14 @@ export function UsersPage() {
     },
     { key: 'role', header: 'Role', sortable: true, sortValue: (r) => r.role, accessor: (r) => <Badge variant={roleBadge[r.role] ?? 'surface'}>{ROLE_LABELS[r.role] ?? r.role}</Badge>, width: '190px' },
     { key: 'companyName', header: 'Company', sortable: true, sortValue: (r) => r.companyName, accessor: (r) => <span className="text-sm">{r.companyName ?? '—'}</span> },
-    { key: 'subCompanyName', header: 'Sub Company', sortable: true, sortValue: (r) => r.subCompanyName, accessor: (r) => <span className="text-sm">{r.subCompanyName ?? (r.role === 'ADMIN' ? 'All sub companies' : '—')}</span> },
+    { key: 'subCompanyName', header: 'Sub Company', sortable: true, sortValue: (r) => r.subCompanyName, accessor: (r) => <span className="text-sm">{r.subCompanyName ?? (r.role === 'ADMIN' || r.role === 'ACCOUNTANT' ? 'All sub companies' : '—')}</span> },
     { key: 'status', header: 'Status', sortable: true, sortValue: (r) => r.status, accessor: (r) => <StatusBadge status={r.status} />, width: '100px' },
     { key: 'lastLogin', header: 'Last Login', sortable: true, sortValue: (r) => r.lastLogin, accessor: (r) => r.lastLogin ? formatDate(r.lastLogin, 'dd MMM yyyy') : '—', width: '130px' },
     { key: 'createdAt', header: 'Created', sortable: true, sortValue: (r) => r.createdAt, accessor: (r) => formatDate(r.createdAt), width: '120px' },
     {
-      key: 'actions', header: 'Actions', width: '90px',
+      key: 'actions', align: 'right', header: 'Actions', width: '90px',
       accessor: (row) => !canManageUser(actor, row) ? null : (
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1 justify-end">
           <button onClick={(e) => { e.stopPropagation(); setEditUser(row); setFormOpen(true); }} aria-label={`Edit ${row.fullName}`}
             className="p-1.5 rounded-lg text-surface-400 hover:text-brand-600 hover:bg-brand-50 transition-colors"><Pencil className="h-4 w-4" /></button>
           <button onClick={(e) => { e.stopPropagation(); setToggleTarget(row); }}
@@ -118,7 +118,7 @@ export function UsersPage() {
     <div className="page-container">
       <PageHeader
         title="Users"
-        subtitle={!canManage ? "View users across the platform (read-only)" : isSuperAdmin ? "Manage Admin, HR and read-only Super Admin users across the platform" : "Manage HR users for your company"}
+        subtitle={!canManage ? "View users across the platform (read-only)" : isSuperAdmin ? "Manage Admin, HR, Accountant and read-only Super Admin users across the platform" : "Manage HR and Accountant users for your company"}
         breadcrumbs={[{ label: isSuperAdmin ? 'Super Admin' : 'Admin' }, { label: 'Users' }]}
         action={canManage && <Button leftIcon={<Plus className="h-4 w-4" />} onClick={() => { setEditUser(null); setFormOpen(true); }}>Add User</Button>}
       />

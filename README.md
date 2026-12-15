@@ -1,14 +1,14 @@
-# AttendanceIQ
+# Strata
 
-A production-quality **Punch-In / Punch-Out Attendance Management** web application built as a frontend SaaS product using **React + Vite + TypeScript**.
+A production-quality **Punch-In / Punch-Out Attendance Management** and **Accounts** SaaS product: a **React + Vite + TypeScript** frontend talking to the **FastAPI** backend in `backend/`.
 
 ---
 
 ## Overview
 
-AttendanceIQ manages employee attendance from physical biometric punch devices. The frontend provides a complete multi-tenant dashboard for Super Admins, Company Admins, and HR users to monitor and manage workforce attendance in real-time.
+Strata manages employee attendance from physical biometric punch devices. The frontend provides a complete multi-tenant dashboard for Super Admins, Company Admins, and HR users to monitor and manage workforce attendance in real-time.
 
-**This is Phase 1 — Frontend only with a full mock service layer. Phase 2 will connect to a real REST API backend.**
+Every screen reads and writes through the REST API under `/api/v1`. There is no in-browser demo data.
 
 ---
 
@@ -21,7 +21,7 @@ AttendanceIQ manages employee attendance from physical biometric punch devices. 
 | TypeScript 5 (strict) | Type safety |
 | React Router 7 | Client-side routing (pages lazy-loaded per route) |
 | TanStack Query 5 | Server-state management |
-| Axios | HTTP client (prepared for Phase 2) |
+| Axios | HTTP client for the backend API |
 | React Hook Form | Form state |
 | Zod | Schema validation |
 | Tailwind CSS 3 | Styling |
@@ -63,45 +63,35 @@ npm run dev
 
 The app will be available at `http://localhost:5173`
 
-### Talking to the backend
+### Running the backend
 
-The API lives in `backend/` (FastAPI + PostgreSQL + Redis; see `backend/README.md` to start it, default `http://localhost:8000`).
-Copy `.env.example` to `.env` and set:
+The API lives in `backend/` (FastAPI + PostgreSQL + Redis, default `http://localhost:8000`). See `backend/README.md` for the full setup. Locally:
 
+```bash
+# PostgreSQL 16 and Redis running, database created and the scripts in backend/src/db/postgres/ddl/ applied
+cd backend
+cp .env.example .env    # set POSTGRES_*, JWT_SECRET, BOOTSTRAP_ADMIN_EMAIL, BOOTSTRAP_ADMIN_PASSWORD
+uv sync
+uv run python main.py   # http://localhost:8000/docs
 ```
-VITE_API_BASE_URL=http://localhost:8000/api/v1
-VITE_USE_MOCK=false   # true = the in-memory mock, no backend needed
-```
-
-`src/services/index.ts` (Platform + Time) and `src/services/accounts.ts` (Accounts) choose between `services/mock` and `services/api`.
 
 ---
 
-## Demo Credentials
+## First Sign-in
 
-| Role | Email | Password |
-|------|-------|----------|
-| Super Admin | superadmin@example.com | password123 |
-| Super Admin (Read-only) | viewer@example.com | password123 |
-| Admin | admin@example.com | password123 |
-| HR | hr@example.com | password123 |
-
-**Demo accounts are pre-filled on the login page.** Just click an account card and sign in.
+There are no built-in accounts. On its first start the backend creates one Super Admin from `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` in `backend/.env` (only when no Super Admin exists yet). Sign in with it, then create companies, their Admin users, and everything else from the app.
 
 ---
 
 ## Environment Variables
 
-Copy `.env` and configure:
+Copy `.env.example` to `.env` and configure:
 
 ```env
 VITE_API_BASE_URL=http://localhost:8000/api/v1
-VITE_APP_NAME=AttendanceIQ
+VITE_APP_NAME=Strata
 VITE_APP_VERSION=1.0.0
-VITE_USE_MOCK=true
 ```
-
-Set `VITE_USE_MOCK=false` in Phase 2 to switch to real APIs.
 
 ---
 
@@ -141,11 +131,10 @@ src/
 │   ├── configuration/            # Company settings + sub-modules
 │   └── activity-logs/            # Audit trail (Super Admin)
 │
-├── mocks/
-│   └── data/                     # Realistic mock datasets
-│
 ├── services/
-│   └── mock/                     # Mock service implementations
+│   ├── api/                      # HTTP services, one per feature (Accounts under api/accounts/)
+│   ├── index.ts                  # Platform + Time services
+│   └── accounts.ts               # Accounts services
 │
 ├── store/
 │   ├── authStore.ts              # Auth state (Zustand)
@@ -169,34 +158,12 @@ Page Component
     ↓
 TanStack Query Hook (useEmployees, useAttendance, etc.)
     ↓
-Service Layer (employeeService, attendanceService, etc.)
+Service Layer (src/services/api: employeeService, attendanceService, etc.)
     ↓
-Mock API (returns typed data after simulated delay)
-    ↓ ← Phase 2: swap this layer for Axios API calls
-Real REST API
+REST API (backend/, /api/v1)
 ```
 
-Page components never import from `mocks/` or call `axios` directly. They only consume hooks.
-
-### Replacing Mock with Real API (Phase 2)
-
-For each feature, open `src/services/mock/<feature>.service.ts` and replace the mock logic with `apiClient` calls:
-
-```typescript
-// Before (mock)
-async getEmployees(params) {
-  await sleep(400);
-  return mockEmployees.filter(...);
-}
-
-// After (real API)
-async getEmployees(params) {
-  const response = await apiClient.get('/employees', { params });
-  return response.data;
-}
-```
-
-**Page components and hooks require zero changes.** Only the service layer changes.
+Page components never call `axios` directly. They only consume hooks, which call the services exported from `src/services/index.ts` and `src/services/accounts.ts`.
 
 ---
 
@@ -215,14 +182,13 @@ Four roles with strictly enforced permissions:
 - Sees everything a Super Admin sees (dashboard, companies, sub companies, devices, users, activity logs) but **cannot change anything** — no create, edit, deactivate, allocate or delete
 - Created only by a Super Admin from **Users → Add User → Role: Super Admin (Read-only)**; platform-level, so it has no company or sub company
 - No My Profile page: Super Admin roles do not get edit profile or change password in the UI
-- Demo account: `viewer@example.com` / `password123`
 
 ### ADMIN
 - Scoped to one company. Companies own no employees — **sub-companies do** — so Admin works across *all* of the company's sub-companies and can narrow to one with the topbar sub-company selector
 - Full HR functionality across every sub-company: employees, shifts, holidays, attendance (including manual entries), reports
 - Forms that create data ask which sub-company it belongs to (pre-selected when one is chosen in the topbar)
 - Approves or rejects HR's attendance-correction and leave requests; requests Admin raises are auto-approved
-- Create and manage HR users
+- Create and manage HR and Accountant users
 - Read-only view of the company's punch devices, with detail page and punch log
 
 ### HR
@@ -231,6 +197,11 @@ Four roles with strictly enforced permissions:
 - Raise regularization, missing-punch and leave requests (Admin approves)
 - Generate and export reports
 - Configure sub-company settings
+
+### ACCOUNTANT
+- Scoped to one company, with no sub company
+- Sees only the Accounts section (sales, purchases, banking, inventory, accounting, reports) and their own profile; every other page shows "unauthorized" and the backend refuses every other API
+- Created by an Admin (or a Super Admin) from **Users → Add User → Role: Accountant**
 
 Permissions are centralized in `src/config/permissions.ts`. Route guards use `RoleRoute`. Never use `if (role === 'ADMIN')` directly in components — use `hasPermission()`.
 
@@ -242,34 +213,17 @@ The platform is sold as modules: **Time Management** (this app) and **Accounts**
 
 - Time Management features: Attendance, Requests, Leaves, Reports, Devices. Dashboard, shifts, holidays and attendance settings follow the module switch itself.
 - A feature works only when its module and the feature are both on.
-- When something is off, it disappears from the sidebar and in-page buttons, and opening an old link shows "not enabled for your organisation, contact your administrator". The services reject the call too (`assertFeatureEnabled` / `assertModuleEnabled` in `services/mock/module.service.ts`), as the real API must.
+- When something is off, it disappears from the sidebar and in-page buttons, and opening an old link shows "not enabled for your organisation, contact your administrator". The backend rejects the call too, so a switched-off feature cannot be reached through the API either.
 - Super Admin roles are never restricted. Changes are recorded in the activity log.
 - The catalogue lives in `src/config/modules.ts`. To ship Accounts: add its features there, remove `comingSoon`, wrap its routes with `gated(...)` in the router, and tag its nav items with `features` / `module`.
 
-## Attendance Engine (mock layer)
+## Attendance Engine
 
-Attendance is derived, not stored: `services/mock/attendanceEngine.ts` computes status, late, early-out and **overtime** from raw punches using the company's attendance settings (Configuration → Attendance Settings) and the shift.
+Attendance is derived, not stored: the backend (`backend/src/app/api/attendance/engine.py`) computes status, late, early-out and **overtime** from raw punches using the company's attendance settings (Configuration → Attendance Settings) and the shift.
 
-- Device punches are generated deterministically for every employee for the last 60 days (`attendanceHistory.ts`)
 - **Manual entries** are merged *with* the day's device punches (never replace them) and can be edited or deleted from the attendance detail page
-- **Requests** (`request.service.ts`): Regularization, Missing punch, Leave. HR raises → Admin approves → the approved request is applied as a manual entry / `ON_LEAVE` days. Leave balances: 12 casual, 10 sick, 15 earned per year
+- **Requests**: Regularization, Missing punch, Leave. HR raises, Admin approves, and the approved request is applied as a manual entry or `ON_LEAVE` days. Each company sets its yearly leave allowance (casual, sick, earned) in Configuration → Attendance Settings; the defaults are 12 / 10 / 15 and unpaid leave has no limit
 - Changing attendance settings or shift timings recomputes history
-
-## Mock Data
-
-Realistic data is seeded in `src/mocks/data/`:
-
-- 5 companies (Nexus Technologies, Vertex Solutions, Orbis Global, Pinnacle, Stratos)
-- 12 sub companies across those companies
-- 12+ devices with ONLINE / OFFLINE / UNALLOCATED / MAINTENANCE statuses
-- 25+ employees across Kochi, Bangalore, Chennai branches
-- 7 shifts including overnight shifts
-- 20+ public holidays
-- Users for every role (see Demo Credentials)
-- Today's attendance covering all statuses: PRESENT, ABSENT, LATE, EARLY_OUT, INCOMPLETE
-- 60 days of generated device history for every active employee, rebuilt from live data, so employees, shifts and holidays added in the app show up
-
-All mock data is relational — employees reference their company, attendance references employees and shifts.
 
 ---
 
@@ -277,7 +231,7 @@ All mock data is relational — employees reference their company, attendance re
 
 1. Create `src/features/<feature>/` with subfolders: `api/`, `components/`, `hooks/`, `pages/`, `services/`, `types/`
 2. Define types in `types/<feature>.ts`
-3. Write the service in `services/mock/<feature>.service.ts`
+3. Add the backend endpoints in `backend/src/app/api/<feature>/`, then the HTTP service in `src/services/api/<feature>.service.ts` and export it from `src/services/index.ts`
 4. Create TanStack Query hooks in `features/<feature>/hooks/`
 5. Build page components in `features/<feature>/pages/`
 6. Add routes in `src/app/router/index.tsx`
@@ -299,10 +253,10 @@ npm run format     # Run Prettier
 
 ## Notes
 
-- Authentication is mock-only. JWTs are stored in localStorage with a fake token format.
-- All CRUD operations mutate the in-memory mock store. Data resets on page refresh.
+- Authentication uses JWTs from `/auth/login`, stored in localStorage and sent by the axios interceptor.
+- All data lives in PostgreSQL through the backend; nothing is kept in the browser apart from the session, theme and UI preferences.
 - **Exports are simulated**: the buttons wait briefly and show a toast, but no file is produced yet.
 - Each page is its own lazy-loaded chunk, so the login screen only downloads the shell.
-- Tenancy and write rules are enforced in the mock services (`services/mock/writeGuard.ts`: `assertWritable`, `assertInScope`), not only in the UI. Admin is limited to their company and HR to their sub company; an out-of-scope id reads as "not found". The Phase 2 backend must enforce the same rules.
+- Tenancy and write rules are enforced by the backend, not only in the UI. Admin is limited to their company and HR to their sub company; an out-of-scope id reads as "not found".
 - Any successful mutation marks all queries stale (`lib/queryClient.ts`), because records carry derived data (counts, names, computed attendance).
 - Logging out clears the query cache and the Admin's sub-company selection.

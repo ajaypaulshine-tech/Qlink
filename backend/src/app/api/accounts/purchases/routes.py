@@ -6,8 +6,8 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Response, status
 
 from src.app.api.accounts.access import Books, feature_books
+from src.app.api.accounts.purchases import order_service, service
 from src.app.api.accounts.purchases import schemas as s
-from src.app.api.accounts.purchases import service
 from src.core.artifacts.constants.default import ACC_PURCHASES as P
 from src.core.artifacts.constants.default import ACCOUNTS, MODULES
 from src.core.utils.metering import Meter
@@ -222,6 +222,95 @@ async def cancel_payment(payment_id: str, body: s.CancelIn, books: PurchaseBooks
     m = Meter(P.METER_CANCEL_PAYMENT)
     try:
         return await service.cancel_payment(books, payment_id, body.reason)
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()
+
+
+# ── Purchase orders ──────────────────────────────────────────────────────────
+
+
+@router.get(P.ORDERS_PATH)
+async def list_orders(
+    books: PurchaseBooks, vendor_id: str | None = None, status: str | None = None, search: str | None = None
+) -> list[s.OrderOut]:
+    m = Meter(P.METER_PO_LIST)
+    try:
+        return await order_service.list_orders(books, vendor_id, status, search)
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()
+
+
+@router.get(P.ORDER_PATH)
+async def get_order(order_id: str, books: PurchaseBooks) -> s.OrderOut:
+    m = Meter(P.METER_PO_GET)
+    try:
+        return await order_service.get_order(books, order_id)
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()
+
+
+@router.post(P.ORDERS_PATH, status_code=status.HTTP_201_CREATED)
+async def create_order(body: s.OrderIn, books: PurchaseBooks) -> s.OrderOut:
+    m = Meter(P.METER_PO_CREATE)
+    try:
+        return await order_service.create_order(books, body)
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()
+
+
+@router.put(P.ORDER_PATH)
+async def update_order(order_id: str, body: s.OrderIn, books: PurchaseBooks) -> s.OrderOut:
+    m = Meter(P.METER_PO_UPDATE)
+    try:
+        return await order_service.update_order(books, order_id, body)
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()
+
+
+@router.post(P.ORDER_STATUS_PATH)
+async def set_order_status(order_id: str, body: s.OrderStatusIn, books: PurchaseBooks) -> s.OrderOut:
+    m = Meter(P.METER_PO_STATUS)
+    try:
+        return await order_service.set_status(books, order_id, body.status)
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()
+
+
+@router.post(P.ORDER_CANCEL_PATH)
+async def cancel_order(order_id: str, body: s.CancelIn, books: PurchaseBooks) -> s.OrderOut:
+    m = Meter(P.METER_PO_CANCEL)
+    try:
+        return await order_service.cancel_order(books, order_id, body.reason)
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()
+
+
+@router.post(P.ORDER_CONVERT_PATH)
+async def convert_order(order_id: str, books: PurchaseBooks) -> s.BillOut:
+    m = Meter(P.METER_PO_CONVERT)
+    try:
+        return await order_service.convert_to_bill(books, order_id)
     except Exception as exc:
         m.error(exc)
         raise

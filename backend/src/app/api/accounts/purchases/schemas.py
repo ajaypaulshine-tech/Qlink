@@ -6,7 +6,7 @@ from decimal import Decimal
 from pydantic import Field
 
 from src.core.artifacts.constants.default import ACC_PURCHASES as P
-from src.core.artifacts.constants.default import LIMITS, PurchasePayMethodName
+from src.core.artifacts.constants.default import LIMITS, PurchaseOrderSetStatusName, PurchasePayMethodName
 from src.db.models._base import ApiModel
 
 
@@ -58,6 +58,21 @@ class PaymentIn(ApiModel):
     reference: str | None = Field(default=None, max_length=LIMITS.NAME_MAX)
     notes: str | None = Field(default=None, max_length=P.NOTES_MAX)
     allocations: list[AllocationIn] = Field(default_factory=list)
+
+
+class OrderIn(ApiModel):
+    vendor_id: str
+    date: dt.date
+    expected_date: dt.date
+    job_id: str | None = None
+    reference: str | None = Field(default=None, max_length=P.REF_MAX)
+    delivery_address: str | None = Field(default=None, max_length=P.ADDRESS_MAX)
+    notes: str | None = Field(default=None, max_length=P.NOTES_MAX)
+    lines: list[LineIn] = Field(default_factory=list)
+
+
+class OrderStatusIn(ApiModel):
+    status: PurchaseOrderSetStatusName
 
 
 class CancelIn(ApiModel):
@@ -165,3 +180,21 @@ class OpenDocumentOut(ApiModel):
     paid: Decimal
     balance: Decimal
     days_overdue: int
+
+
+class OrderOut(ApiModel):
+    id: str
+    number: str
+    vendor_id: str
+    date: dt.date
+    expected_date: dt.date
+    job_id: str | None = None
+    reference: str | None = None
+    delivery_address: str | None = None
+    notes: str | None = None
+    lines: list[LineOut]
+    total: Decimal
+    status: str
+    bill_id: str | None = None
+    created_at: dt.datetime | None = None
+    created_by: str | None = None

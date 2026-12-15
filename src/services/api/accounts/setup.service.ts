@@ -2,9 +2,9 @@ import type { Account, AccountsSettings, Customer, Item, ItemKind, Job, NumberSe
 import type { Fils } from '@/lib/money';
 import { get, patch, post, put, del } from '../http';
 import { fromFils, fromQty, nullToUndefined, toFils, toQty, unwrap } from './convert';
-import type { AccountInput, ItemInput, PartyInput } from '../../mock/accounts';
+import type { AccountInput, ItemInput, PartyInput } from '@/types/accounts';
 
-/** Accounts masters over HTTP: same signatures as services/mock/accounts/setup.service.ts. */
+/** Accounts masters over HTTP. */
 
 const BASE = '/accounts';
 

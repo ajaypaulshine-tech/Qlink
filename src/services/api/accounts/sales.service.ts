@@ -7,6 +7,7 @@ import type {
   DocLine,
   OpenDocument,
   Quotation,
+  QuotationInput,
   QuotationStatus,
   Receipt,
   ReceiptInput,
@@ -16,9 +17,9 @@ import type {
 import type { Qty } from '@/lib/money';
 import { get, post, put, del } from '../http';
 import { fromFils, fromQty, nullToUndefined, toFils, toQty, unwrap } from './convert';
-import type { InvoiceView } from '../../mock/accounts';
+import type { InvoiceView } from '@/types/accounts';
 
-/** Sales over HTTP: same signatures as services/mock/accounts/sales.service.ts. */
+/** Sales over HTTP. */
 
 const BASE = '/accounts';
 
@@ -62,6 +63,7 @@ const toAllocation = (a: ApiAllocation): Allocation => ({ ...a, amount: toFils(a
 const toBody = (input: SalesDocInput) => ({
   ...input,
   jobId: input.jobId || null,
+  discount: fromFils(input.discount ?? 0),
   lines: input.lines.map((l) => ({ itemId: l.itemId, qty: fromQty(l.qty), rate: fromFils(l.rate) })),
 });
 
@@ -69,19 +71,21 @@ const toLineBody = (lines: CreditNoteInput['lines']) => lines.map((l) => ({ item
 
 // ── Quotations ───────────────────────────────────────────────────────────────
 
-type ApiQuotation = Wire<Quotation, { lines: ApiLine[]; total: string }>;
+type ApiQuotation = Wire<Quotation, { lines: ApiLine[]; discount: string; total: string }>;
 
-const toQuotation = (q: ApiQuotation): Quotation => nullToUndefined({ ...q, lines: q.lines.map(toLine), total: toFils(q.total) });
+const toQuotation = (q: ApiQuotation): Quotation =>
+  nullToUndefined({ ...q, lines: q.lines.map(toLine), discount: toFils(q.discount), total: toFils(q.total) });
 
 // ── Invoices ─────────────────────────────────────────────────────────────────
 
-type ApiInvoice = Wire<InvoiceView, { number?: string | null; lines: ApiLine[]; total: string; paid: string; balance: string; cost?: string | null; margin?: string | null }>;
+type ApiInvoice = Wire<InvoiceView, { number?: string | null; lines: ApiLine[]; discount: string; total: string; paid: string; balance: string; cost?: string | null; margin?: string | null }>;
 
 const toInvoice = (i: ApiInvoice): InvoiceView =>
   nullToUndefined({
     ...i,
     number: i.number ?? '',
     lines: i.lines.map(toLine),
+    discount: toFils(i.discount),
     total: toFils(i.total),
     paid: toFils(i.paid),
     balance: toFils(i.balance),
@@ -117,11 +121,11 @@ export const quotationService = {
   },
 
   /** Quotations are numbered when saved; they never post to the ledger. */
-  async create(input: SalesDocInput): Promise<Quotation> {
+  async create(input: QuotationInput): Promise<Quotation> {
     return toQuotation(await post<ApiQuotation>(`${BASE}/quotations`, toBody(input)));
   },
 
-  async update(id: string, input: SalesDocInput): Promise<Quotation> {
+  async update(id: string, input: QuotationInput): Promise<Quotation> {
     return toQuotation(await put<ApiQuotation>(`${BASE}/quotations/${id}`, toBody(input)));
   },
 

@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { Card, CardHeader, CardBody } from '@/components/ui/Card';
 import { StatusBadge, Badge } from '@/components/ui/Badge';
 import { Avatar } from '@/components/ui/Avatar';
-import { Skeleton } from '@/components/ui/Skeleton';
+import { PageLoader } from '@/components/feedback/PageLoader';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { ConfirmDialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/feedback/ToastContext';
@@ -78,13 +78,7 @@ export function AttendanceDetailPage() {
     }
   }
 
-  if (isLoading) return (
-    <div className="page-container space-y-4">
-      <Skeleton className="h-8 w-48" />
-      <Skeleton className="h-48" />
-      <Skeleton className="h-48" />
-    </div>
-  );
+  if (isLoading) return <PageLoader />;
 
   // Unknown id, or an employee outside the user's company / sub company.
   if (empError || !employee) return (

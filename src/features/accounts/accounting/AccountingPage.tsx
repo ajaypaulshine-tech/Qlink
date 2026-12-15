@@ -12,13 +12,11 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Switch } from '@/components/ui/Switch';
 import { Dialog, ConfirmDialog } from '@/components/ui/Dialog';
-import { Skeleton } from '@/components/ui/Skeleton';
+import { TableSkeleton, TableRowsSkeleton, FieldsSkeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/feedback/ToastContext';
 import { codeField, requiredText } from '@/lib/validation';
 import { formatDate, formatDateTime, todayISO } from '@/utils/date';
 import { sumFils } from '@/lib/money';
-import { resetAccountsState } from '@/services/accounts';
-import { queryClient } from '@/lib/queryClient';
 import type { Account, AccountType, NumberSeries } from '@/types/accounts';
 import {
   useAccountBalances,
@@ -111,7 +109,7 @@ function ChartTab() {
     return a.type === 'ASSET' || a.type === 'EXPENSE' ? v : -v;
   };
 
-  if (isLoading) return <Skeleton className="h-96" />;
+  if (isLoading) return <Card><TableSkeleton rows={10} columns={4} /></Card>;
   return (
     <Card>
       <CardHeader title="Chart of accounts" subtitle="Groups roll up the balances of their sub-accounts. Accounts marked System are used by automatic postings."
@@ -119,7 +117,7 @@ function ChartTab() {
       <div className="overflow-x-auto">
         <table className="w-full text-sm min-w-[640px]">
           <thead className="bg-surface-50 text-left text-xs font-semibold uppercase tracking-wider text-surface-500">
-            <tr><th className="px-4 py-2.5 w-24">Code</th><th className="px-4 py-2.5">Account</th><th className="px-4 py-2.5">Type</th><th className="px-4 py-2.5 text-right">Balance</th><th className="px-4 py-2.5 w-32" /></tr>
+            <tr><th className="px-4 py-2.5 w-24">Code</th><th className="px-4 py-2.5">Account</th><th className="px-4 py-2.5">Type</th><th className="px-4 py-2.5 text-right">Balance</th><th className="px-4 py-2.5 w-32 text-right" /></tr>
           </thead>
           <tbody className="divide-y divide-surface-100">
             {rows.map(({ account: a, depth }) => (
@@ -261,7 +259,7 @@ function JournalsTab() {
             <tr><th className="px-4 py-2.5">Date</th><th className="px-4 py-2.5">Number</th><th className="px-4 py-2.5">Narration</th><th className="px-4 py-2.5 text-right">Amount</th></tr>
           </thead>
           <tbody className="divide-y divide-surface-100">
-            {isLoading && <tr><td colSpan={4} className="p-4"><Skeleton className="h-8" /></td></tr>}
+            {isLoading && <TableRowsSkeleton columns={4} />}
             {!isLoading && entries.length === 0 && <tr><td colSpan={4} className="px-4 py-8 text-center text-surface-400">No postings in this period</td></tr>}
             {entries.map((e) => (
               <Fragment key={e.id}>
@@ -308,7 +306,7 @@ function TrialBalanceTab() {
           <Input type="date" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} aria-label="From" className="w-40" />
           <Input type="date" value={to} min={from} onChange={(e) => e.target.value && setTo(e.target.value)} aria-label="To" className="w-40" />
         </div>} />
-      {isLoading || !data ? <CardBody><Skeleton className="h-64" /></CardBody> : (
+      {isLoading || !data ? <TableSkeleton rows={8} columns={4} /> : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm min-w-[560px]">
             <thead className="bg-surface-50 text-left text-xs font-semibold uppercase tracking-wider text-surface-500">
@@ -361,7 +359,7 @@ function LedgerTab() {
             </thead>
             <tbody className="divide-y divide-surface-100">
               <tr className="bg-surface-50/50"><td className="px-4 py-2" colSpan={5}>Opening balance</td><td className="px-4 py-2 text-right"><Kwd value={data?.opening ?? 0} /></td></tr>
-              {isLoading && <tr><td colSpan={6} className="p-4"><Skeleton className="h-8" /></td></tr>}
+              {isLoading && <TableRowsSkeleton columns={6} />}
               {data?.rows.map((r, i) => {
                 const p = sourcePath(r.docType, r.sourceId);
                 return (
@@ -385,14 +383,14 @@ function LedgerTab() {
 function SeriesTab() {
   const { data: series = [], isLoading } = useSeries();
   const { canSetup } = useAccountsAccess();
-  if (isLoading) return <Skeleton className="h-64" />;
+  if (isLoading) return <Card><TableSkeleton rows={6} columns={4} /></Card>;
   return (
     <Card>
       <CardHeader title="Number series" subtitle="Each document type has its own sequence (BR-ACC-04). Numbers are assigned when a document posts, so there are no gaps." />
       <div className="overflow-x-auto">
         <table className="w-full text-sm min-w-[720px]">
           <thead className="bg-surface-50 text-left text-xs font-semibold uppercase tracking-wider text-surface-500">
-            <tr><th className="px-4 py-2.5">Series</th><th className="px-4 py-2.5 w-32">Prefix</th><th className="px-4 py-2.5 w-32">Next number</th><th className="px-4 py-2.5 w-24">Digits</th><th className="px-4 py-2.5">Next will be</th><th className="px-4 py-2.5 w-24" /></tr>
+            <tr><th className="px-4 py-2.5">Series</th><th className="px-4 py-2.5 w-32">Prefix</th><th className="px-4 py-2.5 w-32 text-right">Next number</th><th className="px-4 py-2.5 w-24 text-right">Digits</th><th className="px-4 py-2.5">Next will be</th><th className="px-4 py-2.5 w-24 text-right" /></tr>
           </thead>
           <tbody className="divide-y divide-surface-100">
             {series.map((s) => <SeriesRow key={s.docType} series={s} editable={canSetup} />)}
@@ -415,8 +413,8 @@ function SeriesRow({ series, editable }: { series: NumberSeries; editable: boole
     <tr>
       <td className="px-4 py-2">{series.label}</td>
       <td className="px-4 py-2"><input className="form-input text-sm" value={prefix} maxLength={10} disabled={!editable} onChange={(e) => setPrefix(e.target.value.toUpperCase())} aria-label={`${series.label} prefix`} /></td>
-      <td className="px-4 py-2"><input className="form-input text-sm" type="number" min={1} value={next} disabled={!editable} onChange={(e) => setNext(Number(e.target.value))} aria-label={`${series.label} next number`} /></td>
-      <td className="px-4 py-2"><input className="form-input text-sm" type="number" min={1} max={10} value={padding} disabled={!editable} onChange={(e) => setPadding(Number(e.target.value))} aria-label={`${series.label} digits`} /></td>
+      <td className="px-4 py-2 text-right"><input className="form-input text-sm text-right" type="number" min={1} value={next} disabled={!editable} onChange={(e) => setNext(Number(e.target.value))} aria-label={`${series.label} next number`} /></td>
+      <td className="px-4 py-2 text-right"><input className="form-input text-sm text-right" type="number" min={1} max={10} value={padding} disabled={!editable} onChange={(e) => setPadding(Number(e.target.value))} aria-label={`${series.label} digits`} /></td>
       <td className="px-4 py-2 font-mono text-xs">{prefix}{String(next || 0).padStart(padding || 1, '0')}</td>
       <td className="px-4 py-2 text-right">
         {editable && dirty && (
@@ -439,13 +437,12 @@ function SettingsTab() {
   const update = useUpdateAccountsSettings();
   const [buckets, setBuckets] = useState('');
   const [lockDate, setLockDate] = useState('');
-  const [resetOpen, setResetOpen] = useState(false);
   useEffect(() => {
     if (!settings) return;
     setBuckets(settings.ageingBuckets.join(', '));
     setLockDate(settings.lockDate ?? '');
   }, [settings]);
-  if (!settings) return <Skeleton className="h-48" />;
+  if (!settings) return <Card><CardBody><FieldsSkeleton rows={4} /></CardBody></Card>;
 
   async function save(patch: Parameters<typeof update.mutateAsync>[0], msg: string) {
     try { await update.mutateAsync(patch); toast.success(msg); }
@@ -479,16 +476,6 @@ function SettingsTab() {
           {canSetup && <Button onClick={() => save({ ageingBuckets: buckets.split(',').map((b) => Number(b.trim())).filter((n) => !Number.isNaN(n)) }, 'Ageing buckets saved')}>Save</Button>}
         </CardBody>
       </Card>
-      {canSetup && (
-        <Card>
-          <CardHeader title="Demo data" subtitle="Mock phase only: wipes every document and restores the sample books." />
-          <CardBody><Button variant="danger" onClick={() => setResetOpen(true)}>Reset demo books</Button></CardBody>
-        </Card>
-      )}
-      <ConfirmDialog open={resetOpen} onClose={() => setResetOpen(false)} title="Reset the demo books?"
-        description="All invoices, receipts, credit notes and other documents are deleted and the sample chart, items and opening balances are restored."
-        confirmLabel="Reset"
-        onConfirm={() => { resetAccountsState(); void queryClient.invalidateQueries(); setResetOpen(false); toast.success('Demo books restored'); }} />
     </div>
   );
 }

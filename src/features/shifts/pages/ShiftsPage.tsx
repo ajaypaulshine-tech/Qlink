@@ -50,9 +50,9 @@ export function ShiftsPage() {
     { key: 'gracePeriodMinutes', header: 'Grace Period', sortable: true, sortValue: (r) => r.gracePeriodMinutes, accessor: (r) => <span className="text-sm">{r.gracePeriodMinutes} min</span>, width: '110px' },
     { key: 'status', header: 'Status', sortable: true, sortValue: (r) => r.status, accessor: (r) => <StatusBadge status={r.status} />, width: '100px' },
     {
-      key: 'actions', header: 'Actions', width: '110px',
+      key: 'actions', align: 'right', header: 'Actions', width: '110px',
       accessor: (row) => (
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1 justify-end">
           <button onClick={(e) => { e.stopPropagation(); setEditShift(row); setFormOpen(true); }} className="p-1.5 rounded-lg text-surface-400 hover:text-brand-600 hover:bg-brand-50 transition-colors"><Pencil className="h-4 w-4" /></button>
           <button onClick={(e) => { e.stopPropagation(); setToggleTarget(row); }} className="p-1.5 rounded-lg text-surface-400 hover:text-warning-600 hover:bg-warning-50 transition-colors">
             {row.status === 'ACTIVE' ? <ToggleRight className="h-4 w-4" /> : <ToggleLeft className="h-4 w-4" />}

@@ -3,7 +3,7 @@ import type { Fils } from '@/lib/money';
 import { get } from '../http';
 import { nullToUndefined, toFils, toQty } from './convert';
 
-/** Read-side of the ledger over HTTP: same signatures as services/mock/accounts/ledger.service.ts. */
+/** Read-side of the ledger over HTTP. */
 
 const BASE = '/accounts';
 
