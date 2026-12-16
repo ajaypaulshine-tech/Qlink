@@ -25,7 +25,7 @@ type FormData = z.infer<typeof schema>;
 
 const TIMEZONES = (() => {
   const supported = (Intl as unknown as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf;
-  return supported?.('timeZone') ?? ['Asia/Kolkata', 'UTC', 'America/New_York', 'Europe/London'];
+  return supported?.('timeZone') ?? ['Asia/Kuwait', 'Asia/Riyadh', 'Asia/Dubai', 'UTC'];
 })();
 
 /** Contact details, timezone and working days of the branch (sub company) the user is working in. */
@@ -41,7 +41,7 @@ export function BranchProfileCard() {
   } = useForm<FormData>({
     resolver: zodResolver(schema),
     mode: 'onTouched',
-    defaultValues: { email: '', phone: '', address: '', timezone: 'Asia/Kolkata', workingDays: DEFAULT_WORKING_DAYS },
+    defaultValues: { email: '', phone: '', address: '', timezone: 'Asia/Kuwait', workingDays: DEFAULT_WORKING_DAYS },
   });
   const workingDays = watch('workingDays') ?? [];
 
@@ -111,7 +111,7 @@ export function BranchProfileCard() {
                 required
                 list="branch-timezones"
                 maxLength={60}
-                placeholder="e.g. Asia/Kolkata"
+                placeholder="e.g. Asia/Kuwait"
                 error={errors.timezone?.message}
                 {...register('timezone')}
               />

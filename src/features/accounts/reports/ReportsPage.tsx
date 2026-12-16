@@ -86,8 +86,9 @@ function ReportCard({
   children: React.ReactNode;
 }) {
   const companyName = useAuthStore((s) => s.user?.companyName);
+  // transition-none: the card's border and shadow change for paper, and must not fade back in after printing.
   return (
-    <Card className="report-print print:rounded-none print:border-0 print:shadow-none">
+    <Card className="report-print transition-none print:rounded-none print:border-0 print:shadow-none">
       {/* On paper every report gets the same plain heading: company, report name, period and print date. */}
       <div className="hidden print:mb-4 print:flex print:items-end print:justify-between print:gap-6 print:border-b-2 print:border-surface-900 print:pb-3">
         <div className="min-w-0">

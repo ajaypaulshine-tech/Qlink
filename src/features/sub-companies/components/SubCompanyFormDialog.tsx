@@ -46,14 +46,14 @@ export function SubCompanyFormDialog({ open, onClose, subCompany, defaultCompany
   const { register, handleSubmit, reset, watch, setValue, formState: { errors, isSubmitting } } = useForm<FormData>({
     resolver: zodResolver(schema),
     mode: 'onTouched',
-    defaultValues: { status: 'ACTIVE', country: 'India', timezone: 'Asia/Kolkata', workingDays: DEFAULT_DAYS, companyId: defaultCompanyId ?? '' },
+    defaultValues: { status: 'ACTIVE', country: 'Kuwait', timezone: 'Asia/Kuwait', workingDays: DEFAULT_DAYS, companyId: defaultCompanyId ?? '' },
   });
   const workingDays = watch('workingDays') ?? [];
 
   useEffect(() => {
     if (!open) return;
     if (subCompany) reset({ ...subCompany, workingDays: subCompany.workingDays?.length ? subCompany.workingDays : DEFAULT_DAYS });
-    else reset({ status: 'ACTIVE', country: 'India', timezone: 'Asia/Kolkata', workingDays: DEFAULT_DAYS, companyId: defaultCompanyId ?? '' });
+    else reset({ status: 'ACTIVE', country: 'Kuwait', timezone: 'Asia/Kuwait', workingDays: DEFAULT_DAYS, companyId: defaultCompanyId ?? '' });
   }, [subCompany, open, defaultCompanyId, reset]);
 
   async function onSubmit(data: FormData) {

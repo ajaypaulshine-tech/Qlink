@@ -197,7 +197,7 @@ export const macField = z
   .trim()
   .regex(/^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$/, 'Invalid MAC address (e.g. 00:1A:2B:3C:4D:5E)');
 
-/** A valid IANA timezone such as `Asia/Kolkata`. */
+/** A valid IANA timezone such as `Asia/Kuwait`. */
 export const timezoneField = z
   .string({ required_error: 'Timezone is required', invalid_type_error: 'Timezone is required' })
   .trim()
@@ -209,7 +209,7 @@ export const timezoneField = z
     } catch {
       return false;
     }
-  }, 'Enter a valid timezone (e.g. Asia/Kolkata)');
+  }, 'Enter a valid timezone (e.g. Asia/Kuwait)');
 
 /** Free-text reason: required, meaningful length. */
 export const reasonField = (min = 5, max: number = LIMITS.reason) => requiredText('Reason', { min, max });

@@ -28,3 +28,6 @@ temp/
 
 # Uploaded files (logos)
 uploads/
+
+# Redis snapshot written by the local redis-server (runtime data, never committed)
+dump.rdb

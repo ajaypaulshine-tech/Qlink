@@ -44,14 +44,14 @@ export function CompanyFormDialog({ open, onClose, company }: Props) {
   const { register, handleSubmit, reset, formState: { errors, isSubmitting } } = useForm<FormData>({
     resolver: zodResolver(schema),
     mode: 'onTouched',
-    defaultValues: { status: 'ACTIVE', country: 'India' },
+    defaultValues: { status: 'ACTIVE', country: 'Kuwait' },
   });
 
   // Re-seed on every open so a cancelled edit or the last created company never leaks into the next form.
   useEffect(() => {
     if (!open) return;
     if (company) reset({ ...company });
-    else reset({ status: 'ACTIVE', country: 'India' });
+    else reset({ status: 'ACTIVE', country: 'Kuwait' });
   }, [open, company, reset]);
 
   async function onSubmit(data: FormData) {
@@ -89,9 +89,9 @@ export function CompanyFormDialog({ open, onClose, company }: Props) {
         <div>
           <h4 className="text-sm font-semibold text-surface-700 mb-3">Company Information</h4>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Input label="Company Name" required error={errors.name?.message} {...register('name')} placeholder="Nexus Technologies Pvt Ltd" />
-            <Input label="Company Code" required error={errors.code?.message} {...register('code')} placeholder="NXTECH" />
-            <Input label="Registration Number" required error={errors.registrationNumber?.message} {...register('registrationNumber')} placeholder="CIN-XXXXXXXXX" />
+            <Input label="Company Name" required error={errors.name?.message} {...register('name')} placeholder="Al Noor Trading Co. WLL" />
+            <Input label="Company Code" required error={errors.code?.message} {...register('code')} placeholder="ALNOOR" />
+            <Input label="Registration Number" required error={errors.registrationNumber?.message} {...register('registrationNumber')} placeholder="CR-123456" />
             <Select label="Status" required options={[{ label: 'Active', value: 'ACTIVE' }, { label: 'Inactive', value: 'INACTIVE' }]} error={errors.status?.message} {...register('status')} />
           </div>
         </div>
@@ -100,7 +100,7 @@ export function CompanyFormDialog({ open, onClose, company }: Props) {
           <h4 className="text-sm font-semibold text-surface-700 mb-3">Contact Information</h4>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Input label="Email" type="email" required error={errors.email?.message} {...register('email')} placeholder="admin@company.com" />
-            <Input label="Phone" required error={errors.phone?.message} {...register('phone')} placeholder="+91-XXX-XXXXXXX" />
+            <Input label="Phone" required error={errors.phone?.message} {...register('phone')} placeholder="+965 2222 3333" />
           </div>
         </div>
 

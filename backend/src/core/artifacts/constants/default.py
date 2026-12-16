@@ -3155,7 +3155,7 @@ class SUB_COMPANIES:
     MSG_CANNOT_MOVE: Final = "A sub company cannot be moved to another company"
     MSG_BAD_TIMEZONE: Final = "Unknown time zone: {timezone}"
     MSG_COMPANY_INACTIVE: Final = "Select an active company"
-    DEFAULT_TIMEZONE: Final = "Asia/Kolkata"
+    DEFAULT_TIMEZONE: Final = "Asia/Kuwait"
 
 
 class USERS:
