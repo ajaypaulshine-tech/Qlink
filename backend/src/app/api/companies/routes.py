@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Query, status
 
 from src.app.api.common.schemas import ListParams
 from src.app.api.companies import service
-from src.app.api.companies.schemas import CompanyIn, CompanyPatch, ModulesBody, StatusIn
+from src.app.api.companies.schemas import CompanyIn, CompanyPatch, CompanyProfilePatch, ModulesBody, StatusIn
 from src.core.artifacts.constants.default import COMPANIES, ROLE
 from src.core.utils.metering import Meter
 from src.db.models._base import Page
@@ -19,6 +19,7 @@ platform_router = APIRouter(tags=[COMPANIES.TAG])
 _PLATFORM = Depends(require_roles(*ROLE.PLATFORM))
 _SUPER_ADMIN = Depends(require_roles(ROLE.SUPER_ADMIN))
 _ADMIN_OR_PLATFORM = Depends(require_roles(ROLE.SUPER_ADMIN, ROLE.SUPER_ADMIN_VIEWER, ROLE.ADMIN))
+_ADMIN_OR_SUPER_ADMIN = Depends(require_roles(ROLE.SUPER_ADMIN, ROLE.ADMIN))
 
 
 @router.get(COMPANIES.LIST_PATH, dependencies=[_PLATFORM])
@@ -62,6 +63,18 @@ async def update_company(company_id: str, body: CompanyPatch, caller: CurrentUse
     m = Meter(COMPANIES.METER_UPDATE)
     try:
         return await service.update_company(caller, company_id, body)
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()
+
+
+@router.patch(COMPANIES.PROFILE_PATH, dependencies=[_ADMIN_OR_SUPER_ADMIN])
+async def update_company_profile(company_id: str, body: CompanyProfilePatch, caller: CurrentUser) -> Company:
+    m = Meter(COMPANIES.METER_UPDATE_PROFILE)
+    try:
+        return await service.update_profile(caller, company_id, body)
     except Exception as exc:
         m.error(exc)
         raise

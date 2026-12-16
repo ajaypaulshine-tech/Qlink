@@ -153,6 +153,18 @@ async def job_costing(books: ReportBooks, fmt: Format = ACC_REPORTS.FORMAT_JSON)
         m.done()
 
 
+@router.get(ACC_REPORTS.JOB_PATH)
+async def job_detail(job_id: str, books: ReportBooks) -> s.JobDetailOut:
+    m = Meter(ACC_REPORTS.METER_ROUTE_JOB_DETAIL)
+    try:
+        return await service.job_detail(books, job_id)
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()
+
+
 @router.get(ACC_REPORTS.DAY_BOOK_PATH, response_model=None)
 async def day_book(
     books: ReportBooks,

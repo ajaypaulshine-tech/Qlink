@@ -1,6 +1,7 @@
 /** @type {import('tailwindcss').Config} */
 export default {
-  darkMode: 'class',
+  // dark: variants apply on screen only, so printing always uses the light palette.
+  darkMode: ['variant', '@media screen { &:is(.dark *) }'],
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {

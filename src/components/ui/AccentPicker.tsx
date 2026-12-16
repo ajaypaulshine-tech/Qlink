@@ -17,7 +17,7 @@ export function AccentPicker({ className }: { className?: string }) {
           aria-label={a.label}
           title={a.label}
           data-no-ripple
-          onClick={(e) => setAccent(a.id, { x: e.clientX, y: e.clientY })}
+          onClick={() => setAccent(a.id)}
           className={cn(
             'grid h-7 w-7 place-items-center rounded-full transition-transform duration-200 hover:scale-110',
             accent === a.id && 'ring-2 ring-offset-2 ring-offset-card'

@@ -12,6 +12,7 @@ from src.app.api.accounts.ledger import service as ledger
 from src.app.api.accounts.reports import schemas as s
 from src.app.api.accounts.setup.schemas import AccountOut
 from src.core.artifacts.constants.default import ACC_REPORTS, ACCOUNTS, COL
+from src.core.exceptions import NotFoundError
 from src.core.lib import db, query
 from src.core.lib.money import ZERO, line_amount, round3
 from src.core.utils.metering import Meter
@@ -297,11 +298,31 @@ async def job_costing(books: Books) -> list[s.JobCostingRowOut]:
                 quoted=round3(r.quoted),
                 revenue=round3(r.revenue),
                 materials=round3(r.materials),
+                issued=round3(r.issued),
                 other_costs=round3(r.other_costs),
-                profit=round3(r.revenue - r.materials - r.other_costs),
+                profit=round3(r.revenue - r.materials - r.issued - r.other_costs),
             )  # fmt: skip
             for r in found
         ]
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()
+
+
+async def job_detail(books: Books, job_id: str) -> s.JobDetailOut:
+    """One job's summary row and every line behind it, so the costing can be checked against its invoices."""
+    m = Meter(ACC_REPORTS.METER_JOB_DETAIL)
+    try:
+        job = next((r for r in await job_costing(books) if r.job_id == job_id), None)
+        if job is None:
+            raise NotFoundError(ACC_REPORTS.MSG_JOB_NOT_FOUND)
+        lines = await db.fetch_all_as(
+            s.JobLineOut, ACC_REPORTS.SQL_JOB_LINES, dict(company_id=books.company_id, job_id=job_id),
+            name=ACC_REPORTS.METER_JOB_LINES_SQL,
+        )  # fmt: skip
+        return s.JobDetailOut(job=job, lines=lines)
     except Exception as exc:
         m.error(exc)
         raise

@@ -166,6 +166,8 @@ export const router = createBrowserRouter([
                   { path: ':tab', lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'InventoryPage') },
                   { path: 'adjustments/new', lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'AdjustmentFormPage') },
                   { path: 'adjustments/:id', lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'AdjustmentViewPage') },
+                  { path: 'issues/new', lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'MaterialIssueFormPage') },
+                  { path: 'issues/:id', lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'MaterialIssueViewPage') },
                 ],
               }),
               gated({ features: ['accounts.accounting'] }, {

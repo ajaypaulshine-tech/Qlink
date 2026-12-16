@@ -17,6 +17,8 @@ export function sourcePath(docType: DocType, sourceId: string): string | undefin
       return `${ACC}/banking/vouchers/${sourceId}`;
     case 'STOCK_ADJUSTMENT':
       return `${ACC}/inventory/adjustments/${sourceId}`;
+    case 'MATERIAL_ISSUE':
+      return `${ACC}/inventory/issues/${sourceId}`;
     case 'SALES_RETURN':
       return `${ACC}/sales/credit-notes/${sourceId}`;
     case 'CASH_RECEIPT':

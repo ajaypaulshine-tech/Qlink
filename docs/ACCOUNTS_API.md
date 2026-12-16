@@ -142,7 +142,7 @@ All tables have `id` (UUID or prefixed string), `company_id` (FK, indexed, part 
 
 | Table | Key columns |
 |---|---|
-| `acc_settings` | `allow_negative_stock bool default false`, `ageing_buckets int[] default {30,60,90}`, `lock_date date null`, `fiscal_year_start_month int default 1` |
+| `acc_settings` | `allow_negative_stock bool default false`, `ageing_buckets int[] default {30,60,90}`, `lock_date date null`, `fiscal_year_start_month int default 1`, `print_logo text null`, `print_header varchar(500) null`, `print_footer varchar(1000) null`, `print_accent varchar(7) null` |
 | `acc_number_series` | `doc_type`, `label`, `prefix`, `next_number`, `padding`; unique (`company_id`,`doc_type`); unique prefix per company |
 | `acc_accounts` | `code`, `name`, `type` (ASSET, LIABILITY, EQUITY, INCOME, EXPENSE), `parent_id`, `is_group`, `system_key` (nullable, unique per company), `is_bank`, `is_cash`, `is_trading`, `bank_name`, `bank_account_number`, `iban`, `status` |
 | `acc_customers`, `acc_vendors` | `code`, `name`, `contact_person`, `phone`, `email`, `address`, `registration_no`, `payment_terms_days`, `opening_balance`, `status` |
@@ -179,7 +179,7 @@ Seed the chart, number series and settings when Accounts is first enabled. The m
 | OPENING_EQUITY | 3300 | Opening Balance Equity |
 | SALES | 4100 | Sales (trading) |
 | SALES_RETURNS | 4110 | Sales Returns (trading) |
-| SERVICE_INCOME | 4200 | Installation & Service Income |
+| SERVICE_INCOME | 4200 | Installation & Service Income (trading, so invoiced services count as sales in revenue, gross profit and the dashboard; script 58 sets it on existing books) |
 | COGS | 5100 | Cost of Goods Sold (trading) |
 | PURCHASES_EXPENSE | 5110 | Direct Job Expenses (trading) |
 | STOCK_ADJUSTMENT | 5120 | Stock Adjustments (trading) |
@@ -466,6 +466,23 @@ Voucher: `{ id, number, kind, date, narration, reference?, lines: JournalLine[],
 - One entry for the net value: net up Dr Inventory / Cr Stock Adjustments; net down the opposite. Series STOCK_ADJUSTMENT.
 - Cancel: additions leave at their cost (`stock_out_at_cost`), removals come back at theirs, entries reversed.
 
+### 8.4a Material issues to jobs
+
+Accessories and consumables (clamps, screws, cable ties) are usually part of a quoted lump sum and never appear on the invoice. A material issue sends them from the store to a job so the job costing report carries their cost.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/material-issues?jobId=` | |
+| GET | `/material-issues/{id}` | |
+| POST | `/material-issues` | `{ "date", "jobId", "issuedTo"?, "notes"?, "costAccountId"?, "lines": [ ... ] }`. Each line is a stock item `{ "itemId", "qty" }` or a custom item `{ "description", "uom"?, "qty", "unitCost"? , "value"? }`. Numbered from the `MI-` series. Posted at once. |
+| POST | `/material-issues/{id}/cancel` | `{ "reason" }`. Stock lines come back at the cost they left at; the whole entry is reversed. |
+
+Rules: the job must exist and be open (409 `JOB_CLOSED`); quantity above zero on every line; the date must be in an open period.
+- Stock lines: stock items only, each once, not more than is in stock unless negative stock is allowed. They leave at the average cost.
+- Custom lines: an item not held in stock, typed on the issue. `description` is required; `uom` defaults to `pcs`; give `unitCost` (value = qty x unit cost) or `value`, the cost to the job (unit cost = value / qty). When both are sent, `value` wins.
+
+Posting: Dr Direct Job Expenses (`5110`, tagged to the job), one line per item with memo `CODE Name x qty` (custom: `Name x qty`) / Cr Inventory for the stock lines at average cost, and Cr `costAccountId` for the custom lines. `costAccountId` defaults to Direct Job Expenses itself, so a cost already booked there untagged (for example on a bill) moves onto the job without being counted twice; choose Cash or another account when the item was paid for some other way. Each line stores `unit_cost` and `value`; custom lines have no `item_id` and come back with `custom: true`. Tables `ACC_MATERIAL_ISSUE` (`COST_ACCOUNT_ID`), `ACC_MATERIAL_ISSUE_LINE` (scripts 54, 55, 57).
+
 ### 8.5 Applying credits
 Money already on a party's account (no posting needed) can settle an open document later.
 | Method | Path | Notes |
@@ -506,6 +523,7 @@ Rules: code unique; the parent must be a group of the same type; no cycles; syst
 ### 9.4 Number series and settings
 - `GET /series`; `PUT /series/{docType}` `{ prefix, nextNumber, padding }`. Prefix unique across series; `nextNumber` cannot go below the current value with the same prefix; padding 1 to 10.
 - `GET /settings`; `PATCH /settings` `{ allowNegativeStock?, ageingBuckets?, lockDate?, fiscalYearStartMonth? }`. Buckets must be increasing positive integers.
+- Print branding (all optional, `null` clears): `printLogo` is an image data URL (`data:image/png|jpeg|svg+xml|webp;base64,...`, up to 400,000 characters, about a 300 KB image); `printHeader` (up to 500) is printed under the company name; `printFooter` (up to 1000) at the foot of every document; `printAccent` is the template colour as `#RRGGBB` (default navy `#1e3a5f`). Every printed document (quotation, invoice, credit note, delivery note, receipt, purchase order, bill, purchase return, payment voucher, material issue note) uses one template branded from these fields. DDL `56_alter_acc_settings_add_print_branding.sql`.
 
 ---
 
@@ -521,7 +539,8 @@ Mock: `reports.service.ts`. Every report: `GET /reports/{name}?...&format=json|p
 | `ageing` | side=customers\|vendors, asOf | Per party: `current` (not yet due), one amount per bucket from `ageing_buckets` by days past due, `unapplied` (balance not tied to an open document: opening balances, unapplied receipts or credits), `total`, `lastPaymentDate`; `bucketLabels` and totals. Doubles as the debtors / creditors list |
 | `analysis` | side=sales\|purchases, by=party\|item, from, to | Posted invoices minus credit notes (or bills minus returns) in the period, imported opening documents excluded: `{ label, sub, count, qty?, amount, cost?, margin? }`. Cost and margin for sales only, and only for `accounts:viewMargin` |
 | `stock` | from, to | Per stock item: opening qty, received, issued, closing, average cost, value (closing at current average cost) |
-| `job-costing` | (none) | Per job: quoted (quotations not rejected), revenue (income lines tagged to the job), materials (COGS tagged), other costs (other expense lines tagged: direct job expenses, bill expense lines, journals, money out), profit |
+| `job-costing` | (none) | Per job: quoted (quotations not rejected), revenue (income lines tagged to the job, net of discounts and returns), materials (COGS tagged: average cost of the goods invoiced), issued (expense lines from material issues: accessories taken from the store), other costs (every other expense line tagged: bill expense lines, journals, money out), profit = revenue - materials - issued - other costs |
+| `job-costing/{jobId}` | (none) | JSON only. `{ job: <the summary row>, lines: [ { date, number, docType, sourceId, accountCode, accountName, memo, category, amount } ] }`, where `category` is `REVENUE`, `MATERIALS`, `ISSUED` or `OTHER`. The lines of each category add up to the summary figure. 404 for another company's job. |
 | `day-book` | from, to | All entries (the Journal Register screen) |
 
 **Dashboard**: `GET /accounts/dashboard` (module `accounts`) → `{ cashAndBank, receivables, receivablesOverdue, payables, payablesDueSoon (7 days), stockValue, monthSales, monthPurchases, monthGrossProfit, monthNetProfit, trend: [{ month, sales, purchases, profit }] (6 months, KWD numbers), overdueInvoices[5], billsDueSoon[5], topDebtors[5] }`.

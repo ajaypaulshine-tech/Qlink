@@ -107,8 +107,29 @@ class JobCostingRowOut(ApiModel):
     quoted: Decimal
     revenue: Decimal
     materials: Decimal
+    issued: Decimal
     other_costs: Decimal
     profit: Decimal
+
+
+class JobLineOut(ApiModel):
+    """One revenue or cost line of a job. `category`: REVENUE | MATERIALS (cost of goods invoiced) |
+    ISSUED (accessories issued from the store) | OTHER (bills, expenses, journals)."""
+
+    date: dt.date
+    number: str
+    doc_type: str
+    source_id: str
+    account_code: str
+    account_name: str
+    memo: str | None = None
+    category: str
+    amount: Decimal
+
+
+class JobDetailOut(ApiModel):
+    job: JobCostingRowOut
+    lines: list[JobLineOut]
 
 
 class OpenDocumentOut(ApiModel):
@@ -208,6 +229,7 @@ class JobSqlRow(ApiModel):
     quoted: Decimal
     revenue: Decimal
     materials: Decimal
+    issued: Decimal
     other_costs: Decimal
 
 

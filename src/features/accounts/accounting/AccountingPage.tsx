@@ -6,6 +6,8 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { PageHeader } from '@/components/common/PageHeader';
 import { Tabs } from '@/components/ui/Tabs';
+import { Pagination } from '@/components/ui/Pagination';
+import { usePagedRows } from '@/hooks/usePagedRows';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -37,6 +39,7 @@ import { ACC } from '../components/shared';
 import { JournalVoucherList } from './JournalVoucherPages';
 import { DataImportPanel } from '../migration/DataImportPanel';
 import { sourcePath } from '../components/paths';
+import { PrintBrandingCard } from '../print/PrintBrandingCard';
 
 const TABS = [
   { id: 'chart', label: 'Chart of Accounts' },
@@ -242,6 +245,7 @@ function JournalsTab() {
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   const { data: entries = [], isLoading } = useJournalEntries({ from, to, search: search || undefined });
+  const { pageRows, pagination } = usePagedRows(entries);
   const { data: accounts = [] } = useChart();
   const name = (id: string) => { const a = accounts.find((x) => x.id === id); return a ? `${a.code} ${a.name}` : id; };
 
@@ -261,7 +265,7 @@ function JournalsTab() {
           <tbody className="divide-y divide-surface-100">
             {isLoading && <TableRowsSkeleton columns={4} />}
             {!isLoading && entries.length === 0 && <tr><td colSpan={4} className="px-4 py-8 text-center text-surface-400">No postings in this period</td></tr>}
-            {entries.map((e) => (
+            {pageRows.map((e) => (
               <Fragment key={e.id}>
                 <tr className="cursor-pointer hover:bg-surface-50" onClick={() => setOpen(open === e.id ? null : e.id)}>
                   <td className="px-4 py-2">{formatDate(e.date)}</td>
@@ -288,6 +292,7 @@ function JournalsTab() {
           </tbody>
         </table>
       </div>
+      {!isLoading && <Pagination {...pagination} />}
     </Card>
   );
 }
@@ -343,6 +348,9 @@ function LedgerTab() {
   const [from, setFrom] = useState(`${todayISO().slice(0, 4)}-01-01`);
   const [to, setTo] = useState(todayISO());
   const { data, isLoading } = useAccountLedger({ accountId, from, to }, !!accountId);
+  const { pageRows, start, pagination } = usePagedRows(data?.rows ?? []);
+  // Past page 1 the first row carries the balance from the page before, so the running balance still reads.
+  const broughtForward = start ? data?.rows[start - 1]?.balance ?? 0 : data?.opening ?? 0;
   return (
     <Card>
       <CardHeader title="Account ledger" action={<div className="flex flex-wrap gap-2">
@@ -358,9 +366,9 @@ function LedgerTab() {
               <tr><th className="px-4 py-2.5">Date</th><th className="px-4 py-2.5">Number</th><th className="px-4 py-2.5">Details</th><th className="px-4 py-2.5 text-right">Debit</th><th className="px-4 py-2.5 text-right">Credit</th><th className="px-4 py-2.5 text-right">Balance</th></tr>
             </thead>
             <tbody className="divide-y divide-surface-100">
-              <tr className="bg-surface-50/50"><td className="px-4 py-2" colSpan={5}>Opening balance</td><td className="px-4 py-2 text-right"><Kwd value={data?.opening ?? 0} /></td></tr>
+              <tr className="bg-surface-50/50"><td className="px-4 py-2" colSpan={5}>{start ? 'Brought forward' : 'Opening balance'}</td><td className="px-4 py-2 text-right"><Kwd value={broughtForward} /></td></tr>
               {isLoading && <TableRowsSkeleton columns={6} />}
-              {data?.rows.map((r, i) => {
+              {pageRows.map((r, i) => {
                 const p = sourcePath(r.docType, r.sourceId);
                 return (
                   <tr key={i} className={p ? 'cursor-pointer hover:bg-surface-50' : ''} onClick={() => p && navigate(p)}>
@@ -374,6 +382,7 @@ function LedgerTab() {
           </table>
         </div>
       )}
+      {accountId && !isLoading && <Pagination {...pagination} />}
     </Card>
   );
 }
@@ -476,6 +485,7 @@ function SettingsTab() {
           {canSetup && <Button onClick={() => save({ ageingBuckets: buckets.split(',').map((b) => Number(b.trim())).filter((n) => !Number.isNaN(n)) }, 'Ageing buckets saved')}>Save</Button>}
         </CardBody>
       </Card>
+      <PrintBrandingCard settings={settings} canEdit={canSetup} onSave={async (patch) => { await update.mutateAsync(patch); }} />
     </div>
   );
 }

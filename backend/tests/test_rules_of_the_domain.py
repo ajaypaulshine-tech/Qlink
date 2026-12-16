@@ -4,13 +4,19 @@ import datetime as dt
 from decimal import Decimal
 
 import pytest
+from pydantic import ValidationError
 
+from src.app.api.accounts.inventory import issue_service
+from src.app.api.accounts.inventory.schemas import IssueLineIn
 from src.app.api.accounts.sales import common as sales
+from src.app.api.accounts.setup.schemas import SettingsPatch
 from src.app.api.attendance.service import month_range
 from src.app.api.attendance_settings.schemas import SettingsBody
 from src.app.api.common import modules
+from src.app.api.companies.schemas import CompanyProfilePatch
 from src.app.api.requests import leave
 from src.app.api.shifts.service import derive, minutes_of
+from src.core.artifacts.constants.default import ACCOUNTS
 from src.core.exceptions import BadRequestError
 from src.core.lib import query
 from src.core.lib.security import hash_device_secret, hash_password, verify_device_secret, verify_password
@@ -157,3 +163,41 @@ def test_discount_comes_off_the_lines_total_and_cannot_exceed_it():
     assert sales.net_of([line], Decimal(0)) == Decimal("25.000")
     with pytest.raises(BadRequestError):
         sales.net_of([line], Decimal("25.001"))
+
+
+def test_print_branding_takes_an_image_data_url_and_a_hex_colour_only():
+    ok = SettingsPatch(print_logo="data:image/png;base64,iVBORw0KGgo=", print_accent="#1f3a5f")
+    assert ok.print_accent == "#1f3a5f"
+    assert SettingsPatch(print_logo=None).model_fields_set == {"print_logo"}
+    for bad in (dict(print_logo="https://example.com/logo.png"), dict(print_logo="data:text/html;base64,PGI+"),
+                dict(print_accent="navy"), dict(print_accent="#12345")):  # fmt: skip
+        with pytest.raises(ValidationError):
+            SettingsPatch(**bad)
+
+
+def test_admin_company_profile_cannot_carry_name_code_or_status():
+    body = CompanyProfilePatch(address="Block 4", name="Renamed", code="X", status="INACTIVE")
+    assert body.model_dump(exclude_unset=True) == dict(address="Block 4")
+
+
+def test_custom_issue_line_costs_from_unit_cost_or_typed_total():
+    by_rate = IssueLineIn(description=" Cable ties ", qty=Decimal("4"), unit_cost=Decimal("0.250"))
+    assert issue_service._custom_cost(1, by_rate) == ("Cable ties", "pcs", Decimal("0.250"), Decimal("1.000"))
+    by_total = IssueLineIn(
+        description="Misc screws", uom="lot", qty=Decimal("3"), unit_cost=Decimal("9"), value=Decimal("5")
+    )
+    assert issue_service._custom_cost(1, by_total) == ("Misc screws", "lot", Decimal("1.667"), Decimal("5.000"))
+    for bad in (
+        IssueLineIn(description=" ", qty=Decimal(1), value=Decimal(1)),
+        IssueLineIn(description="X", qty=Decimal(1)),
+    ):
+        with pytest.raises(BadRequestError):
+            issue_service._custom_cost(2, bad)
+
+
+def test_sales_and_service_income_count_as_trading_revenue():
+    """The P&L revenue, gross profit and the dashboard's sales include everything an invoice sells."""
+    flags = {key: flag for _, _, _, _, key, flag in ACCOUNTS.CHART if key}
+    revenue = (ACCOUNTS.SYS_SALES, ACCOUNTS.SYS_SALES_RETURNS, ACCOUNTS.SYS_SALES_DISCOUNT, ACCOUNTS.SYS_SERVICE_INCOME)
+    for key in revenue:
+        assert "T" in flags[key]

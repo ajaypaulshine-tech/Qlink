@@ -204,6 +204,10 @@ class SettingsPatch(ApiModel):
     ageing_buckets: list[int] | None = None
     lock_date: dt.date | None = None
     fiscal_year_start_month: int | None = Field(default=None, ge=1, le=ACC_SETUP.MONTHS)
+    print_logo: str | None = Field(default=None, max_length=ACC_SETUP.LOGO_MAX, pattern=ACC_SETUP.LOGO_PATTERN)
+    print_header: str | None = Field(default=None, max_length=ACC_SETUP.PRINT_HEADER_MAX)
+    print_footer: str | None = Field(default=None, max_length=ACC_SETUP.PRINT_FOOTER_MAX)
+    print_accent: str | None = Field(default=None, pattern=ACC_SETUP.ACCENT_PATTERN)
 
 
 class SettingsOut(ApiModel):
@@ -211,3 +215,7 @@ class SettingsOut(ApiModel):
     ageing_buckets: list[int]
     lock_date: dt.date | None = None
     fiscal_year_start_month: int
+    print_logo: str | None = None
+    print_header: str | None = None
+    print_footer: str | None = None
+    print_accent: str | None = None

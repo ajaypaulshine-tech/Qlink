@@ -4,7 +4,7 @@ from typing import Any
 
 from src.app.api.common import activity, changes, modules, tenancy
 from src.app.api.common.schemas import ListParams
-from src.app.api.companies.schemas import CompanyIn, CompanyPatch, ModulesBody
+from src.app.api.companies.schemas import CompanyIn, CompanyPatch, CompanyProfilePatch, ModulesBody
 from src.core.artifacts.constants.default import (
     ACTION,
     COL,
@@ -128,6 +128,18 @@ async def update_company(caller: Caller, company_id: str, body: CompanyPatch) ->
                     tx=tx,
                 )
         return await get_company(caller, company_id)
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()
+
+
+async def update_profile(caller: Caller, company_id: str, body: CompanyProfilePatch) -> Company:
+    """An Admin edits their own company's contact details; another company's id is 404 (via `get_company`)."""
+    m = Meter(COMPANIES.METER_UPDATE_PROFILE)
+    try:
+        return await update_company(caller, company_id, CompanyPatch(**body.model_dump(exclude_unset=True)))
     except Exception as exc:
         m.error(exc)
         raise

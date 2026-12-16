@@ -36,6 +36,19 @@ class CompanyPatch(ApiModel):
     status: str | None = None
 
 
+class CompanyProfilePatch(ApiModel):
+    """What a company Admin may change on their own company: contact details only. Name, code and status stay
+    with the platform."""
+
+    registration_number: str | None = Field(default=None, max_length=LIMITS.CODE_MAX)
+    email: str | None = Field(default=None, max_length=LIMITS.NAME_MAX)
+    phone: str | None = Field(default=None, max_length=LIMITS.CODE_MAX)
+    address: str | None = Field(default=None, max_length=LIMITS.TEXT_MAX)
+    city: str | None = Field(default=None, max_length=LIMITS.NAME_MAX)
+    state: str | None = Field(default=None, max_length=LIMITS.NAME_MAX)
+    country: str | None = Field(default=None, max_length=LIMITS.NAME_MAX)
+
+
 class StatusIn(ApiModel):
     """`PATCH .../status` -- the TARGET status, so a retry is harmless (spec 2.8)."""
 

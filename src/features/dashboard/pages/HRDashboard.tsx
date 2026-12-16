@@ -1,22 +1,23 @@
-import { Users, Clock, XCircle, AlertTriangle, LogOut } from 'lucide-react';
+import { CalendarDays, RefreshCw } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { StatCard } from '@/components/ui/StatCard';
 import { Card, CardHeader, CardBody } from '@/components/ui/Card';
 import { StatusBadge } from '@/components/ui/Badge';
 import { Avatar } from '@/components/ui/Avatar';
 import { AttendanceTrendChart } from '@/components/charts/AttendanceTrendChart';
 import { DepartmentAttendanceChart } from '@/components/charts/DepartmentAttendanceChart';
+import { AttendanceKpis } from '../components/AttendanceKpis';
+import { TodayStatusChart } from '../components/TodayStatusChart';
+import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/common/PageHeader';
-import { Skeleton } from '@/components/ui/Skeleton';
-import { AppLoader } from '@/components/feedback/PageLoader';
+import { ChartSkeleton, FieldsSkeleton } from '@/components/ui/Skeleton';
 import { useHRDashboard } from '../hooks/useDashboard';
 import { useAuthStore } from '@/store/authStore';
-import { formatTime, minutesToDisplay, todayISO } from '@/utils/date';
+import { formatDate, formatTime, minutesToDisplay, todayISO } from '@/utils/date';
 
 export function HRDashboard() {
   const { user } = useAuthStore();
   const navigate = useNavigate();
-  const { data, isLoading } = useHRDashboard(user?.subCompanyId ?? '');
+  const { data, isLoading, isFetching, refetch } = useHRDashboard(user?.subCompanyId ?? '');
 
   const toAttendance = (status?: string) => {
     const params = new URLSearchParams({ date: todayISO() });
@@ -27,103 +28,50 @@ export function HRDashboard() {
   return (
     <div className="page-container">
       <PageHeader
-        title="Sub Company Dashboard"
-        subtitle={`${user?.subCompanyName ?? 'Sub Company'} — today's attendance overview`}
-        breadcrumbs={[
-          { label: user?.companyName ?? '' },
-          { label: user?.subCompanyName ?? '' },
-          { label: 'Dashboard' },
-        ]}
+        title="Attendance overview"
+        subtitle={`${user?.subCompanyName ?? 'Sub company'} · ${formatDate(new Date(), 'EEEE, d MMMM yyyy')}`}
+        breadcrumbs={[{ label: user?.companyName ?? '' }, { label: user?.subCompanyName ?? '' }, { label: 'Overview' }]}
+        action={
+          <div className="flex gap-2">
+            <Button variant="outline" leftIcon={<RefreshCw className={`h-4 w-4 ${isFetching ? 'animate-spin' : ''}`} />} onClick={() => void refetch()}>Refresh</Button>
+            <Button leftIcon={<CalendarDays className="h-4 w-4" />} onClick={() => toAttendance()}>Today's attendance</Button>
+          </div>
+        }
       />
 
-      {/* ── KPI cards: 5 only ─────────────────────────────────── */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-        {isLoading ? (
-          <div className="col-span-full grid min-h-[140px] place-items-center" role="status" aria-label="Loading"><AppLoader /></div>
-        ) : (
-          <>
-            <StatCard
-              title="Total"
-              value={data?.totalEmployees ?? 0}
-              icon={<Users className="h-4 w-4" />}
-              color="blue"
-              subtitle="Active employees"
-              onClick={() => toAttendance()}
-            />
-            <StatCard
-              title="Present"
-              value={data?.presentToday ?? 0}
-              icon={<Clock className="h-4 w-4" />}
-              color="green"
-              subtitle="Incl. late & early out"
-              onClick={() => toAttendance('PRESENT')}
-            />
-            <StatCard
-              title="Absent"
-              value={data?.absentToday ?? 0}
-              icon={<XCircle className="h-4 w-4" />}
-              color="red"
-              subtitle="No punch today"
-              onClick={() => toAttendance('ABSENT')}
-            />
-            <StatCard
-              title="Late"
-              value={data?.lateToday ?? 0}
-              icon={<AlertTriangle className="h-4 w-4" />}
-              color="yellow"
-              subtitle="Past grace period"
-              onClick={() => toAttendance('LATE')}
-            />
-            <StatCard
-              title="Early Out"
-              value={data?.earlyOut ?? 0}
-              icon={<LogOut className="h-4 w-4" />}
-              color="orange"
-              subtitle="Left before shift end"
-              onClick={() => toAttendance('EARLY_OUT')}
-            />
-          </>
-        )}
-      </div>
+      <AttendanceKpis
+        loading={isLoading}
+        total={data?.totalEmployees ?? 0}
+        present={data?.presentToday ?? 0}
+        late={data?.lateToday ?? 0}
+        absent={data?.absentToday ?? 0}
+        trend={data?.weeklyAttendance ?? []}
+        headcountNote={`${data?.onLeave ?? 0} on leave · ${data?.earlyOut ?? 0} left early · ${data?.missingPunch ?? 0} missing punch`}
+        onSelect={toAttendance}
+      />
 
-      {/* ── Charts ────────────────────────────────────────────── */}
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
-        {/* Weekly attendance area chart — 3 columns */}
-        <Card className="lg:col-span-3">
-          <CardHeader
-            title="Weekly Attendance"
-            subtitle="Last 7 days — present, absent & late"
-          />
-          <CardBody className="pt-2">
-            <AttendanceTrendChart data={data?.weeklyAttendance ?? []} height={230} />
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+        <Card className="xl:col-span-2">
+          <CardHeader title="Daily attendance" subtitle="Last 7 days, employees on time, late and absent" />
+          <CardBody>
+            {isLoading ? <ChartSkeleton /> : <AttendanceTrendChart data={data?.weeklyAttendance ?? []} height={300} />}
           </CardBody>
         </Card>
 
-        {/* Department attendance — 2 columns, horizontal progress bars */}
-        <Card className="lg:col-span-2">
-          <CardHeader
-            title="Department Attendance"
-            subtitle="Today's attendance rate by department"
-          />
-          <CardBody className="pt-2">
-            {isLoading ? (
-              <div className="space-y-3.5 py-2">
-                {Array.from({ length: 5 }).map((_, i) => (
-                  <div key={i} className="space-y-1.5">
-                    <div className="flex justify-between">
-                      <Skeleton className="h-3 w-24" />
-                      <Skeleton className="h-3 w-10" />
-                    </div>
-                    <Skeleton className="h-2 rounded-full" />
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <DepartmentAttendanceChart data={data?.departmentAttendance ?? []} />
+        <Card>
+          <CardHeader title="Today's status" subtitle="Share of headcount" />
+          <CardBody>
+            {isLoading ? <FieldsSkeleton rows={4} /> : (
+              <TodayStatusChart total={data?.totalEmployees ?? 0} present={data?.presentToday ?? 0} late={data?.lateToday ?? 0} absent={data?.absentToday ?? 0} />
             )}
           </CardBody>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader title="Attendance by department" subtitle="Today, best attendance first" />
+        {isLoading ? <CardBody><FieldsSkeleton rows={4} /></CardBody> : <DepartmentAttendanceChart data={data?.departmentAttendance ?? []} />}
+      </Card>
 
       {/* ── Recent Attendance Table ────────────────────────────── */}
       <Card>

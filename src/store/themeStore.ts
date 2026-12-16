@@ -50,10 +50,11 @@ function prefersReducedMotion() {
 }
 
 /**
- * Runs a theme change with an animation. Where the browser supports view transitions the new
- * theme grows out of the clicked point as a circle; elsewhere the colours cross-fade.
+ * Runs a theme change with an animation: the old and new themes cross-fade. A view transition fades two
+ * snapshots on the graphics card, so it stays smooth on large high-resolution screens (a growing circle
+ * clip had to be repainted every frame and stuttered in Chrome); without view transitions the colours fade.
  */
-function animateChange(change: () => void, origin?: { x: number; y: number }) {
+function animateChange(change: () => void) {
   const root = document.documentElement;
   if (prefersReducedMotion()) {
     change();
@@ -65,31 +66,18 @@ function animateChange(change: () => void, origin?: { x: number; y: number }) {
     window.setTimeout(() => root.classList.remove('theme-fading'), 450);
     return;
   }
-  const x = origin?.x ?? window.innerWidth / 2;
-  const y = origin?.y ?? 0;
-  const radius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
   root.classList.add('theme-vt');
   // flushSync so React has re-rendered (icons, charts) before the browser takes the "after" snapshot.
   const transition = document.startViewTransition(() => flushSync(change));
-  transition.ready
-    .then(() => {
-      root.animate(
-        { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
-        { duration: 600, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', pseudoElement: '::view-transition-new(root)' }
-      );
-    })
-    .catch(() => undefined);
   transition.finished.finally(() => root.classList.remove('theme-vt'));
 }
-
-type Origin = { x: number; y: number };
 
 interface ThemeStore {
   theme: Theme;
   accent: Accent;
-  setTheme: (theme: Theme, origin?: Origin) => void;
-  toggleTheme: (origin?: Origin) => void;
-  setAccent: (accent: Accent, origin?: Origin) => void;
+  setTheme: (theme: Theme) => void;
+  toggleTheme: () => void;
+  setAccent: (accent: Accent) => void;
 }
 
 // First visit: start from the OS setting. After that, whatever the user last picked.
@@ -101,23 +89,23 @@ export const useThemeStore = create<ThemeStore>((set, get) => ({
   theme: initialTheme,
   accent: initialAccent,
 
-  setTheme: (theme, origin) => {
+  setTheme: (theme) => {
     write(STORAGE_KEY, theme);
     if (theme === get().theme) return;
     animateChange(() => {
       applyToDocument(theme, get().accent);
       set({ theme });
-    }, origin);
+    });
   },
 
-  toggleTheme: (origin) => get().setTheme(get().theme === 'dark' ? 'light' : 'dark', origin),
+  toggleTheme: () => get().setTheme(get().theme === 'dark' ? 'light' : 'dark'),
 
-  setAccent: (accent, origin) => {
+  setAccent: (accent) => {
     write(ACCENT_KEY, accent);
     if (accent === get().accent) return;
     animateChange(() => {
       applyToDocument(get().theme, accent);
       set({ accent });
-    }, origin);
+    });
   },
 }));

@@ -20,6 +20,7 @@ export { PurchaseOrderFormPage, PurchaseOrderViewPage } from './purchases/Purcha
 export { VendorStatementPage } from './purchases/VendorStatementPage';
 export { InventoryPage, ItemLedgerPage } from './inventory/InventoryPages';
 export { AdjustmentFormPage, AdjustmentViewPage } from './inventory/AdjustmentPages';
+export { MaterialIssueFormPage, MaterialIssueViewPage } from './inventory/MaterialIssuePages';
 export { BankingPage } from './banking/BankingPage';
 export { MoneyVoucherFormPage } from './banking/MoneyVoucherFormPage';
 export { VoucherViewPage } from './banking/VoucherViewPage';

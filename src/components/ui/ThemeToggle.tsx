@@ -17,7 +17,7 @@ export function ThemeToggle({ className }: ThemeToggleProps) {
   return (
     <button
       type="button"
-      onClick={(e) => toggleTheme({ x: e.clientX, y: e.clientY })}
+      onClick={() => toggleTheme()}
       role="switch"
       aria-checked={isDark}
       aria-label="Dark mode"

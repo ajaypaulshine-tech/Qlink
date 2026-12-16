@@ -18,6 +18,7 @@ import {
   vendorPaymentService,
   vendorService,
   adjustmentService,
+  materialIssueService,
   bankingService,
   creditService,
   dashboardAccountsService,
@@ -52,6 +53,7 @@ import type {
   JournalVoucherInput,
   MoneyInOutInput,
   StockAdjustmentInput,
+  MaterialIssueInput,
   VoucherKind,
 } from '@/types/accounts';
 import type { AccountsSettings } from '@/types/accounts';
@@ -103,6 +105,8 @@ export const accKeys = {
   reconciliation: (accountId: string, date: string) => [...accKeys.all, 'reconciliation', accountId, date] as const,
   adjustments: (p?: object) => [...accKeys.all, 'adjustments', p] as const,
   adjustment: (id: string) => [...accKeys.all, 'adjustment', id] as const,
+  materialIssues: (p?: object) => [...accKeys.all, 'materialIssues', p] as const,
+  materialIssue: (id: string) => [...accKeys.all, 'materialIssue', id] as const,
   credits: (side: string, partyId: string) => [...accKeys.all, 'credits', side, partyId] as const,
   report: (name: string, p: object) => [...accKeys.all, 'report', name, p] as const,
   dashboard: () => [...accKeys.all, 'dashboard'] as const,
@@ -265,6 +269,12 @@ export const useAdjustment = (id: string) => useQuery({ queryKey: accKeys.adjust
 export const useCreateAdjustment = () => useMutation({ mutationFn: (input: StockAdjustmentInput) => adjustmentService.create(input) });
 export const useCancelAdjustment = () => useMutation({ mutationFn: ({ id, reason }: { id: string; reason: string }) => adjustmentService.cancel(id, reason) });
 
+// ── Material issues ──────────────────────────────────────────────────────────
+export const useMaterialIssues = (p?: { jobId?: string }) => useQuery({ queryKey: accKeys.materialIssues(p), queryFn: () => materialIssueService.list(p), ...fresh });
+export const useMaterialIssue = (id: string) => useQuery({ queryKey: accKeys.materialIssue(id), queryFn: () => materialIssueService.get(id), enabled: !!id, ...fresh });
+export const useCreateMaterialIssue = () => useMutation({ mutationFn: (input: MaterialIssueInput) => materialIssueService.create(input) });
+export const useCancelMaterialIssue = () => useMutation({ mutationFn: ({ id, reason }: { id: string; reason: string }) => materialIssueService.cancel(id, reason) });
+
 // ── Credits ──────────────────────────────────────────────────────────────────
 export const useAvailableCredits = (side: 'customer' | 'vendor', partyId: string) =>
   useQuery({
@@ -280,6 +290,8 @@ export const useProfitAndLoss = (p: { from: string; to: string }) => useQuery({ 
 export const useBalanceSheet = (p: { asOf: string }) => useQuery({ queryKey: accKeys.report('bs', p), queryFn: () => reportsService.balanceSheet(p), ...fresh });
 export const useAgeing = (p: { side: 'customers' | 'vendors'; asOf: string }) => useQuery({ queryKey: accKeys.report('ageing', p), queryFn: () => reportsService.ageing(p), ...fresh });
 export const useJobCosting = () => useQuery({ queryKey: accKeys.report('jobs', {}), queryFn: () => reportsService.jobCosting(), ...fresh });
+export const useJobCostingDetail = (jobId: string) =>
+  useQuery({ queryKey: accKeys.report('job', { jobId }), queryFn: () => reportsService.jobDetail(jobId), enabled: !!jobId, ...fresh });
 export const useStockReport = (p: { from: string; to: string }) => useQuery({ queryKey: accKeys.report('stock', p), queryFn: () => reportsService.stock(p), ...fresh });
 export const useAnalysis = (p: { side: 'sales' | 'purchases'; by: 'party' | 'item'; from: string; to: string }) =>
   useQuery({ queryKey: accKeys.report('analysis', p), queryFn: () => reportsService.analysis(p), ...fresh });

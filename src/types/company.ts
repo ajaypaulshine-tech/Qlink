@@ -56,6 +56,9 @@ export interface CreateCompanyPayload {
   status: Status;
 }
 
+/** What a company Admin may change on their own company. */
+export type CompanyProfilePayload = Partial<Pick<CreateCompanyPayload, 'registrationNumber' | 'email' | 'phone' | 'address' | 'city' | 'state' | 'country'>>;
+
 export interface CreateSubCompanyPayload {
   companyId: string;
   name: string;

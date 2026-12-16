@@ -1,120 +1,119 @@
-import {
-  ResponsiveContainer,
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend,
-  type TooltipProps,
-} from 'recharts';
+import { ResponsiveContainer, BarChart, Bar, Rectangle, XAxis, YAxis, Tooltip, type RectangleProps, type TooltipProps } from 'recharts';
+import { useChartTheme } from './useChartTheme';
 
 interface TrendDataPoint {
   date: string;
+  /** Everyone who attended, late arrivals included. */
   present: number;
   absent: number;
   late: number;
 }
-
-import { useChartTheme } from './useChartTheme';
 
 interface AttendanceTrendChartProps {
   data: TrendDataPoint[];
   height?: number;
 }
 
-function CustomTooltip({ active, payload, label }: TooltipProps<number, string>) {
-  if (!active || !payload?.length) return null;
+/** The three parts of a day, bottom to top. They never overlap, so the column is everyone recorded that day. */
+const SERIES = [
+  { key: 'onTime', label: 'On time' },
+  { key: 'late', label: 'Late' },
+  { key: 'absent', label: 'Absent' },
+] as const;
+type SeriesKey = (typeof SERIES)[number]['key'];
+
+interface Day {
+  date: string;
+  onTime: number;
+  late: number;
+  absent: number;
+  recorded: number;
+}
+
+const rate = (attended: number, recorded: number) => (recorded > 0 ? Math.round((attended / recorded) * 100) : 0);
+
+function toDays(data: TrendDataPoint[]): Day[] {
+  return data.map((d) => {
+    const late = Math.min(d.late, d.present);
+    return { date: d.date, onTime: d.present - late, late, absent: d.absent, recorded: d.present + d.absent };
+  });
+}
+
+/** The key drawn on top of a day's column: only that segment gets the rounded end. */
+function topKey(day: Day): SeriesKey | undefined {
+  return [...SERIES].reverse().find((s) => day[s.key] > 0)?.key;
+}
+
+function DayTooltip({ active, payload, colors }: TooltipProps<number, string> & { colors: Record<SeriesKey, string> }) {
+  const day = payload?.[0]?.payload as Day | undefined;
+  if (!active || !day) return null;
   return (
-    <div className="bg-card border border-surface-100 rounded-xl shadow-soft-lg px-4 py-3 min-w-[140px]">
-      <p className="text-xs font-semibold text-surface-500 mb-2">{label}</p>
-      {payload.map((entry) => (
-        <div key={entry.name} className="flex items-center justify-between gap-6 mb-1 last:mb-0">
-          <div className="flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full flex-shrink-0" style={{ backgroundColor: entry.color }} />
-            <span className="text-xs text-surface-600">{entry.name}</span>
-          </div>
-          <span className="text-xs font-bold text-surface-900">{entry.value}</span>
+    <div className="min-w-[170px] rounded-xl border border-surface-200 bg-card px-3.5 py-3 shadow-soft-lg">
+      <p className="mb-2 text-xs font-semibold text-surface-900">{day.date}</p>
+      {[...SERIES].reverse().map((s) => (
+        <div key={s.key} className="mb-1 flex items-center justify-between gap-6 text-xs last:mb-0">
+          <span className="flex items-center gap-1.5 text-surface-600">
+            <span className="h-2 w-2 rounded-sm" style={{ backgroundColor: colors[s.key] }} />
+            {s.label}
+          </span>
+          <span className="font-semibold tabular-nums text-surface-900">{day[s.key]}</span>
         </div>
       ))}
+      <div className="mt-2 flex justify-between border-t border-surface-100 pt-2 text-xs">
+        <span className="text-surface-500">Attendance</span>
+        <span className="font-semibold tabular-nums text-surface-900">{rate(day.onTime + day.late, day.recorded)}%</span>
+      </div>
     </div>
   );
 }
 
-export function AttendanceTrendChart({ data, height = 280 }: AttendanceTrendChartProps) {
+/**
+ * The last seven days as stacked columns: on time, late and absent. A legend above carries the week's totals,
+ * so every colour has a label and a number beside it; hovering a day shows its counts and attendance rate.
+ */
+export function AttendanceTrendChart({ data, height = 260 }: AttendanceTrendChartProps) {
   const c = useChartTheme();
+  const days = toDays(data);
+  const colors: Record<SeriesKey, string> = { onTime: c.status.onTime, late: c.status.late, absent: c.status.absent };
+  const totals = Object.fromEntries(SERIES.map((s) => [s.key, days.reduce((n, d) => n + d[s.key], 0)])) as Record<SeriesKey, number>;
+  const recorded = totals.onTime + totals.late + totals.absent;
+
   return (
-    <ResponsiveContainer width="100%" height={height}>
-      <AreaChart data={data} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
-        <defs>
-          <linearGradient id="gradPresent" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="5%"  stopColor="#22c55e" stopOpacity={0.18} />
-            <stop offset="95%" stopColor="#22c55e" stopOpacity={0} />
-          </linearGradient>
-          <linearGradient id="gradAbsent" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="5%"  stopColor="#ef4444" stopOpacity={0.12} />
-            <stop offset="95%" stopColor="#ef4444" stopOpacity={0} />
-          </linearGradient>
-          <linearGradient id="gradLate" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="5%"  stopColor="#f59e0b" stopOpacity={0.12} />
-            <stop offset="95%" stopColor="#f59e0b" stopOpacity={0} />
-          </linearGradient>
-        </defs>
-        <CartesianGrid strokeDasharray="3 3" stroke={c.grid} vertical={false} />
-        <XAxis
-          dataKey="date"
-          tick={{ fontSize: 11, fill: c.axis, fontWeight: 500 }}
-          axisLine={false}
-          tickLine={false}
-          dy={6}
-        />
-        <YAxis
-          tick={{ fontSize: 11, fill: c.axis }}
-          axisLine={false}
-          tickLine={false}
-          width={28}
-        />
-        <Tooltip content={<CustomTooltip />} cursor={{ stroke: c.cursorLine, strokeWidth: 1 }} />
-        <Legend
-          iconType="circle"
-          iconSize={8}
-          wrapperStyle={{ fontSize: '12px', paddingTop: '18px', color: c.muted }}
-          formatter={(value) => (
-            <span style={{ color: c.muted, fontWeight: 500 }}>{value}</span>
-          )}
-        />
-        <Area
-          type="monotone"
-          dataKey="present"
-          stroke="#22c55e"
-          strokeWidth={2.5}
-          fill="url(#gradPresent)"
-          dot={false}
-          activeDot={{ r: 4, strokeWidth: 2, fill: c.dotFill, stroke: '#22c55e' }}
-          name="Present"
-        />
-        <Area
-          type="monotone"
-          dataKey="absent"
-          stroke="#ef4444"
-          strokeWidth={2.5}
-          fill="url(#gradAbsent)"
-          dot={false}
-          activeDot={{ r: 4, strokeWidth: 2, fill: c.dotFill, stroke: '#ef4444' }}
-          name="Absent"
-        />
-        <Area
-          type="monotone"
-          dataKey="late"
-          stroke="#f59e0b"
-          strokeWidth={2.5}
-          fill="url(#gradLate)"
-          dot={false}
-          activeDot={{ r: 4, strokeWidth: 2, fill: c.dotFill, stroke: '#f59e0b' }}
-          name="Late"
-        />
-      </AreaChart>
-    </ResponsiveContainer>
+    <div>
+      <ul className="mb-4 flex flex-wrap gap-x-6 gap-y-1.5 text-xs" aria-label="Legend, with totals for the 7 days">
+        {SERIES.map((s) => (
+          <li key={s.key} className="flex items-center gap-1.5 text-surface-600">
+            <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: colors[s.key] }} />
+            {s.label}
+            <span className="font-semibold tabular-nums text-surface-900">{totals[s.key]}</span>
+          </li>
+        ))}
+        <li className="ml-auto text-surface-500">
+          Week attendance <span className="font-semibold tabular-nums text-surface-900">{recorded ? `${rate(totals.onTime + totals.late, recorded)}%` : '-'}</span>
+        </li>
+      </ul>
+
+      {recorded === 0 ? (
+        <div className="grid place-items-center rounded-xl border border-dashed border-surface-200 text-sm text-surface-400" style={{ height }}>
+          No attendance recorded in the last 7 days
+        </div>
+      ) : (
+        <ResponsiveContainer width="100%" height={height}>
+          <BarChart data={days} margin={{ top: 8, right: 0, left: 0, bottom: 0 }} barCategoryGap="22%">
+            <XAxis dataKey="date" tick={{ fontSize: 11, fill: c.axis, fontWeight: 500 }} axisLine={{ stroke: c.cursorLine }} tickLine={false} dy={6} />
+            <YAxis tick={{ fontSize: 11, fill: c.axis }} axisLine={false} tickLine={false} width={32} allowDecimals={false} tickCount={5} />
+            <Tooltip content={<DayTooltip colors={colors} />} cursor={false} />
+            {SERIES.map((s) => (
+              <Bar key={s.key} dataKey={s.key} name={s.label} stackId="day" fill={colors[s.key]} maxBarSize={40}
+                background={s.key === 'onTime' ? { fill: c.cursorFill, radius: 6 } : undefined}
+                stroke={c.surface} strokeWidth={2} isAnimationActive={false}
+                shape={(props: RectangleProps & { payload?: Day }) => (
+                  <Rectangle {...props} radius={props.payload && topKey(props.payload) === s.key ? [6, 6, 0, 0] : 0} />
+                )} />
+            ))}
+          </BarChart>
+        </ResponsiveContainer>
+      )}
+    </div>
   );
 }

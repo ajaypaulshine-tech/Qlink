@@ -160,8 +160,8 @@ export const accountsSettingsService = {
     return nullToUndefined(await get<AccountsSettings>(`${BASE}/settings`));
   },
   async update(patchBody: Partial<AccountsSettings>): Promise<AccountsSettings> {
-    // An explicitly undefined lockDate clears the lock: JSON would drop it, so send null.
-    const body = 'lockDate' in patchBody && patchBody.lockDate === undefined ? { ...patchBody, lockDate: null } : patchBody;
+    // An explicitly undefined field (the lock date, a print branding field) clears it: JSON would drop it, so send null.
+    const body = Object.fromEntries(Object.entries(patchBody).map(([k, v]) => [k, v === undefined ? null : v]));
     return nullToUndefined(await patch<AccountsSettings>(`${BASE}/settings`, body));
   },
 };

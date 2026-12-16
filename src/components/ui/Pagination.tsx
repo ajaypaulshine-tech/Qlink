@@ -7,6 +7,9 @@ interface PaginationProps {
   total: number;
   pageSize: number;
   onPageChange: (page: number) => void;
+  /** When given, a rows-per-page choice is shown. */
+  onPageSizeChange?: (size: number) => void;
+  pageSizes?: readonly number[];
   className?: string;
 }
 
@@ -16,6 +19,8 @@ export function Pagination({
   total,
   pageSize,
   onPageChange,
+  onPageSizeChange,
+  pageSizes = [25, 50, 100],
   className,
 }: PaginationProps) {
   const start = Math.min((page - 1) * pageSize + 1, total);
@@ -23,20 +28,36 @@ export function Pagination({
 
   const pages = getPageNumbers(page, totalPages);
 
-  if (totalPages <= 1 && total <= pageSize) return null;
+  // With a rows-per-page choice the bar stays while there is more than the smallest page, so the size can be changed back.
+  if (totalPages <= 1 && total <= (onPageSizeChange ? Math.min(...pageSizes) : pageSize)) return null;
 
   return (
     <div
       className={cn(
-        'flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 border-t border-surface-100',
+        'flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 border-t border-surface-100 print:hidden',
         className
       )}
     >
-      <p className="text-sm text-surface-500">
-        Showing{' '}
-        <span className="font-medium text-surface-700">{start}–{end}</span> of{' '}
-        <span className="font-medium text-surface-700">{total}</span> results
-      </p>
+      <div className="flex items-center gap-4">
+        <p className="text-sm text-surface-500">
+          Showing{' '}
+          <span className="font-medium text-surface-700">{start}–{end}</span> of{' '}
+          <span className="font-medium text-surface-700">{total}</span> results
+        </p>
+        {onPageSizeChange && (
+          <label className="flex items-center gap-2 text-sm text-surface-500">
+            Rows
+            <select
+              value={pageSize}
+              onChange={(e) => onPageSizeChange(Number(e.target.value))}
+              className="h-8 rounded-lg border border-surface-200 bg-transparent px-2 text-sm text-surface-700 dark:border-surface-700"
+              aria-label="Rows per page"
+            >
+              {pageSizes.map((s) => <option key={s} value={s}>{s}</option>)}
+            </select>
+          </label>
+        )}
+      </div>
       <nav className="flex items-center gap-1" aria-label="Pagination">
         <button
           onClick={() => onPageChange(page - 1)}

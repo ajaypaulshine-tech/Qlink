@@ -73,6 +73,8 @@
       color-scheme: light;
     }
   
+    /* Screen only: paper always prints with the light palette. */
+    @media screen {
     .dark {
       --c-surface-0: 21 23 29;
       --c-surface-50: 12 13 17;
@@ -111,6 +113,7 @@
       --c-indigo-50: 20 18 50;
       --c-card: 21 23 29;
       color-scheme: dark;
+    }
     }
 
   /* Accent colour (brand scale), picked in the theme menu and stored on <html data-accent>.
@@ -199,6 +202,7 @@
     --c-brand-950: 76 5 25;
     --c-brand-hi: 254 205 211;
   }
+  @media screen {
   :root.dark, :root.dark[data-accent='indigo'] {
     --c-brand-50: 30 32 54;
     --c-brand-100: 37 39 71;
@@ -228,6 +232,7 @@
     --c-brand-50: 48 28 37;
     --c-brand-100: 66 31 42;
     --c-brand-200: 92 36 50;
+  }
   }
 
 
@@ -374,6 +379,7 @@
    The 600–800 shades stay the same in both themes (they are used as button fills with white text),
    so where they are used as *text* colour they need a lighter shade on dark backgrounds. */
 @layer utilities {
+@media screen {
   .dark .text-brand-600,
   .dark .hover\:text-brand-600:hover,
   .dark .group:hover .group-hover\:text-brand-600 { color: rgb(var(--c-brand-400)); }
@@ -462,6 +468,7 @@
     --tw-ring-offset-color: rgb(var(--c-card));
   }
 }
+}
 
 /* ── Login page extras ─────────────────────────────────────────────────── */
 @layer components {
@@ -487,12 +494,26 @@
 /* People who ask their OS for reduced motion get a still page. */
 /* ── Motion ────────────────────────────────────────────────────────────────── */
 
-/* Theme switch: the new theme is revealed as a growing circle (see store/themeStore.ts),
-   so the default cross-fade of the view transition is turned off. */
-.theme-vt::view-transition-old(root),
-.theme-vt::view-transition-new(root) {
+/* Theme switch: the old and new themes cross-fade (see store/themeStore.ts). Opacity only, so the
+   graphics card does the work and it stays smooth on large high-resolution screens. The old theme stays
+   fully visible underneath while the new one fades in on top, so the page never dips to grey half way. */
+.theme-vt::view-transition-old(root) {
   animation: none;
+}
+.theme-vt::view-transition-new(root) {
+  animation: themeIn 0.35s ease-out;
   mix-blend-mode: normal;
+}
+@keyframes themeIn {
+  from { opacity: 0; }
+}
+
+/* While the theme switches, elements must not run their own colour transitions: the snapshot of the new
+   theme would catch them half way (buttons and cards looked washed out, then faded in a second time). */
+.theme-vt *,
+.theme-vt *::before,
+.theme-vt *::after {
+  transition: none !important;
 }
 
 /* Browsers without view transitions: every colour cross-fades instead of flipping. */
@@ -513,6 +534,11 @@
 .page-container > :nth-child(4) { animation-delay: 150ms; }
 .page-container > :nth-child(5) { animation-delay: 200ms; }
 .page-container > :nth-child(n + 6) { animation-delay: 250ms; }
+
+/* An entrance that has finished stays finished (see src/lib/entranceOnce.ts). */
+[data-entered] {
+  animation: none !important;
+}
 
 @keyframes pageIn {
   from { opacity: 0; transform: translateY(14px); }
@@ -619,3 +645,52 @@
   button:not(:disabled):active, [role='button']:active, .pressable:active { scale: none; }
 }
 
+
+/* Printing from any app page: A4 with a plain margin, exact colours, no screen-only chrome. */
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm 10mm;
+  }
+  html, body {
+    color-scheme: light !important;
+    background: #fff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  thead {
+    display: table-header-group;
+  }
+  tr {
+    break-inside: avoid;
+  }
+  /* Developer tools never belong on paper. */
+  .tsqd-parent-container,
+  .tsqd-open-btn-container,
+  [data-ripple] {
+    display: none !important;
+  }
+  /* Reports print at a compact, even row height so a statement fits on as few pages as possible. */
+  .report-print .overflow-x-auto {
+    overflow: visible !important;
+  }
+  .report-print table {
+    min-width: 0 !important;
+    width: 100% !important;
+  }
+  .report-print th,
+  .report-print td,
+  .report-print td * {
+    font-size: 10.5px !important;
+    line-height: 1.35 !important;
+  }
+  .report-print a,
+  .report-print button {
+    color: inherit !important;
+  }
+  .report-print th,
+  .report-print td {
+    padding: 4px 6px !important;
+    letter-spacing: normal !important;
+  }
+}

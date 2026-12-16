@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { env } from '@/config/environment';
+import { reportNetworkFailure } from './connectivity';
 
 export const apiClient = axios.create({
   baseURL: env.apiBaseUrl,
@@ -27,6 +28,8 @@ apiClient.interceptors.response.use(
   (response) => response,
   async (error) => {
     const url: string = error.config?.url ?? '';
+    // No response at all (not a cancelled request): maybe the connection dropped. The offline screen decides.
+    if (axios.isAxiosError(error) && !error.response && error.code !== 'ERR_CANCELED') reportNetworkFailure();
     if (error.response?.status === 401 && !AUTH_ENDPOINTS.some((p) => url.endsWith(p))) {
       localStorage.removeItem('auth_token');
       localStorage.removeItem('auth_user');
@@ -65,7 +68,7 @@ async function toApiError(error: unknown): Promise<ApiError> {
     }
   }
   const body = data as { message?: string; code?: string; fields?: Record<string, string> } | undefined;
-  const offline = !error.response ? 'Cannot reach the server. Check that the backend is running.' : undefined;
+  const offline = !error.response ? 'Cannot reach the server. Check your internet connection and try again.' : undefined;
   return new ApiError(body?.message || offline || error.message || 'An error occurred', error.response?.status ?? 0, body?.code, body?.fields);
 }
 

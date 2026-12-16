@@ -7,6 +7,7 @@ import { Pagination } from '@/components/ui/Pagination';
 import { SortableTh } from '@/components/ui/SortableTh';
 import { ALIGN_CLASS, columnAlign, type Align } from './align';
 import { compareForSort, type SortDir } from '@/lib/sort';
+import { usePagedRows } from '@/hooks/usePagedRows';
 import { Search } from 'lucide-react';
 
 export interface Column<T> {
@@ -50,6 +51,11 @@ interface DataTableProps<T> {
     pageSize: number;
     onPageChange: (page: number) => void;
   };
+  /**
+   * Rows per page when the list is paged here (no `pagination` given): the whole list is held and shown a page
+   * at a time, after sorting. 0 shows every row.
+   */
+  pageSize?: number;
   searchable?: boolean;
   searchPlaceholder?: string;
   onSearchChange?: (value: string) => void;
@@ -95,6 +101,7 @@ export function DataTable<T>({
   onRetry,
   emptyState,
   pagination,
+  pageSize = 25,
   searchable,
   searchPlaceholder = 'Search...',
   onSearchChange,
@@ -133,6 +140,11 @@ export function DataTable<T>({
         if (!col) return 0;
         return compareForSort(getSortValue(a, col), getSortValue(b, col), sortDir);
       });
+
+  // Server-paged (or controlled) lists pass `pagination`; anything else is paged here over the sorted rows.
+  const paged = usePagedRows(sortedData, pageSize || Math.max(sortedData.length, 1));
+  const localPaging = !pagination && !controlled && pageSize > 0;
+  const rows = localPaging ? paged.pageRows : sortedData;
 
   return (
     <div className={cn('card overflow-hidden', className)}>
@@ -190,7 +202,7 @@ export function DataTable<T>({
                 </td>
               </tr>
             ) : error || sortedData.length === 0 ? null : (
-              sortedData.map((row, i) => (
+              rows.map((row, i) => (
                 <tr
                   key={keyExtractor(row)}
                   // Rows fade in one after another (capped so long pages do not lag).
@@ -237,6 +249,7 @@ export function DataTable<T>({
       {pagination && !loading && !error && (
         <Pagination {...pagination} />
       )}
+      {localPaging && !loading && !error && <Pagination {...paged.pagination} />}
     </div>
   );
 }

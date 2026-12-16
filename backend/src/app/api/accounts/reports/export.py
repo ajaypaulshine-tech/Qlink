@@ -85,7 +85,18 @@ def stock(rows: list[s.StockRowOut]) -> list[Section]:
 
 def job_costing(rows: list[s.JobCostingRowOut]) -> list[Section]:
     body = [
-        _cells(r.code, r.name, r.customer_name, r.status, r.quoted, r.revenue, r.materials, r.other_costs, r.profit)
+        _cells(
+            r.code,
+            r.name,
+            r.customer_name,
+            r.status,
+            r.quoted,
+            r.revenue,
+            r.materials,
+            r.issued,
+            r.other_costs,
+            r.profit,
+        )
         for r in rows
     ]
     return [Section(ACC_REPORTS.TITLE_JOBS, ACC_REPORTS.HDR_JOBS, body)]

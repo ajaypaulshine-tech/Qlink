@@ -631,7 +631,8 @@ def _settings_out(row: AccSettings) -> s.SettingsOut:
     """Response shape of the settings row. Pure mapping."""
     return s.SettingsOut(
         allow_negative_stock=row.allow_negative_stock, ageing_buckets=row.ageing_buckets, lock_date=row.lock_date,
-        fiscal_year_start_month=row.fiscal_year_start_month,
+        fiscal_year_start_month=row.fiscal_year_start_month, print_logo=row.print_logo,
+        print_header=row.print_header, print_footer=row.print_footer, print_accent=row.print_accent,
     )  # fmt: skip
 
 
@@ -647,11 +648,13 @@ async def get_settings(books: Books) -> s.SettingsOut:
 
 
 async def update_settings(books: Books, patch: s.SettingsPatch) -> s.SettingsOut:
-    """PATCH: only the fields the caller sent change; `lockDate: null` clears the lock."""
+    """PATCH: only the fields the caller sent change; `null` clears the lock date or a print branding field."""
     m = Meter(ACC_SETUP.METER_SETTINGS_UPDATE)
     try:
         values = {
-            k: getattr(patch, k) for k in patch.model_fields_set if getattr(patch, k) is not None or k == COL.LOCK_DATE
+            k: getattr(patch, k)
+            for k in patch.model_fields_set
+            if getattr(patch, k) is not None or k in ACC_SETUP.CLEARABLE
         }
         buckets = patch.ageing_buckets
         if buckets is not None and (

@@ -9,6 +9,8 @@ import { Tabs } from '@/components/ui/Tabs';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
+import { Pagination } from '@/components/ui/Pagination';
+import { usePagedRows } from '@/hooks/usePagedRows';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Dialog } from '@/components/ui/Dialog';
 import { Badge } from '@/components/ui/Badge';
@@ -391,6 +393,8 @@ function Reconciliation() {
 
   const unticked = lines.filter((l) => !l.clearedOn).map((l) => l.entryId);
   const ticked = lines.filter((l) => l.clearedOn && l.docType !== 'OPENING').map((l) => l.entryId);
+  // Tick all / untick all still act on every line, not just the page on screen.
+  const paged = usePagedRows(lines);
 
   if (!banks.length) {
     return <Card><CardBody><p className="text-center text-sm text-surface-400">Add a bank account to reconcile it with a statement.</p></CardBody></Card>;
@@ -436,9 +440,10 @@ function Reconciliation() {
                 </thead>
                 <tbody className="divide-y divide-surface-100">
                   {lines.length === 0 && <tr><td colSpan={6} className="px-4 py-6 text-center text-surface-400">Nothing to reconcile up to {formatDate(statementDate)}</td></tr>}
-                  {lines.map((l) => <ReconLine key={l.entryId} line={l} disabled={setCleared.isPending || l.docType === 'OPENING'} onToggle={(checked) => mark([l.entryId], checked)} />)}
+                  {paged.pageRows.map((l) => <ReconLine key={l.entryId} line={l} disabled={setCleared.isPending || l.docType === 'OPENING'} onToggle={(checked) => mark([l.entryId], checked)} />)}
                 </tbody>
               </table>
+              <Pagination {...paged.pagination} />
             </div>
           )}
         </Card>

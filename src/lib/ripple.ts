@@ -26,6 +26,7 @@ function onPointerDown(e: PointerEvent) {
 
   const style = getComputedStyle(el);
   const overlay = document.createElement('span');
+  overlay.dataset.ripple = '';
   Object.assign(overlay.style, {
     position: 'fixed',
     left: `${rect.left}px`,
@@ -65,10 +66,19 @@ function onPointerDown(e: PointerEvent) {
   animation.oncancel = () => overlay.remove();
 }
 
+/**
+ * The print dialog freezes the page, so a ripple still running would stay stuck over the button (and could
+ * reach the paper). Drop every ripple the moment printing starts.
+ */
+function clearRipples() {
+  document.querySelectorAll('[data-ripple]').forEach((overlay) => overlay.remove());
+}
+
 let installed = false;
 
 export function installClickRipple() {
   if (installed) return;
   installed = true;
   document.addEventListener('pointerdown', onPointerDown, { passive: true });
+  window.addEventListener('beforeprint', clearRipples);
 }

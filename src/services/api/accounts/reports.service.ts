@@ -2,7 +2,7 @@ import type { Account } from '@/types/accounts';
 import type { Fils, Qty } from '@/lib/money';
 import { get } from '../http';
 import { nullToUndefined, optFils, toFils, toQty } from './convert';
-import type { AccountsDashboard, AgeingReport, AgeingRow, AnalysisRow, BalanceSheet, JobCostingRow, ProfitAndLoss, ReportSection, StockReportRow } from '@/types/accounts';
+import type { AccountsDashboard, AgeingReport, AgeingRow, AnalysisRow, BalanceSheet, JobCostingDetail, JobCostingLine, JobCostingRow, ProfitAndLoss, ReportSection, StockReportRow } from '@/types/accounts';
 
 /** Reports and the dashboard over HTTP. */
 
@@ -20,6 +20,14 @@ const toSection = (s: ApiSection): ReportSection => ({
   label: s.label,
   rows: s.rows.map((r) => nullToUndefined({ account: nullToUndefined(r.account), group: r.group, amount: toFils(r.amount) }) as ReportSection['rows'][number]),
   total: toFils(s.total),
+});
+
+type JobMoney = 'quoted' | 'revenue' | 'materials' | 'issued' | 'otherCosts' | 'profit';
+type ApiJobRow = Omit<JobCostingRow, JobMoney> & Record<JobMoney, string>;
+
+const toJobRow = (r: ApiJobRow): JobCostingRow => ({
+  ...r, quoted: toFils(r.quoted), revenue: toFils(r.revenue), materials: toFils(r.materials), issued: toFils(r.issued),
+  otherCosts: toFils(r.otherCosts), profit: toFils(r.profit),
 });
 
 export const reportsService = {
@@ -72,8 +80,13 @@ export const reportsService = {
   },
 
   async jobCosting(): Promise<JobCostingRow[]> {
-    const rows = await get<Array<Omit<JobCostingRow, 'quoted' | 'revenue' | 'materials' | 'otherCosts' | 'profit'> & Record<'quoted' | 'revenue' | 'materials' | 'otherCosts' | 'profit', string>>>(`${BASE}/reports/job-costing`);
-    return rows.map((r) => ({ ...r, quoted: toFils(r.quoted), revenue: toFils(r.revenue), materials: toFils(r.materials), otherCosts: toFils(r.otherCosts), profit: toFils(r.profit) }));
+    return (await get<ApiJobRow[]>(`${BASE}/reports/job-costing`)).map(toJobRow);
+  },
+
+  /** One job's summary and every revenue / cost line behind it. */
+  async jobDetail(jobId: string): Promise<JobCostingDetail> {
+    const raw = await get<{ job: ApiJobRow; lines: Array<Omit<JobCostingLine, 'amount'> & { amount: string }> }>(`${BASE}/reports/job-costing/${jobId}`);
+    return { job: toJobRow(raw.job), lines: raw.lines.map((l) => nullToUndefined({ ...l, amount: toFils(l.amount) }) as JobCostingLine) };
   },
 
   async stock(p: { from: string; to: string }): Promise<StockReportRow[]> {

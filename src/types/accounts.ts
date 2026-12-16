@@ -57,6 +57,7 @@ export type DocType =
   | 'JOURNAL'
   | 'CONTRA'
   | 'STOCK_ADJUSTMENT'
+  | 'MATERIAL_ISSUE'
   | 'OPENING';
 
 export interface NumberSeries {
@@ -75,7 +76,18 @@ export interface AccountsSettings {
   /** Postings dated on or before this date are rejected. */
   lockDate?: string;
   fiscalYearStartMonth: number;
+  /** Print branding, all optional. The logo is an image data URL. */
+  printLogo?: string;
+  /** Line under the company name in the document header, e.g. a tagline. */
+  printHeader?: string;
+  /** Text at the foot of every document, e.g. bank details. */
+  printFooter?: string;
+  /** Brand colour of the document template, #RRGGBB. */
+  printAccent?: string;
 }
+
+/** The print branding part of the settings. */
+export type PrintBranding = Pick<AccountsSettings, 'printLogo' | 'printHeader' | 'printFooter' | 'printAccent'>;
 
 // ── Parties & masters ───────────────────────────────────────────────────────
 
@@ -403,6 +415,35 @@ export interface StockAdjustment {
   cancelReason?: string;
 }
 
+/** Stock sent from the store to a job without being billed (clamps, screws and other accessories). */
+/** A stock item (left the store at average cost) or a custom item typed on the issue (no item id or code). */
+export interface MaterialIssueLine extends Omit<StockAdjustmentLine, 'itemId' | 'itemCode' | 'nameAr'> {
+  itemId?: string;
+  itemCode?: string;
+  nameAr?: string;
+  custom: boolean;
+}
+
+export interface MaterialIssue {
+  id: string;
+  number: string;
+  date: string;
+  jobId: string;
+  /** Technician / team who took the material. */
+  issuedTo?: string;
+  notes?: string;
+  /** Account credited for custom lines (absent when every line is a stock item). */
+  costAccountId?: string;
+  lines: MaterialIssueLine[];
+  /** Cost charged to the job. */
+  total: Fils;
+  status: DocStatus;
+  createdAt: string;
+  createdBy: string;
+  cancelledAt?: string;
+  cancelReason?: string;
+}
+
 // ── Line inputs (what the forms send) ───────────────────────────────────────
 
 export interface JournalVoucherInput {
@@ -440,6 +481,17 @@ export interface StockAdjustmentInput {
   notes?: string;
   /** `qty` is the change (negative to remove). `unitCost` applies to additions; default is the average cost. */
   lines: Array<{ itemId: string; qty: Qty; unitCost?: Fils }>;
+}
+
+export interface MaterialIssueInput {
+  date: string;
+  jobId: string;
+  issuedTo?: string;
+  notes?: string;
+  /** Account to charge custom lines from; the server defaults to Direct Job Expenses. */
+  costAccountId?: string;
+  /** A stock item (itemId) or a custom item (description, uom and unitCost or value). */
+  lines: Array<{ itemId?: string; description?: string; uom?: string; qty: Qty; unitCost?: Fils; value?: Fils }>;
 }
 
 export type PurchaseOrderStatus = 'DRAFT' | 'SENT' | 'CONVERTED' | 'CANCELLED';
@@ -749,9 +801,32 @@ export interface JobCostingRow {
   /** Quotations that were not rejected. */
   quoted: Fils;
   revenue: Fils;
+  /** Average cost of the goods on the job's invoices. */
   materials: Fils;
+  /** Accessories and consumables issued from the store to the job (material issues). */
+  issued: Fils;
+  /** Bills, expenses and journals tagged to the job. */
   otherCosts: Fils;
   profit: Fils;
+}
+
+export type JobLineCategory = 'REVENUE' | 'MATERIALS' | 'ISSUED' | 'OTHER';
+
+export interface JobCostingLine {
+  date: string;
+  number: string;
+  docType: string;
+  sourceId: string;
+  accountCode: string;
+  accountName: string;
+  memo?: string;
+  category: JobLineCategory;
+  amount: Fils;
+}
+
+export interface JobCostingDetail {
+  job: JobCostingRow;
+  lines: JobCostingLine[];
 }
 
 export interface StockReportRow {

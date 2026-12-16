@@ -13,6 +13,7 @@ import { ShiftsPage } from '@/features/shifts/pages/ShiftsPage';
 import { HolidaysPage } from '@/features/holidays/pages/HolidaysPage';
 import { DepartmentsPage } from './DepartmentsPage';
 import { BranchProfileCard } from '../components/BranchProfileCard';
+import { CompanyProfileCard } from '../components/CompanyProfileCard';
 import { BrandingCard } from '../components/BrandingCard';
 import { AttendanceSettingsCard } from '../components/AttendanceSettingsCard';
 import { useFeatureAccess } from '@/features/modules/hooks/useModules';
@@ -60,6 +61,7 @@ export function ConfigurationPage() {
       {/* ── Company ─────────────────────────────────────────────── */}
       {activeTab === 'company' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {role === 'ADMIN' && <CompanyProfileCard />}
           <BranchProfileCard />
           <BrandingCard />
         </div>

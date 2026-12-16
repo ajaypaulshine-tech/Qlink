@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { companyService } from '@/services';
-import type { CreateCompanyPayload, CreateSubCompanyPayload } from '@/types/company';
+import type { CompanyProfilePayload, CreateCompanyPayload, CreateSubCompanyPayload } from '@/types/company';
 import type { PaginationParams, FilterParams } from '@/types/common';
 
 export const companyKeys = {
@@ -81,6 +81,14 @@ export function useCreateSubCompany() {
   return useMutation({
     mutationFn: (payload: CreateSubCompanyPayload) => companyService.createSubCompany(payload),
     onSuccess: () => { qc.invalidateQueries({ queryKey: companyKeys.subCompanies }); },
+  });
+}
+
+export function useUpdateCompanyProfile() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: CompanyProfilePayload }) => companyService.updateCompanyProfile(id, payload),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: companyKeys.all }); },
   });
 }
 

@@ -49,11 +49,11 @@ export function AppLayout({ navItems, roleName, contextLabel }: AppLayoutProps) 
   }, []);
 
   return (
-    <div className="flex h-screen overflow-hidden bg-surface-50">
-      <TopProgressBar active={loading} />
-      <Sidebar navItems={shownNav} roleName={roleName} />
-      <div className="relative flex flex-col flex-1 min-w-0 overflow-hidden">
-        <Topbar contextLabel={contextLabel} onSearch={() => setSearchOpen(true)} />
+    <div className="flex h-screen overflow-hidden bg-surface-50 print:block print:h-auto print:overflow-visible print:bg-white">
+      <div className="print:hidden"><TopProgressBar active={loading} /></div>
+      <div className="contents print:hidden"><Sidebar navItems={shownNav} roleName={roleName} /></div>
+      <div className="relative flex flex-col flex-1 min-w-0 overflow-hidden print:block print:overflow-visible">
+        <div className="flex-shrink-0 print:hidden"><Topbar contextLabel={contextLabel} onSearch={() => setSearchOpen(true)} /></div>
         {showLoader && (
           <div className="absolute inset-x-0 bottom-0 top-16 z-20 grid place-items-center bg-surface-50 animate-fade-in" role="status" aria-live="polite" aria-label="Loading page">
             <div className="flex flex-col items-center gap-4">
@@ -62,8 +62,8 @@ export function AppLayout({ navItems, roleName, contextLabel }: AppLayoutProps) 
             </div>
           </div>
         )}
-        <main key={scopeKey} ref={mainRef} className="app-canvas flex-1 overflow-y-auto scrollbar-thin">
-          <div className="mx-auto w-full max-w-[1600px]">
+        <main key={scopeKey} ref={mainRef} className="app-canvas flex-1 overflow-y-auto scrollbar-thin print:overflow-visible print:bg-white">
+          <div className="mx-auto w-full max-w-[1600px] print:max-w-none">
             <Outlet />
           </div>
         </main>

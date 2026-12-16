@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { Pagination } from '@/components/ui/Pagination';
+import { usePagedRows } from '@/hooks/usePagedRows';
 import { AlertTriangle, CheckCircle2, Download, Upload } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -274,6 +276,7 @@ export function DataImportPanel() {
   const [rows, setRows] = useState<ImportRow[] | null>(null);
   const [result, setResult] = useState<ImportCheck | null>(null);
   const [fileKey, setFileKey] = useState(0);
+  const preview = usePagedRows(rows ?? []);
 
   const step = STEPS.find((s) => s.kind === active) ?? STEPS[0]!;
   const stepNo = STEPS.indexOf(step) + 1;
@@ -492,7 +495,9 @@ export function DataImportPanel() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-surface-100">
-                      {rows.map((row, i) => {
+                      {preview.pageRows.map((row, n) => {
+                        // `i` is the row's place in the whole file, which the check result and row number use.
+                        const i = preview.start + n;
                         const rc = result.rows.find((r) => r.index === i);
                         const errors = rc?.errors ?? [];
                         return (
@@ -520,6 +525,7 @@ export function DataImportPanel() {
                     </tbody>
                   </table>
                 </div>
+                <Pagination {...preview.pagination} />
               </Card>
             )}
           </>

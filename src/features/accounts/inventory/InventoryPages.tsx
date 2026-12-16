@@ -25,12 +25,14 @@ import { ArabicText, DecimalInput, DocStatus, Kwd, QtyText } from '../components
 import { ACC, Field } from '../components/shared';
 import { sourcePath } from '../components/paths';
 import { AdjustmentList } from './AdjustmentPages';
+import { MaterialIssueList } from './MaterialIssuePages';
 
 const ARABIC = /[؀-ۿ]/;
 
 const TABS = [
   { id: 'items', label: 'Items' },
   { id: 'adjustments', label: 'Stock Adjustments' },
+  { id: 'issues', label: 'Material Issues' },
 ];
 
 /** Item master with live stock and valuation (BR-INV-01), and stock adjustments (BR-INV-02). */
@@ -64,9 +66,11 @@ export function InventoryPage() {
         breadcrumbs={[{ label: 'Accounts' }, { label: 'Inventory' }]}
         action={canManage && (tab === 'adjustments'
           ? <Button leftIcon={<Plus className="h-4 w-4" />} onClick={() => navigate(`${ACC}/inventory/adjustments/new`)}>New adjustment</Button>
-          : <Button leftIcon={<Plus className="h-4 w-4" />} onClick={() => setDialog({ open: true })}>New item</Button>)} />
+          : tab === 'issues'
+            ? <Button leftIcon={<Plus className="h-4 w-4" />} onClick={() => navigate(`${ACC}/inventory/issues/new`)}>Issue to job</Button>
+            : <Button leftIcon={<Plus className="h-4 w-4" />} onClick={() => setDialog({ open: true })}>New item</Button>)} />
       <Tabs tabs={TABS} activeTab={tab} onChange={(t) => navigate(`${ACC}/inventory/${t}`, { replace: true })} />
-      {tab === 'adjustments' ? <AdjustmentList /> : <>
+      {tab === 'adjustments' ? <AdjustmentList /> : tab === 'issues' ? <MaterialIssueList /> : <>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatCard title="Stock items" value={stock.length} />
         <StatCard title="Items out of stock" value={stock.filter((i) => i.stockQty <= 0).length} />

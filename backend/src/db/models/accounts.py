@@ -26,6 +26,10 @@ class AccSettings(Entity):
     ageing_buckets: list[int] = Field(default_factory=lambda: list(ACCOUNTS.DEFAULT_AGEING_BUCKETS))
     lock_date: dt.date | None = None
     fiscal_year_start_month: int = 1
+    print_logo: str | None = None
+    print_header: str | None = None
+    print_footer: str | None = None
+    print_accent: str | None = None
     created_by: str | None = None
     creation_date: dt.datetime | None = None
 
@@ -679,6 +683,50 @@ class AccStockAdjustment(Entity):
     status: str = ACCOUNTS.POSTED
     cancelled_at: dt.datetime | None = None
     cancel_reason: str | None = None
+    created_by: str | None = None
+    creation_date: dt.datetime | None = None
+
+
+class AccMaterialIssue(Entity):
+    """Material issued from stock to a job."""
+
+    has_view: ClassVar[bool] = False
+    table: ClassVar[str | None] = ACC_TABLES.MATERIAL_ISSUE
+
+    id: str
+    company_id: str
+    number: str
+    doc_date: dt.date
+    job_id: str
+    issued_to: str | None = None
+    notes: str | None = None
+    cost_account_id: str | None = None
+    total: Decimal = Decimal(0)
+    status: str = ACCOUNTS.POSTED
+    cancelled_at: dt.datetime | None = None
+    cancel_reason: str | None = None
+    created_by: str | None = None
+    creation_date: dt.datetime | None = None
+
+
+class AccMaterialIssueLine(Entity):
+    """Material issue lines."""
+
+    has_view: ClassVar[bool] = False
+    table: ClassVar[str | None] = ACC_TABLES.MATERIAL_ISSUE_LINE
+
+    id: str
+    company_id: str
+    material_issue_id: str
+    line_no: int
+    item_id: str | None = None
+    item_code: str | None = None
+    name_en: str
+    name_ar: str | None = None
+    uom: str
+    qty: Decimal
+    unit_cost: Decimal
+    value: Decimal
     created_by: str | None = None
     creation_date: dt.datetime | None = None
 

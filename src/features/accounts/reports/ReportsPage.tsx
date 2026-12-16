@@ -1,5 +1,5 @@
 import { Fragment, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Download, Printer } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
 import { Tabs } from '@/components/ui/Tabs';
@@ -10,11 +10,16 @@ import { Select } from '@/components/ui/Select';
 import { Badge } from '@/components/ui/Badge';
 import { TableSkeleton } from '@/components/ui/Skeleton';
 import { ErrorState } from '@/components/feedback/ErrorState';
+import { Pagination } from '@/components/ui/Pagination';
+import { usePagedRows } from '@/hooks/usePagedRows';
 import { marginPercent, sumFils, toKwdString, type Fils } from '@/lib/money';
 import { cn } from '@/lib/utils';
+import { useAuthStore } from '@/store/authStore';
 import { formatDate, todayISO } from '@/utils/date';
 import type { ReportSection } from '@/services/accounts';
-import { useAgeing, useAnalysis, useBalanceSheet, useJobCosting, useProfitAndLoss, useStockReport } from '../hooks/useAccounts';
+import type { DocType, JobLineCategory } from '@/types/accounts';
+import { useAgeing, useAnalysis, useBalanceSheet, useJobCosting, useJobCostingDetail, useProfitAndLoss, useStockReport } from '../hooks/useAccounts';
+import { sourcePath } from '../components/paths';
 import { useAccountsAccess } from '../hooks/useAccountsAccess';
 import { ArabicText, DocStatus, Kwd, QtyText } from '../components/Money';
 import { ACC } from '../components/shared';
@@ -41,7 +46,7 @@ export function AccountsReportsPage() {
   const navigate = useNavigate();
 
   return (
-    <div className="page-container">
+    <div className="page-container print:space-y-0 print:p-0">
       <PageHeader
         title="Reports"
         subtitle="Financial statements and business reports in KWD"
@@ -67,20 +72,33 @@ export function AccountsReportsPage() {
 function ReportCard({
   title,
   subtitle,
+  printSubtitle = subtitle,
   controls,
   onExport,
   children,
 }: {
   title: string;
   subtitle?: string;
+  /** What the printed heading says under the title, when the on-screen subtitle is a help text. */
+  printSubtitle?: string;
   controls?: React.ReactNode;
   onExport?: () => void;
   children: React.ReactNode;
 }) {
+  const companyName = useAuthStore((s) => s.user?.companyName);
   return (
-    <Card className="print:border-0 print:shadow-none">
+    <Card className="report-print print:rounded-none print:border-0 print:shadow-none">
+      {/* On paper every report gets the same plain heading: company, report name, period and print date. */}
+      <div className="hidden print:mb-4 print:flex print:items-end print:justify-between print:gap-6 print:border-b-2 print:border-surface-900 print:pb-3">
+        <div className="min-w-0">
+          {companyName && <p className="text-base font-bold uppercase tracking-wide text-surface-900">{companyName}</p>}
+          <h2 className="mt-0.5 text-lg font-semibold text-surface-900">{title}</h2>
+          {printSubtitle && <p className="text-xs text-surface-600">{printSubtitle}</p>}
+        </div>
+        <p className="shrink-0 text-xs text-surface-600">Printed {formatDate(todayISO())} · Amounts in KWD</p>
+      </div>
       {/* Title with export and print on one row; filters in their own row below. */}
-      <div className="card-header space-y-4">
+      <div className="card-header space-y-4 print:hidden">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h3 className="font-semibold text-surface-900">{title}</h3>
@@ -280,6 +298,7 @@ function AgeingReportView() {
   const [asOf, setAsOf] = useState(todayISO);
   const { data, isLoading, error, refetch } = useAgeing({ side, asOf });
   const labels = data?.bucketLabels ?? [];
+  const paged = usePagedRows(data?.rows ?? []);
   const partyPath = (id: string) => (side === 'customers' ? `${ACC}/sales/customers/${id}` : `${ACC}/purchases/vendors/${id}`);
 
   const onExport = data && (() =>
@@ -325,8 +344,8 @@ function AgeingReportView() {
               </tr>
             </thead>
             <tbody className="divide-y divide-surface-100">
-              {data.rows.map((r) => (
-                <tr key={r.partyId} className="cursor-pointer hover:bg-surface-50" onClick={() => navigate(partyPath(r.partyId))}>
+              {data.rows.map((r, i) => (
+                <tr key={r.partyId} className={cn('cursor-pointer hover:bg-surface-50', paged.rowClass(i))} onClick={() => navigate(partyPath(r.partyId))}>
                   <td className={cn(TD, 'whitespace-nowrap font-mono text-xs text-surface-500')}>{r.code}</td>
                   <td className={cn(TD, 'min-w-[180px] font-medium')}>{r.name}</td>
                   <td className={cn(TD, 'hidden whitespace-nowrap text-surface-500 2xl:table-cell')}>{r.phone}</td>
@@ -350,6 +369,7 @@ function AgeingReportView() {
               </tr>
             </tfoot>
           </table>
+          <Pagination {...paged.pagination} />
         </div>
       )}
       <p className="px-4 py-3 text-xs text-surface-500">
@@ -362,58 +382,65 @@ function AgeingReportView() {
 // ── Job costing ──────────────────────────────────────────────────────────────
 
 function JobCostingReport() {
+  const [params, setParams] = useSearchParams();
+  const jobId = params.get('job') ?? '';
   const { data, isLoading, error, refetch } = useJobCosting();
+  const paged = usePagedRows(data ?? []);
+  if (jobId) return <JobCostingDetailView jobId={jobId} onBack={() => setParams({}, { replace: true })} />;
   const rows = data ?? [];
   const total = (pick: (r: (typeof rows)[number]) => Fils) => sumFils(rows.map(pick));
   const totals = {
     quoted: total((r) => r.quoted),
     revenue: total((r) => r.revenue),
     materials: total((r) => r.materials),
+    issued: total((r) => r.issued),
     otherCosts: total((r) => r.otherCosts),
     profit: total((r) => r.profit),
   };
 
   const onExport = data && (() =>
     downloadCsv('job-costing', [
-      ['Job', 'Name', 'Customer', 'Status', 'Quoted', 'Revenue', 'Materials', 'Other costs', 'Profit', 'Margin %'],
+      ['Job', 'Name', 'Customer', 'Status', 'Quoted', 'Invoiced', 'Materials sold', 'Accessories issued', 'Other costs', 'Profit', 'Margin %'],
       ...rows.map((r) => [
-        r.code, r.name, r.customerName, r.status, toKwdString(r.quoted), toKwdString(r.revenue),
-        toKwdString(r.materials), toKwdString(r.otherCosts), toKwdString(r.profit), marginPercent(r.profit, r.revenue),
+        r.code, r.name, r.customerName, r.status, toKwdString(r.quoted), toKwdString(r.revenue), toKwdString(r.materials),
+        toKwdString(r.issued), toKwdString(r.otherCosts), toKwdString(r.profit), marginPercent(r.profit, r.revenue),
       ]),
-      ['Total', '', '', '', toKwdString(totals.quoted), toKwdString(totals.revenue), toKwdString(totals.materials), toKwdString(totals.otherCosts), toKwdString(totals.profit), marginPercent(totals.profit, totals.revenue)],
+      ['Total', '', '', '', toKwdString(totals.quoted), toKwdString(totals.revenue), toKwdString(totals.materials), toKwdString(totals.issued),
+        toKwdString(totals.otherCosts), toKwdString(totals.profit), marginPercent(totals.profit, totals.revenue)],
     ]));
 
   return (
-    <ReportCard title="Job Costing" subtitle="Revenue and costs booked against each job" onExport={onExport}>
+    <ReportCard title="Job Costing" subtitle="What each job was invoiced against everything it cost: materials sold, accessories issued from the store, and other expenses. Select a job to see every line." printSubtitle="All jobs to date" onExport={onExport}>
       {isLoading ? <Loading /> : error || !data ? <Failed error={error} onRetry={refetch} /> : rows.length === 0 ? (
         <Empty>No jobs yet. Costs and revenue appear here once documents are tagged to a job.</Empty>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1000px] text-sm tabular-nums">
+          <table className="w-full min-w-[900px] text-sm tabular-nums">
             <thead className={THEAD}>
               <tr>
                 <th className={TH}>Job</th>
-                <th className={TH}>Name</th>
-                <th className={TH}>Customer</th>
                 <th className={TH}>Status</th>
                 <th className={cn(TH, 'text-right')}>Quoted</th>
-                <th className={cn(TH, 'text-right')}>Revenue</th>
-                <th className={cn(TH, 'text-right')}>Materials</th>
-                <th className={cn(TH, 'text-right')}>Other costs</th>
+                <th className={cn(TH, 'text-right')}>Invoiced</th>
+                <th className={cn(TH, 'text-right')} title="Materials sold: average cost of the goods on the job's invoices">Materials</th>
+                <th className={cn(TH, 'text-right')} title="Accessories issued: clamps, screws and other items issued from the store, not billed separately">Accessories</th>
+                <th className={cn(TH, 'text-right')} title="Bills, expenses and journals tagged to the job">Other costs</th>
                 <th className={cn(TH, 'text-right')}>Profit</th>
                 <th className={cn(TH, 'text-right')}>Margin %</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-surface-100">
-              {rows.map((r) => (
-                <tr key={r.jobId}>
-                  <td className={cn(TD, 'whitespace-nowrap font-mono text-xs text-surface-500')}>{r.code}</td>
-                  <td className={cn(TD, 'font-medium')}>{r.name}</td>
-                  <td className={TD}>{r.customerName}</td>
+              {rows.map((r, i) => (
+                <tr key={r.jobId} className={cn('cursor-pointer hover:bg-surface-50', paged.rowClass(i))} onClick={() => setParams({ job: r.jobId })}>
+                  <td className={cn(TD, 'min-w-[220px]')}>
+                    <p className="font-medium text-brand-600"><span className="mr-1.5 font-mono text-xs text-surface-500">{r.code}</span>{r.name}</p>
+                    {r.customerName && <p className="text-xs text-surface-500">{r.customerName}</p>}
+                  </td>
                   <td className={TD}><DocStatus status={r.status} /></td>
                   <td className={cn(TD, 'text-right')}><Kwd value={r.quoted} muted /></td>
                   <td className={cn(TD, 'text-right')}><Kwd value={r.revenue} muted /></td>
                   <td className={cn(TD, 'text-right')}><Kwd value={r.materials} muted /></td>
+                  <td className={cn(TD, 'text-right')}><Kwd value={r.issued} muted /></td>
                   <td className={cn(TD, 'text-right')}><Kwd value={r.otherCosts} muted /></td>
                   <td className={cn(TD, 'text-right font-semibold')}><Kwd value={r.profit} /></td>
                   <td className={cn(TD, 'text-right')}>{marginPercent(r.profit, r.revenue)}</td>
@@ -422,16 +449,118 @@ function JobCostingReport() {
             </tbody>
             <tfoot>
               <tr className="bg-surface-50 font-semibold">
-                <td className={TH} colSpan={4}>Total</td>
+                <td className={TH} colSpan={2}>Total</td>
                 <td className={cn(TH, 'text-right')}><Kwd value={totals.quoted} /></td>
                 <td className={cn(TH, 'text-right')}><Kwd value={totals.revenue} /></td>
                 <td className={cn(TH, 'text-right')}><Kwd value={totals.materials} /></td>
+                <td className={cn(TH, 'text-right')}><Kwd value={totals.issued} /></td>
                 <td className={cn(TH, 'text-right')}><Kwd value={totals.otherCosts} /></td>
                 <td className={cn(TH, 'text-right')}><Kwd value={totals.profit} code /></td>
                 <td className={cn(TH, 'text-right')}>{marginPercent(totals.profit, totals.revenue)}</td>
               </tr>
             </tfoot>
           </table>
+          <Pagination {...paged.pagination} />
+        </div>
+      )}
+    </ReportCard>
+  );
+}
+
+const JOB_SECTIONS: Array<{ category: JobLineCategory; title: string; hint: string; sign: '' | '-' }> = [
+  { category: 'REVENUE', title: 'Invoiced', hint: 'Sales invoices (net of discounts and returns)', sign: '' },
+  { category: 'MATERIALS', title: 'Materials sold', hint: 'Average cost of the goods on those invoices', sign: '-' },
+  { category: 'ISSUED', title: 'Accessories issued', hint: 'Clamps, screws and other items issued from the store, not billed separately', sign: '-' },
+  { category: 'OTHER', title: 'Other costs', hint: 'Bills, expenses and journals tagged to the job', sign: '-' },
+];
+
+/** One job: invoices against every cost, line by line, adding up to the summary row. */
+function JobCostingDetailView({ jobId, onBack }: { jobId: string; onBack: () => void }) {
+  const navigate = useNavigate();
+  const { canManage } = useAccountsAccess();
+  const { data, isLoading, error, refetch } = useJobCostingDetail(jobId);
+  const job = data?.job;
+  const amountOf = (c: JobLineCategory) => (c === 'REVENUE' ? job?.revenue : c === 'MATERIALS' ? job?.materials : c === 'ISSUED' ? job?.issued : job?.otherCosts) ?? 0;
+
+  const onExport = data && (() =>
+    downloadCsv(`job-costing-${data.job.code}`, [
+      ['Section', 'Date', 'Document', 'Account', 'Detail', 'Amount'],
+      ...data.lines.map((l) => [JOB_SECTIONS.find((s) => s.category === l.category)?.title ?? l.category, l.date, l.number, `${l.accountCode} ${l.accountName}`, l.memo ?? '', toKwdString(l.amount)]),
+      ['Profit', '', '', '', '', toKwdString(data.job.profit)],
+    ]));
+
+  return (
+    <ReportCard
+      title={job ? `${job.code} · ${job.name}` : 'Job costing'}
+      subtitle={job ? `${job.customerName || 'No customer'} · quoted ${toKwdString(job.quoted)} KWD` : undefined}
+      onExport={onExport}
+      controls={
+        <div className="flex flex-wrap gap-2 print:hidden">
+          <Button variant="outline" size="sm" onClick={onBack}>All jobs</Button>
+          {canManage && job?.status === 'OPEN' && (
+            <Button variant="outline" size="sm" onClick={() => navigate(`${ACC}/inventory/issues/new?job=${jobId}`)}>Issue material to this job</Button>
+          )}
+        </div>
+      }>
+      {isLoading ? <Loading /> : error || !data || !job ? <Failed error={error} onRetry={refetch} /> : (
+        <div className="space-y-6 px-4 pb-5 pt-1">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+            {JOB_SECTIONS.map((s) => (
+              <div key={s.category} className="rounded-lg border border-surface-200 px-3 py-2.5">
+                <p className="text-xs text-surface-500">{s.title}</p>
+                <p className="mt-0.5 font-semibold tabular-nums text-surface-900">{amountOf(s.category) ? s.sign : ''}<Kwd value={amountOf(s.category)} /></p>
+              </div>
+            ))}
+            <div className="rounded-lg border border-brand-200 bg-brand-50 px-3 py-2.5">
+              <p className="text-xs text-brand-700">Profit · {marginPercent(job.profit, job.revenue)}</p>
+              <p className="mt-0.5 font-bold tabular-nums text-surface-900"><Kwd value={job.profit} code /></p>
+            </div>
+          </div>
+
+          {JOB_SECTIONS.map((s) => {
+            const lines = data.lines.filter((l) => l.category === s.category);
+            return (
+              <section key={s.category}>
+                <div className="mb-1.5 flex items-baseline justify-between gap-4">
+                  <h3 className="text-sm font-semibold text-surface-900">{s.title}</h3>
+                  <p className="text-xs text-surface-400">{s.hint}</p>
+                </div>
+                {lines.length === 0 ? (
+                  <p className="rounded-lg bg-surface-50 px-3 py-2 text-sm text-surface-400">
+                    {s.category === 'ISSUED' ? 'Nothing issued from the store to this job yet.' : 'None.'}
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto rounded-lg border border-surface-200">
+                    <table className="w-full min-w-[720px] text-sm tabular-nums">
+                      <thead className={THEAD}>
+                        <tr><th className={TH}>Date</th><th className={TH}>Document</th><th className={TH}>Account</th><th className={TH}>Detail</th><th className={cn(TH, 'text-right')}>Amount</th></tr>
+                      </thead>
+                      <tbody className="divide-y divide-surface-100">
+                        {lines.map((l, i) => {
+                          const to = sourcePath(l.docType as DocType, l.sourceId);
+                          return (
+                            <tr key={i} className={to ? 'cursor-pointer hover:bg-surface-50' : undefined} onClick={to ? () => navigate(to) : undefined}>
+                              <td className={cn(TD, 'whitespace-nowrap')}>{formatDate(l.date)}</td>
+                              <td className={cn(TD, 'whitespace-nowrap font-medium', to && 'text-brand-600')}>{l.number}</td>
+                              <td className={cn(TD, 'text-surface-500')}>{l.accountName}</td>
+                              <td className={TD}>{l.memo}</td>
+                              <td className={cn(TD, 'text-right')}><Kwd value={l.amount} /></td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                      <tfoot>
+                        <tr className="bg-surface-50 font-semibold">
+                          <td className={TH} colSpan={4}>Total {s.title.toLowerCase()}</td>
+                          <td className={cn(TH, 'text-right')}><Kwd value={amountOf(s.category)} /></td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                )}
+              </section>
+            );
+          })}
         </div>
       )}
     </ReportCard>
@@ -446,6 +575,7 @@ function StockReportView() {
   const [to, setTo] = useState(todayISO);
   const { data, isLoading, error, refetch } = useStockReport({ from, to });
   const rows = data ?? [];
+  const paged = usePagedRows(rows);
   const totalValue = sumFils(rows.map((r) => r.value));
 
   const onExport = data && (() =>
@@ -479,8 +609,8 @@ function StockReportView() {
               </tr>
             </thead>
             <tbody className="divide-y divide-surface-100">
-              {rows.map((r) => (
-                <tr key={r.itemId} className="cursor-pointer hover:bg-surface-50" onClick={() => navigate(`${ACC}/inventory/items/${r.itemId}`)}>
+              {rows.map((r, i) => (
+                <tr key={r.itemId} className={cn('cursor-pointer hover:bg-surface-50', paged.rowClass(i))} onClick={() => navigate(`${ACC}/inventory/items/${r.itemId}`)}>
                   <td className={cn(TD, 'whitespace-nowrap font-mono text-xs text-surface-500')}>{r.code}</td>
                   <td className={cn(TD, 'font-medium')}>{r.nameEn}</td>
                   <td className={cn(TD, 'text-right')}><ArabicText>{r.nameAr}</ArabicText></td>
@@ -500,6 +630,7 @@ function StockReportView() {
               </tr>
             </tfoot>
           </table>
+          <Pagination {...paged.pagination} />
         </div>
       )}
     </ReportCard>
@@ -521,6 +652,7 @@ function AnalysisReport() {
   const [to, setTo] = useState(todayISO);
   const { data, isLoading, error, refetch } = useAnalysis({ side, by, from, to });
   const rows = data ?? [];
+  const paged = usePagedRows(rows);
   const byItem = by === 'item';
   const showMargin = side === 'sales' && canSeeMargin;
   const partyLabel = side === 'sales' ? 'Customer' : 'Vendor';
@@ -582,8 +714,8 @@ function AnalysisReport() {
               </tr>
             </thead>
             <tbody className="divide-y divide-surface-100">
-              {rows.map((r) => (
-                <tr key={r.key}>
+              {rows.map((r, i) => (
+                <tr key={r.key} className={paged.rowClass(i)}>
                   <td className={cn(TD, 'font-medium')}>{r.label}</td>
                   <td className={cn(TD, 'font-mono text-xs text-surface-500')}>{r.sub}</td>
                   <td className={cn(TD, 'text-right')}>{r.count}</td>
@@ -613,6 +745,7 @@ function AnalysisReport() {
               </tr>
             </tfoot>
           </table>
+          <Pagination {...paged.pagination} />
         </div>
       )}
       <p className="px-4 py-3 text-xs text-surface-500">Net of credit notes / purchase returns. Imported opening documents are excluded.</p>

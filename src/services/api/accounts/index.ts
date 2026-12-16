@@ -3,7 +3,7 @@ export { quotationService, invoiceService, deliveryNoteService, creditNoteServic
 export { ledgerService } from './ledger.service';
 export { billService, purchaseOrderService, purchaseReturnService, vendorPaymentService } from './purchases.service';
 export { voucherService, bankingService, reconciliationService } from './banking.service';
-export { adjustmentService } from './adjustments.service';
+export { adjustmentService, materialIssueService } from './adjustments.service';
 export { creditService } from './credits.service';
 export { reportsService, dashboardAccountsService } from './reports.service';
 export { migrationService } from './migration.service';

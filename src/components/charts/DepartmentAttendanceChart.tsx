@@ -8,68 +8,53 @@ interface DepartmentAttendanceChartProps {
   data: DepartmentRow[];
 }
 
-/** One accent hue, shaded by attendance rate — a ranked list reads calmer in a single colour family than a rainbow per row. */
-function barColor(pct: number): string {
-  const alpha = 0.45 + (Math.max(0, Math.min(100, pct)) / 100) * 0.55;
-  return `rgb(var(--c-brand-600) / ${alpha.toFixed(2)})`;
-}
-
+/**
+ * Today's attendance per department as a table, best rate first: headcount, present, not in, and the rate with a
+ * small bar in one neutral colour (the length carries the value).
+ */
 export function DepartmentAttendanceChart({ data }: DepartmentAttendanceChartProps) {
   if (!data.length) {
-    return (
-      <p className="text-sm text-surface-400 text-center py-8">No department data available</p>
-    );
+    return <p className="px-5 py-8 text-center text-sm text-surface-400">No department data available</p>;
   }
 
-  // Sort by attendance rate descending
-  const sorted = [...data].sort((a, b) => {
-    const ra = a.total > 0 ? a.present / a.total : 0;
-    const rb = b.total > 0 ? b.present / b.total : 0;
-    return rb - ra;
-  });
+  const pct = (r: DepartmentRow) => (r.total > 0 ? Math.round((r.present / r.total) * 100) : 0);
+  const sorted = [...data].sort((a, b) => pct(b) - pct(a) || b.total - a.total);
+  const th = 'px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-surface-500';
 
   return (
-    <div className="space-y-3.5">
-      {sorted.map((row) => {
-        const pct = row.total > 0 ? Math.round((row.present / row.total) * 100) : 0;
-        const color = barColor(pct);
-
-        return (
-          <div key={row.dept}>
-            {/* Label row */}
-            <div className="flex items-center justify-between mb-1.5">
-              <div className="min-w-0">
-                <span className="text-sm font-medium text-surface-800 truncate">{row.dept}</span>
-              </div>
-              <div className="flex items-center gap-3 flex-shrink-0 ml-3">
-                <span className="text-xs text-surface-400">
-                  <span className="font-semibold text-surface-600">{row.present}</span>
-                  <span className="mx-1 text-surface-300">/</span>
-                  {row.total}
-                </span>
-                <span className="text-xs font-bold tabular-nums w-9 text-right text-surface-700">
-                  {pct}%
-                </span>
-              </div>
-            </div>
-
-            {/* Progress bar */}
-            <div className="h-2 bg-surface-100 rounded-full overflow-hidden">
-              <div
-                className="h-full rounded-full transition-all duration-500"
-                style={{ width: `${pct}%`, backgroundColor: color }}
-              />
-            </div>
-
-            {/* Absent indicator */}
-            {/* {absent > 0 && (
-              <p className="text-2xs text-danger-500 mt-1 font-medium">
-                {absent} absent
-              </p>
-            )} */}
-          </div>
-        );
-      })}
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[520px] text-sm tabular-nums">
+        <thead className="border-b border-surface-200 bg-surface-50">
+          <tr>
+            <th className={`${th} text-left`}>Department</th>
+            <th className={`${th} text-right`}>Headcount</th>
+            <th className={`${th} text-right`}>Present</th>
+            <th className={`${th} text-right`}>Not in</th>
+            <th className={`${th} w-[34%] text-left`}>Attendance</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-surface-100">
+          {sorted.map((row) => {
+            const rate = pct(row);
+            return (
+              <tr key={row.dept}>
+                <td className="px-5 py-3 font-medium text-surface-800">{row.dept}</td>
+                <td className="px-5 py-3 text-right text-surface-600">{row.total}</td>
+                <td className="px-5 py-3 text-right text-surface-900">{row.present}</td>
+                <td className="px-5 py-3 text-right text-surface-600">{Math.max(row.total - row.present, 0)}</td>
+                <td className="px-5 py-3">
+                  <div className="flex items-center gap-3">
+                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-100">
+                      <div className="h-full rounded-full bg-surface-500" style={{ width: `${rate}%` }} />
+                    </div>
+                    <span className="w-10 text-right font-semibold text-surface-900">{rate}%</span>
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </div>
   );
 }

@@ -5,6 +5,8 @@ import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { TableRowsSkeleton } from '@/components/ui/Skeleton';
+import { Pagination } from '@/components/ui/Pagination';
+import { usePagedRows } from '@/hooks/usePagedRows';
 import { PageLoader } from '@/components/feedback/PageLoader';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { formatDate, todayISO } from '@/utils/date';
@@ -25,6 +27,10 @@ export function CustomerStatementPage() {
   const { data, isLoading, error, refetch } = useCustomer(id);
   const ledger = useAccountLedger({ customerId: id, from, to }, !!id);
   const { data: open = [] } = useOpenInvoices(id);
+  const openPaged = usePagedRows(open);
+  const statement = usePagedRows(ledger.data?.rows ?? []);
+  // Past page 1 the first row carries the balance from the page before, so the running balance still reads.
+  const broughtForward = statement.start ? ledger.data?.rows[statement.start - 1]?.balance ?? 0 : ledger.data?.opening ?? 0;
 
   if (isLoading) return <PageLoader />;
   if (error || !data) return <div className="page-container"><ErrorState title="Customer not found" message={(error as Error | null)?.message} onRetry={refetch} /></div>;
@@ -66,13 +72,14 @@ export function CustomerStatementPage() {
         <CardHeader title="Open invoices" subtitle={`${open.length} unpaid`} />
         <CardBody className="divide-y divide-surface-100 py-0">
           {open.length === 0 && <p className="py-4 text-sm text-surface-400">Nothing outstanding.</p>}
-          {open.map((o) => (
+          {openPaged.pageRows.map((o) => (
             <button key={o.id} onClick={() => navigate(`${ACC}/sales/invoices/${o.id}`)} className="flex w-full items-center justify-between py-2.5 text-left text-sm hover:text-brand-600">
               <span><span className="font-medium">{o.number}</span> <span className="text-xs text-surface-400">due {formatDate(o.dueDate)}{o.daysOverdue ? `, ${o.daysOverdue} days overdue` : ''}</span></span>
               <Kwd value={o.balance} />
             </button>
           ))}
         </CardBody>
+        <Pagination {...openPaged.pagination} />
       </Card>
 
       <CreditsCard side="customer" partyId={id} />
@@ -90,9 +97,9 @@ export function CustomerStatementPage() {
               <tr><th className="px-4 py-2.5">Date</th><th className="px-4 py-2.5">Number</th><th className="px-4 py-2.5">Details</th><th className="px-4 py-2.5 text-right">Debit</th><th className="px-4 py-2.5 text-right">Credit</th><th className="px-4 py-2.5 text-right">Balance</th></tr>
             </thead>
             <tbody className="divide-y divide-surface-100">
-              <tr className="bg-surface-50/50"><td className="px-4 py-2" colSpan={5}>Opening balance on {formatDate(from)}</td><td className="px-4 py-2 text-right font-medium"><Kwd value={ledger.data?.opening ?? 0} /></td></tr>
+              <tr className="bg-surface-50/50"><td className="px-4 py-2" colSpan={5}>{statement.start ? 'Brought forward' : `Opening balance on ${formatDate(from)}`}</td><td className="px-4 py-2 text-right font-medium"><Kwd value={broughtForward} /></td></tr>
               {ledger.isLoading && <TableRowsSkeleton columns={6} />}
-              {ledger.data?.rows.map((r, i) => {
+              {statement.pageRows.map((r, i) => {
                 const to2 = sourcePath(r.docType, r.sourceId);
                 return (
                   <tr key={`${r.sourceId}-${i}`} className={to2 ? 'cursor-pointer hover:bg-surface-50' : ''} onClick={() => to2 && navigate(to2)}>
@@ -109,6 +116,7 @@ export function CustomerStatementPage() {
             <tfoot><tr className="bg-surface-50 font-semibold"><td className="px-4 py-2.5" colSpan={5}>Closing balance on {formatDate(to)}</td><td className="px-4 py-2.5 text-right"><Kwd value={ledger.data?.closing ?? 0} code /></td></tr></tfoot>
           </table>
         </div>
+        {!ledger.isLoading && <Pagination {...statement.pagination} />}
       </Card>
     </div>
   );

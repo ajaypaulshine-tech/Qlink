@@ -81,12 +81,17 @@ async def _store(device: dict, employee: Employee | None, applied: bool, item) -
         m.done()
 
 
-async def _near_duplicate(code: str, moment: dt.datetime, applied: bool) -> bool:
-    """True when the same employee already has a punch of the same kind within a minute of `moment` (counts once)."""
+async def _near_duplicate(device: dict, code: str, moment: dt.datetime, applied: bool) -> bool:
+    """True when the same employee already has a punch of the same kind within a minute of `moment` (counts once).
+
+    Employee codes repeat across companies (devices number users 1, 2, 3...), so only punches from the device's own
+    sub company count; an unallocated device only matches its own punches."""
     window = dt.timedelta(minutes=ATT.DUPLICATE_TAP_MINUTES)
+    sub_company_id = device[COL.SUB_COMPANY_ID]
     return await query.exists(
         PunchRow,
         [
+            query.eq(COL.SUB_COMPANY_ID, sub_company_id) if sub_company_id else query.eq(COL.DEVICE_ID, device[COL.ID]),
             query.eq(COL.EMPLOYEE_CODE, code),
             query.eq(COL.APPLIED, applied),
             query.gte(COL.PUNCH_TIME, moment - window),
@@ -151,7 +156,7 @@ async def ingest(device: dict, batch: PunchBatch) -> PunchBatchResult:
                 employee = await query.fetch_one(
                     Employee, [query.eq(COL.SUB_COMPANY_ID, sub.id), query.eq_ci(COL.EMPLOYEE_CODE, code)]
                 )
-            if await _near_duplicate(code, moment, applied):
+            if await _near_duplicate(device, code, moment, applied):
                 result.duplicates += 1
                 continue
             stored = await _store(device, employee, applied, item)

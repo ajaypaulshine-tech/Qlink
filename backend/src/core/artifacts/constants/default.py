@@ -325,6 +325,7 @@ class IDS:
     ACC_PAYMENT_PREFIX: Final = "pay"
     ACC_VOUCHER_PREFIX: Final = "vch"
     ACC_ADJUSTMENT_PREFIX: Final = "adj"
+    ACC_MATERIAL_ISSUE_PREFIX: Final = "mis"
     ACC_LINE_PREFIX: Final = "lin"
 
 
@@ -1216,6 +1217,8 @@ class ACC_TABLES:
     VOUCHER: Final = "ACC_VOUCHER"
     STOCK_ADJUSTMENT: Final = "ACC_STOCK_ADJUSTMENT"
     STOCK_ADJUSTMENT_LINE: Final = "ACC_STOCK_ADJUSTMENT_LINE"
+    MATERIAL_ISSUE: Final = "ACC_MATERIAL_ISSUE"
+    MATERIAL_ISSUE_LINE: Final = "ACC_MATERIAL_ISSUE_LINE"
 
 
 # ── ACC_TABLES end ──
@@ -1261,6 +1264,7 @@ class ACCOUNTS:
     JOURNAL: Final = "JOURNAL"
     CONTRA: Final = "CONTRA"
     STOCK_ADJUSTMENT: Final = "STOCK_ADJUSTMENT"
+    MATERIAL_ISSUE: Final = "MATERIAL_ISSUE"
     OPENING: Final = "OPENING"
     #: (doc type, label, prefix). Padding 5. Prefixes to be confirmed by Qlink (BRD 5.3).
     DEFAULT_SERIES: Final = (
@@ -1278,6 +1282,7 @@ class ACCOUNTS:
         (JOURNAL, "Journal Vouchers", "JV-"),
         (CONTRA, "Contra Vouchers", "CV-"),
         (STOCK_ADJUSTMENT, "Stock Adjustments", "SA-"),
+        (MATERIAL_ISSUE, "Material Issues", "MI-"),
         (OPENING, "Opening Balances", "OB-"),
     )
     DEFAULT_PADDING: Final = 5
@@ -1336,7 +1341,7 @@ class ACCOUNTS:
         ("4100", "Sales", INCOME, "4000", SYS_SALES, "T"),
         ("4110", "Sales Returns", INCOME, "4000", SYS_SALES_RETURNS, "T"),
         ("4120", "Sales Discounts", INCOME, "4000", SYS_SALES_DISCOUNT, "T"),
-        ("4200", "Installation & Service Income", INCOME, "4000", SYS_SERVICE_INCOME, ""),
+        ("4200", "Installation & Service Income", INCOME, "4000", SYS_SERVICE_INCOME, "T"),
         ("4300", "Other Income", INCOME, "4000", None, ""),
         ("5000", "Expenses", EXPENSE, None, None, "G"),
         ("5100", "Cost of Goods Sold", EXPENSE, "5000", SYS_COGS, "T"),
@@ -1484,6 +1489,15 @@ class ACC_SETUP:
     SERIES_PATH: Final = "/series"
     SERIES_ITEM_PATH: Final = "/series/{doc_type}"
     SETTINGS_PATH: Final = "/settings"
+
+    #: Print branding. A logo is stored as a data URL; 400k characters is about a 300 KB image.
+    LOGO_MAX: Final = 400_000
+    LOGO_PATTERN: Final = r"^data:image/(png|jpeg|svg\+xml|webp);base64,[A-Za-z0-9+/=]+$"
+    PRINT_HEADER_MAX: Final = 500
+    PRINT_FOOTER_MAX: Final = 1000
+    ACCENT_PATTERN: Final = r"^#[0-9a-fA-F]{6}$"
+    #: Fields where an explicit null clears the stored value.
+    CLEARABLE: Final = ("lock_date", "print_logo", "print_header", "print_footer", "print_accent")
 
     CODE_MAX: Final = 50
     REF_MAX: Final = 100
@@ -2097,6 +2111,35 @@ class ACC_INVENTORY:
     METER_VIEWS: Final = "accounts.adjustments.views"
     METER_APPLY_LINE: Final = "accounts.adjustments.apply_line"
 
+    # Material issues: stock sent to a job without being billed (accessories, consumables)
+    ISSUES_PATH: Final = "/material-issues"
+    ISSUE_PATH: Final = "/material-issues/{issue_id}"
+    ISSUE_CANCEL_PATH: Final = "/material-issues/{issue_id}/cancel"
+    PARAM_JOB_ID: Final = "jobId"
+    ISSUED_TO_MAX: Final = 200
+    ISSUE_TARGET: Final = "Material issue {number}"
+    ISSUE_DETAILS: Final = "{job}, {total}"
+    ISSUE_NARRATION: Final = "Material issued to job {job}"
+    ISSUE_MEMO: Final = "{code} {name} x {qty}"
+    ISSUE_MEMO_CUSTOM: Final = "{name} x {qty}"
+    MEMO_MAX: Final = 300
+    #: Custom (non-stock) lines on a material issue: typed name and unit.
+    CUSTOM_NAME_MAX: Final = 300
+    UOM_MAX: Final = 20
+    DEFAULT_UOM: Final = "pcs"
+    MSG_CUSTOM_NAME: Final = "Line {n}: type what the item is"
+    MSG_CUSTOM_COST: Final = "Line {n}: enter the unit cost or the cost to the job"
+    MSG_COST_ACCOUNT: Final = "The account to charge custom items from was not found"
+    MSG_ISSUE_NOT_FOUND: Final = "Material issue not found"
+    MSG_ISSUE_EMPTY: Final = "Add at least one item with a quantity"
+    MSG_ISSUE_JOB: Final = "Choose the job the material is for"
+    METER_ISSUE_LIST: Final = "accounts.material_issues.list"
+    METER_ISSUE_GET: Final = "accounts.material_issues.get"
+    METER_ISSUE_CREATE: Final = "accounts.material_issues.create"
+    METER_ISSUE_CANCEL: Final = "accounts.material_issues.cancel"
+    METER_ISSUE_VIEWS: Final = "accounts.material_issues.views"
+    METER_ISSUE_COST_ACCOUNT: Final = "accounts.material_issues.cost_account"
+
 
 class ACC_CREDITS:
     """`src/app/api/accounts/credits/` -- unused receipts, payments and credits applied later (8.5)."""
@@ -2258,6 +2301,7 @@ class ACC_REPORTS:
     ANALYSIS_PATH: Final = "/reports/analysis"
     STOCK_PATH: Final = "/reports/stock"
     JOBS_PATH: Final = "/reports/job-costing"
+    JOB_PATH: Final = "/reports/job-costing/{job_id}"
     DAY_BOOK_PATH: Final = "/reports/day-book"
     PRINT_PATH: Final = "/print/{doc_type}/{doc_id}"
     KEY_FROM: Final = "from"
@@ -2332,7 +2376,10 @@ class ACC_REPORTS:
     HDR_AGEING_TAIL: Final = ("Unapplied", "Total", "Last payment")
     HDR_ANALYSIS: Final = ("Name", "Code", "Documents", "Quantity", "Amount", "Cost", "Margin")
     HDR_STOCK: Final = ("Code", "Item", "Unit", "Opening", "Received", "Issued", "Closing", "Average cost", "Value")
-    HDR_JOBS: Final = ("Code", "Job", "Customer", "Status", "Quoted", "Revenue", "Materials", "Other costs", "Profit")
+    HDR_JOBS: Final = (
+        "Code", "Job", "Customer", "Status", "Quoted", "Revenue", "Materials sold", "Accessories issued",
+        "Other costs", "Profit",
+    )  # fmt: skip
     HDR_DAY_BOOK: Final = ("Date", "Number", "Type", "Narration", "Account", "Debit", "Credit")
 
     SQL_BALANCES_CUSTOMER: Final = (
@@ -2457,12 +2504,27 @@ class ACC_REPORTS:
         "COALESCE(SUM(CASE WHEN A.TYPE = 'INCOME' THEN L.CREDIT - L.DEBIT END), 0) AS REVENUE, "
         "COALESCE(SUM(CASE WHEN A.TYPE = 'EXPENSE' AND A.SYSTEM_KEY = 'COGS' THEN L.DEBIT - L.CREDIT END), 0) "
         "AS MATERIALS, "
+        "COALESCE(SUM(CASE WHEN A.TYPE = 'EXPENSE' AND E.DOC_TYPE = 'MATERIAL_ISSUE' "
+        "THEN L.DEBIT - L.CREDIT END), 0) AS ISSUED, "
         "COALESCE(SUM(CASE WHEN A.TYPE = 'EXPENSE' AND (A.SYSTEM_KEY IS NULL OR A.SYSTEM_KEY <> 'COGS') "
-        "THEN L.DEBIT - L.CREDIT END), 0) AS OTHER_COSTS "
+        "AND E.DOC_TYPE <> 'MATERIAL_ISSUE' THEN L.DEBIT - L.CREDIT END), 0) AS OTHER_COSTS "
         "FROM ACC_JOB J LEFT JOIN ACC_CUSTOMER C ON C.ID = J.CUSTOMER_ID "
         "LEFT JOIN ACC_JOURNAL_LINE L ON L.JOB_ID = J.ID AND L.EFFECTIVE_END_DATE IS NULL "
+        "LEFT JOIN ACC_JOURNAL_ENTRY E ON E.ID = L.ENTRY_ID "
         "LEFT JOIN ACC_ACCOUNT A ON A.ID = L.ACCOUNT_ID "
         "WHERE J.COMPANY_ID = :company_id AND J.EFFECTIVE_END_DATE IS NULL GROUP BY J.ID ORDER BY J.CODE"
+    )
+    #: Every revenue and cost line tagged to one job, in the summary's four buckets, so the detail adds up to it.
+    SQL_JOB_LINES: Final = (
+        "SELECT E.ENTRY_DATE AS DATE, E.NUMBER AS NUMBER, E.DOC_TYPE AS DOC_TYPE, E.SOURCE_ID AS SOURCE_ID, "
+        "A.CODE AS ACCOUNT_CODE, A.NAME AS ACCOUNT_NAME, L.MEMO AS MEMO, "
+        "CASE WHEN A.TYPE = 'INCOME' THEN 'REVENUE' WHEN A.SYSTEM_KEY = 'COGS' THEN 'MATERIALS' "
+        "WHEN E.DOC_TYPE = 'MATERIAL_ISSUE' THEN 'ISSUED' ELSE 'OTHER' END AS CATEGORY, "
+        "CASE WHEN A.TYPE = 'INCOME' THEN L.CREDIT - L.DEBIT ELSE L.DEBIT - L.CREDIT END AS AMOUNT "
+        "FROM ACC_JOURNAL_LINE L JOIN ACC_JOURNAL_ENTRY E ON E.ID = L.ENTRY_ID "
+        "JOIN ACC_ACCOUNT A ON A.ID = L.ACCOUNT_ID "
+        "WHERE L.COMPANY_ID = :company_id AND L.JOB_ID = :job_id AND A.TYPE IN ('INCOME', 'EXPENSE') "
+        "AND L.EFFECTIVE_END_DATE IS NULL ORDER BY E.ENTRY_DATE, E.NUMBER, L.LINE_NO"
     )
     SQL_PURCHASES: Final = (
         "SELECT COALESCE(SUM(B.TOTAL), 0) FROM ACC_PURCHASE_BILL B WHERE B.COMPANY_ID = :company_id "
@@ -2491,6 +2553,10 @@ class ACC_REPORTS:
     METER_STOCK_SQL: Final = "accounts.reports.stock_sql"
     METER_JOBS: Final = "accounts.reports.job_costing"
     METER_JOBS_SQL: Final = "accounts.reports.job_costing_sql"
+    METER_JOB_DETAIL: Final = "accounts.reports.job_costing_detail"
+    METER_JOB_LINES_SQL: Final = "accounts.reports.job_costing_lines_sql"
+    METER_ROUTE_JOB_DETAIL: Final = "accounts.reports.route.job_costing_detail"
+    MSG_JOB_NOT_FOUND: Final = "Job not found"
     METER_DASHBOARD: Final = "accounts.dashboard"
     METER_DASHBOARD_SQL: Final = "accounts.dashboard_sql"
     METER_ROUTE_DASHBOARD: Final = "accounts.reports.route_dashboard"
@@ -2759,6 +2825,7 @@ class COL:
     CONFIG: Final = "config"
     CONTACT: Final = "contact"
     CONTACT_PERSON: Final = "contact_person"
+    COST_ACCOUNT_ID: Final = "cost_account_id"
     COUNTER_ACCOUNT_ID: Final = "counter_account_id"
     COUNTRY: Final = "country"
     CREATED_AT: Final = "created_at"
@@ -2831,6 +2898,7 @@ class COL:
     IS_OPENING: Final = "is_opening"
     IS_OVERNIGHT: Final = "is_overnight"
     IS_TRADING: Final = "is_trading"
+    ISSUED_TO: Final = "issued_to"
     ITEM_CODE: Final = "item_code"
     ITEM_COUNT: Final = "item_count"
     ITEM_ID: Final = "item_id"
@@ -2856,6 +2924,7 @@ class COL:
     LOGO_URL: Final = "logo_url"
     MAC_ADDRESS: Final = "mac_address"
     MARKED_BY: Final = "marked_by"
+    MATERIAL_ISSUE_ID: Final = "material_issue_id"
     MEMO: Final = "memo"
     METHOD: Final = "method"
     MINIMUM_WORKING_HOURS: Final = "minimum_working_hours"
@@ -2897,6 +2966,10 @@ class COL:
     PHONE: Final = "phone"
     POSTED_AT: Final = "posted_at"
     PREFIX: Final = "prefix"
+    PRINT_ACCENT: Final = "print_accent"
+    PRINT_FOOTER: Final = "print_footer"
+    PRINT_HEADER: Final = "print_header"
+    PRINT_LOGO: Final = "print_logo"
     PROVIDER: Final = "provider"
     PUNCH_TIME: Final = "punch_time"
     PUNCH_TYPE: Final = "punch_type"
@@ -3030,6 +3103,7 @@ class COMPANIES:
     LIST_PATH: Final = ""
     ITEM_PATH: Final = "/{company_id}"
     STATUS_PATH: Final = "/{company_id}/status"
+    PROFILE_PATH: Final = "/{company_id}/profile"
     SUB_COMPANIES_PATH: Final = "/{company_id}/sub-companies"
     LABEL: Final = "Company"
     LABEL_CODE: Final = "Company code"
@@ -3041,6 +3115,7 @@ class COMPANIES:
     METER_CREATE: Final = "companies.create"
     METER_UPDATE: Final = "companies.update"
     METER_SET_STATUS: Final = "companies.set_status"
+    METER_UPDATE_PROFILE: Final = "companies.update_profile"
     METER_GET_MODULES: Final = "companies.get_modules"
     METER_SET_MODULES: Final = "companies.set_modules"
     METER_SEED_COMPANY: Final = "companies.seed_company"
