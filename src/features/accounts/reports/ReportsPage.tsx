@@ -12,7 +12,7 @@ import { TableSkeleton } from '@/components/ui/Skeleton';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { Pagination } from '@/components/ui/Pagination';
 import { usePagedRows } from '@/hooks/usePagedRows';
-import { marginPercent, sumFils, toKwdString, type Fils } from '@/lib/money';
+import { formatKwd, marginPercent, sumFils, toKwdString, type Fils } from '@/lib/money';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/store/authStore';
 import { formatDate, todayISO } from '@/utils/date';
@@ -493,7 +493,7 @@ function JobCostingDetailView({ jobId, onBack }: { jobId: string; onBack: () => 
   return (
     <ReportCard
       title={job ? `${job.code} · ${job.name}` : 'Job costing'}
-      subtitle={job ? `${job.customerName || 'No customer'} · quoted ${toKwdString(job.quoted)} KWD` : undefined}
+      subtitle={job ? `${job.customerName || 'No customer'} · quoted ${formatKwd(job.quoted)}` : undefined}
       onExport={onExport}
       controls={
         <div className="flex flex-wrap gap-2 print:hidden">
@@ -505,16 +505,17 @@ function JobCostingDetailView({ jobId, onBack }: { jobId: string; onBack: () => 
       }>
       {isLoading ? <Loading /> : error || !data || !job ? <Failed error={error} onRetry={refetch} /> : (
         <div className="space-y-6 px-4 pb-5 pt-1">
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5 print:grid-cols-5">
             {JOB_SECTIONS.map((s) => (
-              <div key={s.category} className="rounded-lg border border-surface-200 px-3 py-2.5">
+              <div key={s.category} className="min-w-0 rounded-lg border border-surface-200 px-3 py-2.5">
                 <p className="text-xs text-surface-500">{s.title}</p>
-                <p className="mt-0.5 font-semibold tabular-nums text-surface-900">{amountOf(s.category) ? s.sign : ''}<Kwd value={amountOf(s.category)} /></p>
+                <p className="mt-0.5 whitespace-nowrap font-semibold tabular-nums text-surface-900">{amountOf(s.category) ? s.sign : ''}<Kwd value={amountOf(s.category)} /></p>
               </div>
             ))}
-            <div className="rounded-lg border border-brand-200 bg-brand-50 px-3 py-2.5">
+            {/* No KWD after the figure (the heading says Amounts in KWD), so a five-figure profit still fits a fifth of an A4 page. */}
+            <div className="min-w-0 rounded-lg border border-brand-200 bg-brand-50 px-3 py-2.5">
               <p className="text-xs text-brand-700">Profit · {marginPercent(job.profit, job.revenue)}</p>
-              <p className="mt-0.5 font-bold tabular-nums text-surface-900"><Kwd value={job.profit} code /></p>
+              <p className="mt-0.5 whitespace-nowrap font-bold tabular-nums text-surface-900"><Kwd value={job.profit} /></p>
             </div>
           </div>
 

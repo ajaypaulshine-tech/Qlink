@@ -52,6 +52,8 @@ class TEXT:
     COMMA_SPACE: Final = ", "
     UNDERSCORE: Final = "_"
     SLASH: Final = "/"
+    DOT: Final = "."
+    DASH: Final = "-"
     UTF8: Final = "utf-8"
     ASCII: Final = "ascii"
 
@@ -3764,8 +3766,8 @@ class REPORTS:
     MSG_RANGE_ORDER: Final = "End date cannot be before start date"
     MSG_NO_EMPLOYEES: Final = "No employees found for this report"
     SHEET_TITLE: Final = "Attendance"
-    TITLE_DAILY: Final = "Daily attendance {date}"
-    TITLE_MONTHLY: Final = "Monthly attendance {month}/{year}"
+    TITLE_DAILY: Final = "Daily attendance, {date:%d %B %Y}"
+    TITLE_MONTHLY: Final = "Monthly attendance, {first:%B %Y}"
     TITLE_EMPLOYEE: Final = "{name} ({code})"
     HEADERS_DAILY: Final = (
         "Code", "Name", "Department", "Shift", "First in", "Last out", "Working", "Late (min)", "Early out (min)",
@@ -3790,11 +3792,49 @@ class REPORTS:
         "HOLIDAY": "H",
         "WEEKLY_OFF": "W",
     }
+    #: Day statuses as printed in the report files.
+    STATUS_LABELS: Final = {
+        "PRESENT": "Present",
+        "LATE": "Late",
+        "EARLY_OUT": "Early out",
+        "ABSENT": "Absent",
+        "INCOMPLETE": "Missing punch",
+        "ON_LEAVE": "On leave",
+        "HOLIDAY": "Holiday",
+        "WEEKLY_OFF": "Weekly off",
+    }
+    GRID_KEY: Final = (
+        "Key: P present, L late, E early out, A absent, I incomplete (missing punch), V on leave, H holiday, "
+        "W weekly off. Present counts every day attended, late and early-out days included."
+    )
     CLOCK: Final = "%H:%M"
     HOURS_DECIMALS: Final = 1
     PDF_FONT_SIZE: Final = 7
+    #: Tried largest first until a table fits the page width; the last one wraps text when even it is too wide.
+    PDF_FONT_SIZES: Final = (8, 7, 6.5, 6, 5.5, 5)
+    PDF_FONT: Final = "Helvetica"
+    PDF_FONT_BOLD: Final = "Helvetica-Bold"
+    PDF_CELL_PAD: Final = 3
     PDF_TITLE_SIZE: Final = 11
     PDF_MARGIN: Final = 18
+    PDF_BOTTOM_MARGIN: Final = 30
+    PDF_FOOTER_SIZE: Final = 7
+    #: Baseline of the footer line, in points from the bottom edge (inside the bottom margin).
+    PDF_FOOTER_Y: Final = 14
+    PDF_MUTED_COLOR: Final = "#64748b"
+    PDF_FOOTER: Final = "Printed {printed}  ·  Page {page}"
+    PDF_PRINTED_FORMAT: Final = "%d %b %Y %H:%M"
+    PDF_COMPANY_STYLE: Final = "Heading2"
+    PDF_CELL_STYLE: Final = "cell"
+    PDF_NOTE_STYLE: Final = "Italic"
+    PDF_CMD_FONTNAME: Final = "FONTNAME"
+    PDF_CMD_VALIGN: Final = "VALIGN"
+    PDF_CMD_ALIGN: Final = "ALIGN"
+    PDF_CMD_LEFTPADDING: Final = "LEFTPADDING"
+    PDF_CMD_RIGHTPADDING: Final = "RIGHTPADDING"
+    PDF_VALIGN_MIDDLE: Final = "MIDDLE"
+    PDF_ALIGN_RIGHT: Final = "RIGHT"
+    PDF_ALIGN_LEFT: Final = "LEFT"
     PDF_HEADER_COLOR: Final = "#334155"
     XLSX_HEADER_FILL: Final = "334155"
     XLSX_HEADER_FONT: Final = "FFFFFF"

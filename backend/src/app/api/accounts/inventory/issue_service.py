@@ -192,12 +192,16 @@ async def create_issue(books: Books, body: s.IssueIn) -> s.IssueOut:
                     row = dict(
                         item_id=item.id, item_code=item.code, name_en=item.name_en, name_ar=item.name_ar, uom=item.uom
                     )
-                    memo = ACC_INVENTORY.ISSUE_MEMO.format(code=item.code, name=item.name_en, qty=line.qty.normalize())
+                    memo = ACC_INVENTORY.ISSUE_MEMO.format(
+                        code=item.code, name=item.name_en, qty=format(line.qty.normalize(), ACCOUNTS.FMT_PLAIN)
+                    )
                 else:
                     name, uom, unit_cost, value = _custom_cost(position, line)
                     custom_total += value
                     row = dict(name_en=name, uom=uom)
-                    memo = ACC_INVENTORY.ISSUE_MEMO_CUSTOM.format(name=name, qty=line.qty.normalize())
+                    memo = ACC_INVENTORY.ISSUE_MEMO_CUSTOM.format(
+                        name=name, qty=format(line.qty.normalize(), ACCOUNTS.FMT_PLAIN)
+                    )
                 await query.insert(
                     AccMaterialIssueLine,
                     dict(

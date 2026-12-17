@@ -45,7 +45,7 @@ def day_rows(records: list[AttendanceRecord]) -> list[list[str | int | float]]:
         [
             r.date.isoformat(), r.shift_name, _clock(r.first_punch_in), _clock(r.last_punch_out),
             _hours(r.working_minutes), _hours(r.break_minutes), r.late_minutes, r.early_out_minutes,
-            r.overtime_minutes, r.status,
+            r.overtime_minutes, REPORTS.STATUS_LABELS.get(r.status, r.status),
         ]
         for r in records
     ]  # fmt: skip
@@ -72,11 +72,11 @@ def daily_section(day: dt.date, records: list[AttendanceRecord]) -> Section:
         [
             r.employee_code, r.employee_name, r.department, r.shift_name, _clock(r.first_punch_in),
             _clock(r.last_punch_out), _hours(r.working_minutes), r.late_minutes, r.early_out_minutes,
-            r.overtime_minutes, r.status,
+            r.overtime_minutes, REPORTS.STATUS_LABELS.get(r.status, r.status),
         ]
         for r in sorted(records, key=lambda r: r.employee_code)
     ]  # fmt: skip
-    return Section(REPORTS.TITLE_DAILY.format(date=day.isoformat()), REPORTS.HEADERS_DAILY, rows)
+    return Section(REPORTS.TITLE_DAILY.format(date=day), REPORTS.HEADERS_DAILY, rows)
 
 
 def monthly_section(month: int, year: int, employees: list[Employee], records: list[AttendanceRecord]) -> Section:
@@ -100,7 +100,7 @@ def monthly_section(month: int, year: int, employees: list[Employee], records: l
                 *(grid.get(d, TEXT.EMPTY) for d in range(1, last + 1)),
             ]
         )  # fmt: skip
-    return Section(REPORTS.TITLE_MONTHLY.format(month=month, year=year), headers, rows)
+    return Section(REPORTS.TITLE_MONTHLY.format(first=dt.date(year, month, 1)), headers, rows, REPORTS.GRID_KEY)
 
 
 def employee_section(employee: Employee, records: list[AttendanceRecord]) -> Section:
@@ -191,7 +191,7 @@ async def generate(caller: Caller, body: ReportIn) -> Report:
         if not employees:
             raise BadRequestError(REPORTS.MSG_NO_EMPLOYEES)
         return Report(
-            content=render.render(body.format, sections),
+            content=render.render(body.format, sections, employees[0].company_name),
             filename=_filename(body, REPORTS.EXTENSIONS[body.format], dt.datetime.now()),
             media_type=REPORTS.MEDIA_TYPES[body.format],
         )
