@@ -16,9 +16,11 @@ interface Props {
   onClose: () => void;
   /** Shown as an action in the footer (e.g. open the edit form). */
   onEdit?: (user: AppUser) => void;
+  /** Opens the reset password dialog; left out when the viewer may not reset this user's password. */
+  onResetPassword?: (user: AppUser) => void;
 }
 
-export function UserDetailDialog({ user, onClose, onEdit }: Props) {
+export function UserDetailDialog({ user, onClose, onEdit, onResetPassword }: Props) {
   const { data: activity } = useActivityLogs(user ? { userId: user.id, pageSize: 5 } : undefined, !!user);
   if (!user) return null;
 
@@ -30,6 +32,7 @@ export function UserDetailDialog({ user, onClose, onEdit }: Props) {
       footer={
         <>
           <Button variant="outline" onClick={onClose}>Close</Button>
+          {onResetPassword && <Button variant="outline" onClick={() => onResetPassword(user)}>Reset password</Button>}
           {onEdit && <Button onClick={() => onEdit(user)}>Edit User</Button>}
         </>
       }

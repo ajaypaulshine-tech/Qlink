@@ -151,6 +151,9 @@ async def update_user(caller: Caller, user_id: str, body: UserPatch) -> User:
         row = await get_user(caller, user_id)
         values = body.model_dump(exclude_unset=True, exclude_none=True)
         password = values.pop(COL.PASSWORD, None)
+        if password and row.id == caller.user_id:
+            # Resetting someone else's password needs no old one; your own goes through change password.
+            raise ForbiddenError(USERS.MSG_OWN_PASSWORD)
         if COL.STATUS in values:
             check_status(values[COL.STATUS])
         if COL.EMAIL in values:

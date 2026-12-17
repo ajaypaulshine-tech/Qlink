@@ -3192,6 +3192,7 @@ class USERS:
     ADMIN_MANAGED_ROLES: Final = (ROLE.HR, ROLE.ACCOUNTANT)
     FULL_NAME: Final = "{first} {last}"
     MSG_CANNOT_DEACTIVATE_SELF: Final = "You cannot deactivate your own account"
+    MSG_OWN_PASSWORD: Final = "Change your own password from your profile, with your current password"
     ACTIVITY_PASSWORD_RESET: Final = "Password reset"
     ACTIVITY_OWN_PROFILE: Final = "Own profile"
     METER_PROFILE: Final = "users.profile"

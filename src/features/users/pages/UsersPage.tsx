@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Plus, UserCog, ToggleLeft, ToggleRight, Pencil } from 'lucide-react';
+import { Plus, UserCog, ToggleLeft, ToggleRight, Pencil, KeyRound } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
 import { DataTable, type Column } from '@/components/tables/DataTable';
 import { Button } from '@/components/ui/Button';
@@ -10,9 +10,10 @@ import { ConfirmDialog } from '@/components/ui/Dialog';
 import { useUsers, useToggleUserStatus } from '../hooks/useUsers';
 import { UserFormDialog } from '../components/UserFormDialog';
 import { UserDetailDialog } from '../components/UserDetailDialog';
+import { ResetPasswordDialog } from '../components/ResetPasswordDialog';
 import { useToast } from '@/components/feedback/ToastContext';
 import { useAuthStore } from '@/store/authStore';
-import { canManageUser, hasPermission, isSuperAdminRole, ROLE_LABELS } from '@/config/permissions';
+import { canManageUser, canResetPassword, hasPermission, isSuperAdminRole, ROLE_LABELS } from '@/config/permissions';
 import { useCompanies } from '@/features/companies/hooks/useCompanies';
 import type { AppUser } from '@/types/user';
 import { formatDate } from '@/utils/date';
@@ -52,6 +53,7 @@ export function UsersPage() {
   const [editUser, setEditUser] = useState<AppUser | null>(null);
   const [toggleTarget, setToggleTarget] = useState<AppUser | null>(null);
   const [viewUser, setViewUser] = useState<AppUser | null>(null);
+  const [passwordUser, setPasswordUser] = useState<AppUser | null>(null);
 
   const [sortKey, setSortKey] = useState<string | null>(null);
   const [sortDir, setSortDir] = useState<SortDir | null>(null);
@@ -88,16 +90,20 @@ export function UsersPage() {
     { key: 'lastLogin', header: 'Last Login', sortable: true, sortValue: (r) => r.lastLogin, accessor: (r) => r.lastLogin ? formatDate(r.lastLogin, 'dd MMM yyyy') : '—', width: '130px' },
     { key: 'createdAt', header: 'Created', sortable: true, sortValue: (r) => r.createdAt, accessor: (r) => formatDate(r.createdAt), width: '120px' },
     {
-      key: 'actions', align: 'right', header: 'Actions', width: '90px',
-      accessor: (row) => !canManageUser(actor, row) ? null : (
+      key: 'actions', align: 'right', header: 'Actions', width: '120px',
+      accessor: (row) => !canResetPassword(actor, row) ? null : (
         <div className="flex items-center gap-1 justify-end">
-          <button onClick={(e) => { e.stopPropagation(); setEditUser(row); setFormOpen(true); }} aria-label={`Edit ${row.fullName}`}
-            className="p-1.5 rounded-lg text-surface-400 hover:text-brand-600 hover:bg-brand-50 transition-colors"><Pencil className="h-4 w-4" /></button>
-          <button onClick={(e) => { e.stopPropagation(); setToggleTarget(row); }}
+          {canManageUser(actor, row) && (
+            <button onClick={(e) => { e.stopPropagation(); setEditUser(row); setFormOpen(true); }} aria-label={`Edit ${row.fullName}`} title="Edit"
+              className="p-1.5 rounded-lg text-surface-400 hover:text-brand-600 hover:bg-brand-50 transition-colors"><Pencil className="h-4 w-4" /></button>
+          )}
+          <button onClick={(e) => { e.stopPropagation(); setPasswordUser(row); }} aria-label={`Reset password for ${row.fullName}`} title="Reset password"
+            className="p-1.5 rounded-lg text-surface-400 hover:text-brand-600 hover:bg-brand-50 transition-colors"><KeyRound className="h-4 w-4" /></button>
+          {canManageUser(actor, row) && <button onClick={(e) => { e.stopPropagation(); setToggleTarget(row); }}
             className="p-1.5 rounded-lg text-surface-400 hover:text-warning-600 hover:bg-warning-50 transition-colors"
             title={row.status === 'ACTIVE' ? 'Deactivate' : 'Activate'} aria-label={`${row.status === 'ACTIVE' ? 'Deactivate' : 'Activate'} ${row.fullName}`}>
             {row.status === 'ACTIVE' ? <ToggleRight className="h-4 w-4" /> : <ToggleLeft className="h-4 w-4" />}
-          </button>
+          </button>}
         </div>
       ),
     },
@@ -151,7 +157,10 @@ export function UsersPage() {
         pagination={data ? { page, totalPages: data.totalPages, total: data.total, pageSize: data.pageSize, onPageChange: setPage } : undefined}
         emptyState={{ title: 'No users found', icon: <UserCog className="h-8 w-8" />, action: canManage ? { label: 'Add User', onClick: () => setFormOpen(true), icon: <Plus className="h-4 w-4" /> } : undefined }}
       />
-      <UserDetailDialog user={viewUser} onClose={() => setViewUser(null)} onEdit={canManage ? (u) => { setViewUser(null); setEditUser(u); setFormOpen(true); } : undefined} />
+      <UserDetailDialog user={viewUser} onClose={() => setViewUser(null)}
+        onEdit={canManage && viewUser && canManageUser(actor, viewUser) ? (u) => { setViewUser(null); setEditUser(u); setFormOpen(true); } : undefined}
+        onResetPassword={viewUser && canResetPassword(actor, viewUser) ? (u) => { setViewUser(null); setPasswordUser(u); } : undefined} />
+      <ResetPasswordDialog user={passwordUser} onClose={() => setPasswordUser(null)} />
       <UserFormDialog open={formOpen} onClose={() => { setFormOpen(false); setEditUser(null); }} editUser={editUser} />
       <ConfirmDialog open={!!toggleTarget} onClose={() => setToggleTarget(null)} onConfirm={handleToggle}
         title={`${toggleTarget?.status === 'ACTIVE' ? 'Deactivate' : 'Activate'} User`}

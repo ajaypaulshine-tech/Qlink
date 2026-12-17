@@ -186,6 +186,15 @@ export function canAccessAny(role: UserRole, permissions: Permission[]): boolean
  * Super Admin accounts are never managed from the Users screen, and Admin manages only the HR and Accountant
  * users of their company.
  */
+/**
+ * Who may set a new password for someone else: the Super Admin for every user, an Admin for the users they manage.
+ * Nobody resets their own here; that is the Profile page's change password, which asks for the current one.
+ */
+export function canResetPassword(actor: { id: string; role: string; companyId?: string } | null, target: { id: string; role: string; companyId?: string }): boolean {
+  if (!actor || actor.id === target.id) return false;
+  return actor.role === 'SUPER_ADMIN' || canManageUser(actor, target);
+}
+
 export function canManageUser(actor: { id: string; role: string; companyId?: string } | null, target: { id: string; role: string; companyId?: string }): boolean {
   if (!actor || actor.id === target.id || target.role === 'SUPER_ADMIN') return false;
   if (actor.role === 'SUPER_ADMIN') return true;
