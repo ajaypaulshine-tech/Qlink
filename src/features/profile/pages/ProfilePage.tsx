@@ -147,6 +147,8 @@ export function ProfilePage() {
           </CardBody>
         </Card>
       </div>
+
+      <p className="mt-8 text-right text-[11px] tracking-wide text-surface-400">Developed by NightWindOps</p>
     </div>
   );
 }
