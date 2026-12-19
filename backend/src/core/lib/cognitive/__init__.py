@@ -1,4 +1,4 @@
-"""Cognitive services: LLM, embeddings, document intelligence.
+"""Cognitive services: LLM, embeddings, document intelligence, translation.
 
     from src.core.lib.cognitive import LLM, Embedder, DocIntelligence       # FastAPI dependencies
     from src.core.lib.cognitive.llm import BaseLLM, tool              # to subclass / build tools
@@ -7,7 +7,9 @@ LLM and embeddings are LangChain-based; document intelligence calls the Azure
 REST API directly. Each is OPTIONAL: it is available only when its keys or
 endpoint are configured. Using one that is not configured raises a 503 with a
 clear message, so an app that needs only the LLM never configures the others.
-`init_cognitive_clients()` runs at startup to resolve keys once and log what
+Translation (Google Cloud Translation v2) is optional too: `Translator` gives
+the client, or None when GOOGLE_TRANSLATE_API_KEY is unset, so a caller can fall
+back to the LLM. `init_cognitive_clients()` runs at startup to resolve keys once and log what
 is available.
 
 Every LLM and embedding call records its token usage (`usage.py`): a line in
@@ -34,6 +36,7 @@ from src.core.lib.cognitive.document_intelligence import (
 )
 from src.core.lib.cognitive.embeddings import EmbeddingClient
 from src.core.lib.cognitive.llm import BaseLLM, clear_model_cache
+from src.core.lib.cognitive.translation import TranslationClient
 from src.core.lib.cognitive.usage import (
     TokenUsage,
     UsageTotals,
@@ -45,12 +48,13 @@ from src.core.utils.metering import Meter
 
 _embedder: EmbeddingClient | None = None
 _docintelligence: DocumentIntelligenceClient | None = None
+_translator: TranslationClient | None = None
 
 
 def init_cognitive_clients() -> dict[str, str]:
     """Resolve keys and build the shared clients. Returns {service: status} for the
     startup log -- key COUNTS and sources only, never values."""
-    global _embedder, _docintelligence
+    global _embedder, _docintelligence, _translator
     m = Meter(COGNITIVE.METER_INIT_CLIENTS)
     try:
         s = get_settings()
@@ -94,6 +98,12 @@ def init_cognitive_clients() -> dict[str, str]:
         else:
             status[COGNITIVE.SERVICE_DOCINTELLIGENCE] = STATUS.NOT_CONFIGURED
 
+        if s.google_translate_api_key:
+            _translator = TranslationClient(api_key=s.google_translate_api_key)
+            status[COGNITIVE.SERVICE_TRANSLATION] = COGNITIVE.STATUS_TRANSLATION
+        else:
+            status[COGNITIVE.SERVICE_TRANSLATION] = STATUS.NOT_CONFIGURED
+
         return status
     except Exception as exc:
         m.error(exc)
@@ -103,15 +113,17 @@ def init_cognitive_clients() -> dict[str, str]:
 
 
 async def close_cognitive_clients() -> None:
-    global _embedder, _docintelligence
+    global _embedder, _docintelligence, _translator
     m = Meter(COGNITIVE.METER_CLOSE_CLIENTS)
     try:
         if _docintelligence is not None:
             await _docintelligence.aclose()
+        if _translator is not None:
+            await _translator.aclose()
     except Exception as exc:
         m.warn(exc)
     finally:
-        _embedder = _docintelligence = None
+        _embedder = _docintelligence = _translator = None
         clear_model_cache()
         reset_keys()
         m.done()
@@ -176,9 +188,19 @@ def get_docintelligence() -> DocumentIntelligenceClient:
         m.done()
 
 
+def get_translator() -> TranslationClient | None:
+    """The translation client, or None when it is not configured (callers fall back to the LLM)."""
+    m = Meter(COGNITIVE.METER_GET_TRANSLATOR)
+    try:
+        return _translator
+    finally:
+        m.done()
+
+
 LLM = Annotated[BaseLLM, Depends(get_llm)]
 Embedder = Annotated[EmbeddingClient, Depends(get_embedder)]
 DocIntelligence = Annotated[DocumentIntelligenceClient, Depends(get_docintelligence)]
+Translator = Annotated[TranslationClient | None, Depends(get_translator)]
 
 __all__ = [
     "LLM",
@@ -192,6 +214,9 @@ __all__ = [
     "get_docintelligence",
     "get_embedder",
     "get_llm",
+    "get_translator",
+    "Translator",
+    "TranslationClient",
     "init_cognitive_clients",
     "TokenUsage",
     "UsageTotals",

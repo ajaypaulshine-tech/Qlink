@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Plus } from 'lucide-react';
+import { ArrowLeft, Languages, Plus } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -19,6 +19,7 @@ import { codeField, requiredText } from '@/lib/validation';
 import { formatDate } from '@/utils/date';
 import { formatKwd, sumFils, valueOf, type Fils, type Qty } from '@/lib/money';
 import type { Item, StockMovement } from '@/types/accounts';
+import { itemService } from '@/services/accounts';
 import { useItemLedger, useItems, useSaveItem } from '../hooks/useAccounts';
 import { useAccountsAccess } from '../hooks/useAccountsAccess';
 import { ArabicText, DecimalInput, DocStatus, Kwd, QtyText } from '../components/Money';
@@ -105,8 +106,13 @@ function ItemFormDialog({ open, onClose, item }: { open: boolean; onClose: () =>
   const [selling, setSelling] = useState<Fils>(0);
   const [openingQty, setOpeningQty] = useState<Qty>(0);
   const [openingRate, setOpeningRate] = useState<Fils>(0);
-  const { register, handleSubmit, reset, watch, formState: { errors, isSubmitting } } = useForm<FormData>({ resolver: zodResolver(schema), mode: 'onTouched' });
+  const { register, handleSubmit, reset, watch, getValues, setValue, formState: { errors, isSubmitting } } = useForm<FormData>({ resolver: zodResolver(schema), mode: 'onTouched' });
   const kind = watch('kind');
+  // The Arabic name is filled from the English one; `auto` is the last suggestion, so a name the user typed is never replaced.
+  const [auto, setAuto] = useState({ en: '', ar: '' });
+  const [translating, setTranslating] = useState(false);
+  const [translateError, setTranslateError] = useState('');
+  const nameAr = watch('nameAr');
 
   useEffect(() => {
     if (!open) return;
@@ -115,7 +121,27 @@ function ItemFormDialog({ open, onClose, item }: { open: boolean; onClose: () =>
     setSelling(item?.sellingPrice ?? 0);
     setOpeningQty(0);
     setOpeningRate(0);
+    setAuto({ en: '', ar: '' });
+    setTranslateError('');
   }, [open, item, reset]);
+
+  async function suggestArabic(force: boolean) {
+    const en = getValues('nameEn').trim();
+    const ar = getValues('nameAr').trim();
+    if (en.length < 2) return;
+    if (!force && (en === auto.en || (ar && ar !== auto.ar))) return;
+    setTranslating(true);
+    setTranslateError('');
+    try {
+      const [suggestion = ''] = await itemService.translate([en]);
+      setValue('nameAr', suggestion, { shouldValidate: true, shouldDirty: true });
+      setAuto({ en, ar: suggestion });
+    } catch (err) {
+      setTranslateError(`${err instanceof Error ? err.message : 'Translation is not available.'} Type the Arabic name instead.`);
+    } finally {
+      setTranslating(false);
+    }
+  }
 
   async function onSubmit(data: FormData) {
     try {
@@ -133,11 +159,20 @@ function ItemFormDialog({ open, onClose, item }: { open: boolean; onClose: () =>
       <form id="item-form" noValidate onSubmit={handleSubmit(onSubmit)} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Input label="Item code" required error={errors.code?.message} {...register('code')} />
         <Select label="Type" options={[{ label: 'Stock item', value: 'STOCK' }, { label: 'Service (no stock)', value: 'SERVICE' }]} {...register('kind')} />
-        <Input label="Name (English)" required error={errors.nameEn?.message} {...register('nameEn')} />
+        <Input label="Name (English)" required error={errors.nameEn?.message} {...register('nameEn', { onBlur: () => void suggestArabic(false) })} />
         <div>
-          <label htmlFor="item-ar" className="form-label">Name (Arabic) <span className="text-danger-500">*</span></label>
-          <input id="item-ar" dir="rtl" lang="ar" className={`form-input font-arabic text-right ${errors.nameAr ? 'form-input-error' : ''}`} {...register('nameAr')} />
-          {errors.nameAr && <p className="form-error">{errors.nameAr.message}</p>}
+          <div className="flex items-center justify-between gap-2">
+            <label htmlFor="item-ar" className="form-label">Name (Arabic) <span className="text-danger-500">*</span></label>
+            <button type="button" className="mb-1.5 inline-flex items-center gap-1 text-xs font-medium text-brand-600 hover:text-brand-700 disabled:text-surface-400"
+              onClick={() => void suggestArabic(true)} disabled={translating}>
+              <Languages className="h-3.5 w-3.5" />{translating ? 'Translating...' : 'Translate'}
+            </button>
+          </div>
+          <input id="item-ar" dir="rtl" lang="ar" placeholder={translating ? 'Translating...' : undefined}
+            className={`form-input font-arabic text-right ${errors.nameAr ? 'form-input-error' : ''}`} {...register('nameAr')} />
+          {errors.nameAr ? <p className="form-error">{errors.nameAr.message}</p>
+            : translateError ? <p className="mt-1 text-xs text-warning-700">{translateError}</p>
+            : auto.ar && nameAr === auto.ar && <p className="mt-1 text-xs text-surface-400">Translated automatically. Check it before saving.</p>}
         </div>
         <Input label="Unit of measure" required error={errors.uom?.message} {...register('uom')} placeholder="pcs, m, box, job" />
         {item && <Select label="Status" options={[{ label: 'Active', value: 'ACTIVE' }, { label: 'Inactive', value: 'INACTIVE' }]} {...register('status')} />}

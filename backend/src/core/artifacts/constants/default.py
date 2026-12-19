@@ -103,6 +103,7 @@ class CONFIG:
     SECRET_FIELDS: Final[tuple[str, ...]] = (
         "postgres_password",
         "docintelligence_api_key",
+        "google_translate_api_key",
         "jwt_secret",
         "bootstrap_admin_password",
     )
@@ -813,12 +814,39 @@ class DOCINTELLIGENCE:
     METER_ACLOSE: Final = "docintelligence.aclose"
 
 
+class TRANSLATION:
+    """`src/core/lib/cognitive/translation.py` -- Google Cloud Translation Basic (v2), API key auth.
+    Only the v2 endpoint: general NMT model, no AutoML, custom model or document translation charges."""
+
+    URL: Final = "https://translation.googleapis.com/language/translate/v2"
+    #: The key goes in a header, not the URL, so it never appears in an access or httpx log line.
+    HEADER_API_KEY: Final = "X-goog-api-key"
+    FIELD_Q: Final = "q"
+    FIELD_SOURCE: Final = "source"
+    FIELD_TARGET: Final = "target"
+    FIELD_FORMAT: Final = "format"
+    #: Plain text, so "&" or "<" in a name come back as written instead of HTML entities.
+    FORMAT_TEXT: Final = "text"
+    KEY_DATA: Final = "data"
+    KEY_TRANSLATIONS: Final = "translations"
+    KEY_TRANSLATED_TEXT: Final = "translatedText"
+    #: v2 accepts at most 128 strings per request.
+    MAX_SEGMENTS: Final = 128
+    HTTP_TIMEOUT_SECONDS: Final = 20
+    HTTP_ERROR_MIN: Final = 400
+    ERROR_TEXT_LIMIT: Final = 500
+    ERR_UPSTREAM: Final = "Google Translate answered {status}: {message}"
+    METER_TRANSLATE: Final = "cognitive.translate"
+
+
 class COGNITIVE:
     """`src/core/lib/cognitive/__init__.py` -- which services are configured."""
 
     SERVICE_LLM: Final = "llm"
     SERVICE_EMBEDDINGS: Final = "embeddings"
     SERVICE_DOCINTELLIGENCE: Final = "document_intelligence"
+    SERVICE_TRANSLATION: Final = "translation"
+    STATUS_TRANSLATION: Final = "Google Cloud Translation v2"
     STATUS_KEYS: Final = "{provider} / {model}, {count} key(s) from {source}"
     STATUS_DOCINTELLIGENCE: Final = "{endpoint} (api {version})"
     LOG_SINGLE_LLM_KEY: Final = "LLM: only one key configured -- nothing to fall back to when its quota runs out"
@@ -838,6 +866,7 @@ class COGNITIVE:
     METER_GET_LLM: Final = "cognitive.get_llm"
     METER_GET_EMBEDDER: Final = "cognitive.get_embedder"
     METER_GET_DOCINTELLIGENCE: Final = "cognitive.get_docintelligence"
+    METER_GET_TRANSLATOR: Final = "cognitive.get_translator"
 
 
 # ── Application entry point ─────────────────────────────────────────────────
@@ -1486,6 +1515,7 @@ class ACC_SETUP:
     VENDOR_PATH: Final = "/vendors/{party_id}"
     ITEMS_PATH: Final = "/items"
     ITEM_PATH: Final = "/items/{item_id}"
+    ITEMS_TRANSLATE_PATH: Final = "/items/translate"
     JOBS_PATH: Final = "/jobs"
     JOB_PATH: Final = "/jobs/{job_id}"
     SERIES_PATH: Final = "/series"
@@ -1518,6 +1548,18 @@ class ACC_SETUP:
     ARABIC_TO: Final = "\u06ff"
     FIELD_NAME_AR: Final = "name_ar"
     MSG_ARABIC: Final = "Arabic name must be written in Arabic script"
+    #: Names per translate call: a full item import page in one request, small enough for one LLM answer.
+    TRANSLATE_MAX: Final = 100
+    TRANSLATE_PROMPT: Final = (
+        "You translate product and service names for a trading company in Kuwait into Modern Standard Arabic, "
+        "as they would appear on an Arabic invoice. You receive a JSON list of English names. Return the same "
+        "number of Arabic names, in the same order. Keep model numbers, codes, sizes, units and Latin brand "
+        "names exactly as written. Use the usual trade term rather than a word-for-word translation. Return "
+        "only the names, with no notes or transliteration in brackets."
+    )
+    LANG_EN: Final = "en"
+    LANG_AR: Final = "ar"
+    MSG_TRANSLATE_INCOMPLETE: Final = "The translation came back incomplete. Try again, or type the Arabic name."
     MSG_BUCKETS: Final = "Ageing buckets must be increasing day counts, e.g. 30, 60, 90"
     KIND_CUSTOMER: Final = "CUSTOMER"
     KIND_VENDOR: Final = "VENDOR"
@@ -1590,6 +1632,8 @@ class ACC_SETUP:
     METER_ITEM_LIST: Final = "accounts.item.list"
     METER_ITEM_CREATE: Final = "accounts.item.create"
     METER_ITEM_UPDATE: Final = "accounts.item.update"
+    METER_ITEM_TRANSLATE: Final = "accounts.item.translate"
+    METER_ITEM_TRANSLATE_LLM: Final = "accounts.item.translate_llm"
     METER_JOB_LIST: Final = "accounts.job.list"
     METER_JOB_SAVE: Final = "accounts.job.save"
     METER_SERIES_LIST: Final = "accounts.series.list"

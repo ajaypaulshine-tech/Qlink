@@ -3,9 +3,9 @@ Money and quantities are `Decimal`: JSON strings with three places."""
 
 import datetime as dt
 from decimal import Decimal
-from typing import Self
+from typing import Annotated, Self
 
-from pydantic import Field, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 from src.core.artifacts.constants.default import (
     ACC_SETUP,
@@ -130,6 +130,22 @@ class ItemIn(ApiModel):
         if not any(ACC_SETUP.ARABIC_FROM <= ch <= ACC_SETUP.ARABIC_TO for ch in value):
             raise ValueError(ACC_SETUP.MSG_ARABIC)
         return value
+
+
+class TranslateIn(ApiModel):
+    names: list[Annotated[str, Field(min_length=1, max_length=LIMITS.NAME_MAX)]] = Field(
+        min_length=1, max_length=ACC_SETUP.TRANSLATE_MAX
+    )
+
+
+class TranslateOut(ApiModel):
+    names: list[str]
+
+
+class ArabicNames(BaseModel):
+    """What the LLM returns for `TranslateIn`: one Arabic name per English name, in order."""
+
+    names: list[str]
 
 
 class ItemOut(ApiModel):

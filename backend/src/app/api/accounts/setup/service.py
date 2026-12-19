@@ -1,5 +1,6 @@
 """Accounts masters (ACCOUNTS_API 6.1-6.3, 9.1, 9.4). Mirrors the frontend mock's `setup.service.ts`."""
 
+import json
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -8,8 +9,9 @@ from src.app.api.accounts.access import Books
 from src.app.api.accounts.setup import schemas as s
 from src.app.api.common import activity
 from src.core.artifacts.constants.default import ACC_SETUP, ACCOUNTS, ACTION, COL, IDS, MODULE_NAME, STATE
-from src.core.exceptions import BadRequestError, ConflictError, NotFoundError
+from src.core.exceptions import BadRequestError, ConflictError, NotFoundError, UpstreamError
 from src.core.lib import db, query
+from src.core.lib.cognitive import TranslationClient, get_llm, track_usage
 from src.core.lib.money import ZERO, line_amount, to_decimal
 from src.core.utils.ids import new_id
 from src.core.utils.metering import Meter
@@ -509,6 +511,48 @@ async def update_item(books: Books, item_id: str, body: s.ItemIn) -> s.ItemOut:
             )  # fmt: skip
             await _log(books, ACTION.UPDATED, ACC_SETUP.TARGET_ITEM.format(code=code, name=body.name_en.strip()), tx)
             return s.ItemOut.of(await get_item(books, item_id, tx), margin=books.can(ACCOUNTS.PERM_VIEW_MARGIN))
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()
+
+
+def _is_arabic(text: str) -> bool:
+    """Pure check, runs inside the caller's try."""
+    # R07: technical - checks the LLM answer is in Arabic script before it is offered; the user still reviews it
+    return any(ACC_SETUP.ARABIC_FROM <= ch <= ACC_SETUP.ARABIC_TO for ch in text)
+
+
+async def _translate_with_llm(english: list[str]) -> list[str]:
+    """Fallback when no translation key is set. get_llm raises 503 when the LLM is not configured either."""
+    m = Meter(ACC_SETUP.METER_ITEM_TRANSLATE_LLM)
+    try:
+        translator = get_llm().with_params(temperature=0, system_prompt=ACC_SETUP.TRANSLATE_PROMPT)
+        with track_usage(operation=ACC_SETUP.METER_ITEM_TRANSLATE):
+            answer = await translator.with_structured_output(s.ArabicNames).ainvoke(json.dumps(english))
+        return answer.names
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()
+
+
+async def translate_item_names(body: s.TranslateIn, translator: TranslationClient | None) -> s.TranslateOut:
+    """Suggested Arabic names for English item names: Google Translate when its key is set, else the LLM.
+    Nothing is saved: the form shows the suggestion and the user can change it before saving the item."""
+    m = Meter(ACC_SETUP.METER_ITEM_TRANSLATE)
+    try:
+        english = [name.strip() for name in body.names]
+        if translator is not None:
+            answer = await translator.translate(english, source=ACC_SETUP.LANG_EN, target=ACC_SETUP.LANG_AR)
+        else:
+            answer = await _translate_with_llm(english)
+        names = [name.strip() for name in answer]
+        if len(names) != len(english) or not all(_is_arabic(name) for name in names):
+            raise UpstreamError(ACC_SETUP.MSG_TRANSLATE_INCOMPLETE)
+        return s.TranslateOut(names=names)
     except Exception as exc:
         m.error(exc)
         raise

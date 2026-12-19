@@ -9,6 +9,7 @@ from src.app.api.accounts.access import Books, feature_books
 from src.app.api.accounts.setup import schemas as s
 from src.app.api.accounts.setup import service
 from src.core.artifacts.constants.default import ACC_SETUP, ACCOUNTS, MODULES
+from src.core.lib.cognitive import Translator
 from src.core.utils.metering import Meter
 
 router = APIRouter(prefix=ACCOUNTS.PREFIX, tags=[ACC_SETUP.TAG])
@@ -213,6 +214,18 @@ async def create_item(body: s.ItemIn, books: InventoryBooks) -> s.ItemOut:
     m = Meter(ACC_SETUP.METER_ITEM_CREATE)
     try:
         return await service.create_item(books, body)
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()
+
+
+@router.post(ACC_SETUP.ITEMS_TRANSLATE_PATH)
+async def translate_item_names(body: s.TranslateIn, books: InventoryBooks, translator: Translator) -> s.TranslateOut:
+    m = Meter(ACC_SETUP.METER_ITEM_TRANSLATE)
+    try:
+        return await service.translate_item_names(body, translator)
     except Exception as exc:
         m.error(exc)
         raise

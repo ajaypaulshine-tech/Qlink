@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/Badge';
 import { useToast } from '@/components/feedback/ToastContext';
 import { cn } from '@/lib/utils';
 import { formatKwd, formatQty, parseKwd, parseQty, type Fils } from '@/lib/money';
-import type { BalanceRow, ImportCheck, ImportKind, ImportRow, ItemRow, OpenDocRow, PartyRow } from '@/services/accounts';
+import { itemService, type BalanceRow, type ImportCheck, type ImportKind, type ImportRow, type ItemRow, type OpenDocRow, type PartyRow } from '@/services/accounts';
 import { useCheckImport, useRunImport } from '../hooks/useAccounts';
 import { useAccountsAccess } from '../hooks/useAccountsAccess';
 import { downloadText, parseCsv, templateCsv } from './csv';
@@ -128,7 +128,7 @@ const STEPS: StepDef[] = [
     columns: [
       { name: 'code', required: true, hint: 'Unique item code' },
       { name: 'name_en', required: true, hint: 'English name' },
-      { name: 'name_ar', required: true, hint: 'Arabic name (Arabic script)' },
+      { name: 'name_ar', hint: 'Arabic name (blank = translated automatically)' },
       { name: 'type', required: true, hint: 'STOCK or SERVICE' },
       { name: 'uom', hint: 'Unit of measure (blank = pcs)' },
       { name: 'purchase_price', hint: 'Cost in KWD, e.g. 12.500' },
@@ -246,6 +246,17 @@ const STEPS: StepDef[] = [
   },
 ];
 
+/** Fills a blank Arabic name from the English one, 100 names per call. Returns how many were filled. */
+async function translateBlankNames(rows: ImportRow[]): Promise<number> {
+  const blank = (rows as ItemRow[]).filter((r) => !r.nameAr && r.nameEn);
+  for (let i = 0; i < blank.length; i += 100) {
+    const chunk = blank.slice(i, i + 100);
+    const names = await itemService.translate(chunk.map((r) => r.nameEn));
+    chunk.forEach((r, at) => { r.nameAr = names[at] ?? ''; });
+  }
+  return blank.length;
+}
+
 /** Turns CSV text into import rows, or lists the problem with the file itself. */
 function readRows(step: StepDef, text: string): { rows: ImportRow[] } | { error: string } {
   const table = parseCsv(text);
@@ -276,6 +287,7 @@ export function DataImportPanel() {
   const [rows, setRows] = useState<ImportRow[] | null>(null);
   const [result, setResult] = useState<ImportCheck | null>(null);
   const [fileKey, setFileKey] = useState(0);
+  const [translating, setTranslating] = useState(false);
   const preview = usePagedRows(rows ?? []);
 
   const step = STEPS.find((s) => s.kind === active) ?? STEPS[0]!;
@@ -322,6 +334,17 @@ export function DataImportPanel() {
       return;
     }
     setFileError('');
+    if (step.kind === 'items') {
+      setTranslating(true);
+      try {
+        const filled = await translateBlankNames(read.rows);
+        if (filled) toast.success(`Translated ${filled} Arabic name${filled > 1 ? 's' : ''}`, 'Check them in the preview before importing.');
+      } catch (err) {
+        toast.error('Could not translate the Arabic names', `${err instanceof Error ? err.message : ''} Fill the name_ar column and check again.`.trim());
+      } finally {
+        setTranslating(false);
+      }
+    }
     try {
       const res = await checkImport.mutateAsync({ kind: step.kind, rows: read.rows });
       setRows(read.rows);
@@ -459,7 +482,7 @@ export function DataImportPanel() {
                 )}
                 <div className="flex flex-wrap justify-end gap-2">
                   {(text || result) && <Button variant="ghost" onClick={reset}>Clear</Button>}
-                  <Button variant="outline" leftIcon={<CheckCircle2 className="h-4 w-4" />} onClick={() => void check()} loading={checkImport.isPending} disabled={!text.trim()}>
+                  <Button variant="outline" leftIcon={<CheckCircle2 className="h-4 w-4" />} onClick={() => void check()} loading={translating || checkImport.isPending} disabled={!text.trim()}>
                     Check file
                   </Button>
                 </div>

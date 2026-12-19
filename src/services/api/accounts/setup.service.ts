@@ -129,6 +129,16 @@ export const itemService = {
   async update(id: string, input: ItemInput): Promise<Item> {
     return toItem(await put<ApiItem>(`${BASE}/items/${id}`, toItemBody(input)));
   },
+  /** Suggested Arabic names for English item names, in the same order (up to 100 at a time). Nothing is saved. */
+  async translate(names: string[]): Promise<string[]> {
+    try {
+      return (await post<{ names: string[] }>(`${BASE}/items/translate`, { names })).names;
+    } catch (error) {
+      // 503: no AI key on the server. The technical detail means nothing to the person filling the form.
+      if ((error as { status?: number }).status === 503) throw new Error('Automatic translation is not set up yet.');
+      throw error;
+    }
+  },
 };
 
 // ── Jobs ─────────────────────────────────────────────────────────────────────

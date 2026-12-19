@@ -161,6 +161,10 @@ class Settings(BaseSettings):
     docintelligence_poll_interval_seconds: float = CONFIG.DOCINTELLIGENCE_POLL_INTERVAL_SECONDS
     docintelligence_timeout_seconds: int = CONFIG.DOCINTELLIGENCE_TIMEOUT_SECONDS
 
+    # ── Translation (Google Cloud Translation Basic v2) ──────────────────────
+    #: Unset = no machine translation; Arabic item names fall back to the LLM.
+    google_translate_api_key: str | None = None
+
     @property
     def cors_origins(self) -> list[str]:
         return _split(self.cors_allow_origins)
