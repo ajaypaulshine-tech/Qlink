@@ -16,7 +16,7 @@ Codex and other agents through `AGENTS.md`. Code that breaks a rule does not get
 | R08 | [Cognitive services from the lib](08-cognitive-services.md) | Use `LLM`, `Embedder`, `DocIntelligence`; never create an AI client. |
 | R09 | [Authentication and tenancy](09-authentication.md) | JWT on every route; tenant scope from the token; one activity-log entry per write. |
 | R10 | [Database only through `db.py`](10-database-db-py.md) | Every query runs through `src/core/lib/db.py`. |
-| R11 | [DDL scripts for every table change](11-ddl-scripts.md) | Every table change is a script in `src/db/postgres/ddl/`. |
+| R11 | [DDL scripts for every table change](11-ddl-scripts.md) | Every table change is a script in `src/db/oracle/ddl/`. |
 | R12 | [Queries from Pydantic models](12-pydantic-queries.md) | Variable SQL is built from a Pydantic model, never by string building. |
 
 ## Before every commit

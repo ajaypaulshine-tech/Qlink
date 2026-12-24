@@ -52,7 +52,6 @@ _TEMPLATES = {
     Op.GTE: QUERY.TPL_GTE,
     Op.LT: QUERY.TPL_LT,
     Op.LTE: QUERY.TPL_LTE,
-    Op.IN: QUERY.TPL_IN,
     Op.EQ_CI: QUERY.TPL_EQ_CI,
     Op.IS_NULL: QUERY.TPL_IS_NULL,
     Op.NOT_NULL: QUERY.TPL_NOT_NULL,
@@ -142,7 +141,23 @@ def search(columns: Sequence[str], text: str | None) -> Cond | None:
 def _identifier(name: str) -> str:
     if not name.isidentifier():
         raise ValueError(QUERY.ERR_BAD_IDENTIFIER.format(name=name))
+    if name.lower() in QUERY.RESERVED_COLUMNS:
+        return QUERY.TPL_QUOTED.format(name=name.upper())
     return name
+
+
+def _any_in(column: str, values: Sequence[Any], binds: dict[str, Any]) -> str:
+    """`col IN (:q0, :q1, ...)`, split at Oracle's list limit; no values match nothing."""
+    names = []
+    for value in values:
+        name = QUERY.BIND_PREFIX + str(len(binds))
+        binds[name] = value
+        names.append(QUERY.TPL_BIND.format(bind=name))
+    chunks = [
+        QUERY.TPL_IN.format(col=column, binds=QUERY.COMMA_SPACE.join(names[i : i + QUERY.IN_LIMIT]))
+        for i in range(0, len(names), QUERY.IN_LIMIT)
+    ]
+    return QUERY.TPL_ANY_OF.format(parts=QUERY.SQL_OR.join(chunks)) if chunks else QUERY.SQL_NEVER
 
 
 def _read_column(model: type[Entity], name: str) -> str:
@@ -185,6 +200,9 @@ def _where(columns: set[str] | None, conds: Conds, binds: dict[str, Any]) -> str
                 for c in cond.column  # type: ignore[union-attr]
             )
             parts.append(QUERY.TPL_ANY_OF.format(parts=any_of))
+            continue
+        if cond.op is Op.IN:
+            parts.append(_any_in(column(str(cond.column)), cond.value, binds))
             continue
         template = _TEMPLATES[cond.op]
         if cond.op in (Op.IS_NULL, Op.NOT_NULL):

@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 DEFAULTS = SRC / "core/artifacts/constants/default.py"
-DDL = SRC / "db/postgres/ddl"
+DDL = SRC / "db/oracle/ddl"
 DROP_ALL = DDL / "dev/drop_all.sql"
 
 #: Structural numbers (indexes, counters) are not configuration.
@@ -26,7 +26,7 @@ ALLOWED_NUMBERS = {0, 1, -1}
 
 #: module prefix -> the only files allowed to import it (paths relative to src/).
 RESTRICTED_IMPORTS: dict[str, tuple[set[str], str]] = {
-    "asyncpg": ({"core/lib/db.py"}, "R10"),
+    "oracledb": ({"core/lib/db.py"}, "R10"),
     "psycopg": ({"core/lib/db.py"}, "R10"),
     "oci": ({"core/lib/oci_vault.py"}, "R03"),
     "dotenv": ({"core/lib/secrets.py", "main.py"}, "R04"),
@@ -62,7 +62,7 @@ AUTH_NAMES = {"CurrentUser", "get_caller", "require_roles", "AccountsBooks", "fe
 #: SQL keywords are upper case by convention (R10), so prose like "from here" is not SQL.
 SQL_TABLE = re.compile(r"\b(?:FROM|JOIN|INTO|UPDATE|TABLE)\s+([A-Z][A-Z0-9_$#]*)\b")
 CREATE_TABLE = re.compile(r"CREATE\s+(?:OR\s+REPLACE\s+)?(?:TABLE|VIEW)\s+([A-Z][A-Z0-9_$#]*)", re.IGNORECASE)
-SQL_NOT_TABLES = {"SELECT", "SET", "VALUES", "TABLE", "GENERATE_SERIES", "UNNEST"}
+SQL_NOT_TABLES = {"SELECT", "SET", "VALUES", "TABLE", "DUAL", "USER_OBJECTS"}
 
 violations: list[str] = []
 

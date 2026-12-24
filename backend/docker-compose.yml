@@ -1,5 +1,5 @@
 # One service definition, one profile per environment:
-#   docker compose --profile local up --build -d     # this machine, + local PostgreSQL and Redis
+#   docker compose --profile local up --build -d     # this machine, + local Redis
 #   docker compose --profile dev   up --build -d
 #   docker compose --profile qa    up --build -d
 #   docker compose --profile prod  up --build -d
@@ -8,6 +8,10 @@
 # Put them in a `.env.compose` next to this file (gitignored) or export them:
 #   OCI_CONFIG_DIR  host folder holding the OCI `config` file + its key .pem
 #   LOG_HOST_DIR    host folder for the app's log files
+#   ORACLE_WALLET_HOST_DIR  host folder of the unzipped Oracle wallet (default ./oracle-wallet)
+#
+# The database is Oracle (Autonomous Database), so none runs here. Create its tables once with
+#   uv run python -m src.db.oracle.apply_ddl
 #
 # GOTCHA ($ in passwords): Compose interpolates `$VAR` inside env_file values
 # too, so a password containing `$` is silently truncated in the container
@@ -28,9 +32,11 @@ x-api: &api
   environment:
     OCI_CONFIG_PATH: /app/oci-config/config
     LOG_DIR: /app/logs
+    ORACLE_WALLET_DIR: /app/oracle-wallet
   volumes:
     - ${LOG_HOST_DIR:-./logs}:/app/logs
     - ${OCI_CONFIG_DIR:-./oci-config}:/app/oci-config:ro
+    - ${ORACLE_WALLET_HOST_DIR:-./oracle-wallet}:/app/oracle-wallet:ro
   networks:
     - app_network
 
@@ -47,38 +53,10 @@ services:
       OCI_CONFIG_PATH: /app/oci-config/config
       LOG_DIR: /app/logs
       REDIS_URL: redis://redis:6379/0
-      POSTGRES_HOST: postgres
-      POSTGRES_PORT: 5432
+      ORACLE_WALLET_DIR: /app/oracle-wallet
     depends_on:
-      postgres:
-        condition: service_healthy
       redis:
         condition: service_started
-
-  # PostgreSQL for local work. The numbered scripts in src/db/postgres/ddl/ run, in name
-  # order, the FIRST time the data volume is empty (R11). To re-run them:
-  #   docker compose --profile local down -v     (drops the data volume)
-  # dev / qa / prod point POSTGRES_HOST at their own database in .env.dev / .env.qa / .env.prod.
-  postgres:
-    profiles: [local]
-    image: postgres:16-alpine
-    container_name: ${COMPOSE_PROJECT_NAME:-base}-postgres
-    environment:
-      POSTGRES_DB: ${POSTGRES_DB:-app}
-      POSTGRES_USER: ${POSTGRES_USER:-app}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.compose or export it}
-    ports:
-      - "${POSTGRES_HOST_PORT:-5432}:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-      - ./src/db/postgres/ddl:/docker-entrypoint-initdb.d:ro
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-    networks:
-      - app_network
 
   redis:
     profiles: [local]
@@ -115,9 +93,6 @@ services:
       - "${PROD_PORT:-8000}:8000"
     env_file:
       - .env.prod
-
-volumes:
-  postgres_data:
 
 networks:
   app_network:

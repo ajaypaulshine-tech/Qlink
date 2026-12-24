@@ -2,7 +2,7 @@
 
 Redis is never the source of truth: every helper degrades to a miss / no-op
 on failure (logged as a warning), so a Redis outage costs latency, not
-correctness -- callers fall back to PostgreSQL or the upstream API.
+correctness -- callers fall back to Oracle or the upstream API.
 
 Keys are namespaced `<app_code>:<app_env>:...` by `cache_key()` because the
 same Redis may be shared by other apps and environments. Add one

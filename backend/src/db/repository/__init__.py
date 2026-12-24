@@ -1,7 +1,7 @@
 """Repositories: one `<table>_repository.py` per table, holding its SQL and thin
 async functions. They never open connections or cursors and never catch DB
 errors -- every statement runs through `src.core.lib.db`, which meters it, logs
-the failing SQL and turns PostgreSQL errors into API errors (409 / 400 / 503).
+the failing SQL and turns Oracle errors into API errors (409 / 400 / 503).
 
     # src/db/repository/order_repository.py
     from src.core.artifacts.constants.default import AUDIT, ORDERS   # ORDERS: this table's SQL + labels

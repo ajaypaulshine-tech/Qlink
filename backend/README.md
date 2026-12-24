@@ -5,7 +5,7 @@ project-specific names, values or secrets.
 
 **What's included:** FastAPI app factory · settings from `.env` + OCI Vault ·
 loguru logs (app + metering files, request-id and user email on every line) ·
-async PostgreSQL pool (asyncpg, runs in Docker) + repository pattern · Redis cache ·
+async Oracle pool (python-oracledb, Autonomous Database) + repository pattern · Redis cache ·
 **`BaseLLM`** on LangChain (invoke / ainvoke / stream / astream,
 tools, structured output, key rotation; Core42, OpenAI-compatible, Anthropic,
 Azure OpenAI) · **embeddings** on LangChain · **Azure Document Intelligence** client ·
@@ -22,15 +22,16 @@ in full. Claude Code reads them through `CLAUDE.md`, which imports `AGENTS.md`.
 
 ```bash
 cp .env.example .env          # fill in what you need -- everything is optional locally
-docker compose --profile local up -d postgres redis   # needs POSTGRES_PASSWORD (see Docker)
+docker compose --profile local up -d redis
+uv run python -m src.db.oracle.apply_ddl   # creates the tables (needs ORACLE_*)
 uv sync                       # creates .venv, installs deps
 uv run python main.py     # http://localhost:8000/docs (https with SSL_ENABLED=true)
-uv run pytest                 # tests need no PostgreSQL/Redis/keys
+uv run pytest                 # tests need no Oracle/Redis/keys
 uv run ruff check .
 ```
 
 Startup never crashes on a missing dependency. It logs `SUCCESS / FAILED / SKIPPED`
-for PostgreSQL, Redis, LLM, embeddings and document intelligence, and `/health/ready`
+for Oracle, Redis, LLM, embeddings and document intelligence, and `/health/ready`
 shows the live state.
 
 ## Starting a new application from this template
@@ -39,7 +40,7 @@ shows the live state.
 2. In `pyproject.toml`, set `name` and `description`.
 3. In `.env`, set `APP_NAME` and `APP_CODE` (a short upper-case code, e.g. `HR`). `APP_CODE` prefixes the
    secret names (`<APP_CODE>_<VAULT_ENV>_<NAME>`), log files and Redis keys.
-4. Set `APP_ENV` (it namespaces Redis keys) and the `POSTGRES_*` / `REDIS_URL` connection settings.
+4. Set `APP_ENV` (it namespaces Redis keys) and the `ORACLE_*` / `REDIS_URL` connection settings.
 5. Add your features (see *Adding a feature*), using your app's table prefix in the DDL.
 6. Delete any client in `core/lib/cognitive/` you don't need.
 
@@ -58,7 +59,7 @@ src/
     exceptions.py            AppError, NotFoundError, ServiceUnavailableError... + handlers
     middleware/              request id (X-Request-ID) + access log
     lib/
-      db.py                  ALL database access: pool, every query, transactions, SQLSTATE -> API error
+      db.py                  ALL database access: pool, every query, transactions, ORA code -> API error
       redis.py               cache helpers + key builders
       secrets.py             <APP_CODE>_<VAULT_ENV>_<NAME> resolution (vault -> env)
       oci_vault.py           OCI Vault reader
@@ -72,14 +73,14 @@ src/
   db/
     models/                  Pydantic row models (shared AuditFields)
     repository/              one <table>_repository.py per table: SQL + calls to core/lib/db (see __init__.py)
-    postgres/ddl/            numbered CREATE scripts (run by the Docker postgres on first start); dev/drop_all.sql
+    oracle/ddl/              numbered CREATE scripts (run by oracle/apply_ddl.py); dev/drop_all.sql
 tests/
 ```
 
 ## Adding a feature
 
 ```
-src/db/postgres/ddl/02_<prefix>_orders.sql      table with the 6 audit columns
+src/db/oracle/ddl/02_<prefix>_orders.sql      table with the 6 audit columns
 src/db/models/order.py                        class Order(AuditFields)
 src/db/repository/order_repository.py         SQL constants + async functions
 src/app/api/orders/schemas.py                 request/response models
@@ -129,8 +130,8 @@ import it. Only Python-required text stays inline: docstrings, `__all__`, `__slo
 ## Database
 
 Every query in the app runs through `src/core/lib/db.py`. It is the only module that
-imports `asyncpg`, so DB errors are caught in one place, the same way everywhere.
-Its SQLSTATE codes, messages, metering labels and limits are in class `DB` of
+imports `oracledb`, so DB errors are caught in one place, the same way everywhere.
+Its error codes, messages, metering labels and limits are in class `DB` of
 `src/core/artifacts/constants/default.py` (see "Constants" below).
 
 ```python
@@ -140,17 +141,17 @@ rows   = await db.fetch_all(SQL, {"uid": uid}, name="orders.list")    # list[dic
 order  = await db.fetch_one_as(Order, SQL, {"id": 1})                  # Order | None
 total  = await db.fetch_value("SELECT COUNT(*) FROM ...")
 count  = await db.execute(UPDATE_SQL, binds)                           # commits
-new_id = await db.insert_returning_id(INSERT_SQL, binds)               # ... RETURNING pk
+new_id = await db.insert_returning_id(INSERT_SQL, binds)               # ... RETURNING pk INTO :generated_id
 
 async with db.transaction() as tx:                                     # one commit; rollback on any error
     order_id = await tx.insert_returning_id(INSERT_ORDER, binds)
     await tx.execute_many(INSERT_LINE, lines)
 ```
 
-| SQLSTATE | API response |
+| Oracle code | API response |
 |---|---|
-| 23505 (unique key), 23503 (foreign key) | 409 `ConflictError` |
-| 23502, 22001, 22P02, date errors, 23514 (check constraint) | 400 `BadRequestError` |
+| ORA-00001 (unique key), ORA-02291 / 02292 (foreign key) | 409 `ConflictError` |
+| ORA-01400, ORA-12899, date / number format errors, ORA-02290 (check constraint) | 400 `BadRequestError` |
 | Lost connection, DB down, pool timeout | 503 `ServiceUnavailableError` |
 | Anything else (bad SQL, missing table) | 500, logged with full traceback |
 
@@ -158,7 +159,7 @@ async with db.transaction() as tx:                                     # one com
   hold personal data.
 - **Metering:** each statement writes one line, e.g. `db.fetch_all[orders.list] took
   0.012s`. Pass `name=` to label it.
-- **Binds:** write `:name`; `db.py` converts to PostgreSQL's `$1, $2 ...`.
+- **Binds:** write `:name`; `db.py` passes them to the driver.
 - **Commits:** single-statement writes commit immediately. Use `transaction()` when
   several writes must succeed or fail together. On any error, including your own code
   raising inside the `async with`, everything is rolled back and the connection is
@@ -221,7 +222,7 @@ yet; the `accounts.*` module switches are accepted and stored.
 - **Data access:** entity models in `src/db/models/` double as the response shape and read from `ATT_<NAME>_V`
   views; writes go to the `ATT_<NAME>` tables through `src/core/lib/query.py`. After adding a model field run
   `uv run python rules/build_columns.py` (it regenerates the `COL` constants).
-- **Local run:** `docker compose --profile local up -d postgres redis`, then `uv run python main.py`.
+- **Local run:** `docker compose --profile local up -d redis`, then `uv run python main.py`.
 
 ## Authentication
 
@@ -233,7 +234,7 @@ Details and the checkable parts are in `rules/09-authentication.md`.
 
 | What | Local dev | DEV / QA / PROD |
 |---|---|---|
-| Single secret | `POSTGRES_PASSWORD=` | `<APP_CODE>_<VAULT_ENV>_POSTGRES_PASSWORD` in OCI Vault, or as an env var |
+| Single secret | `ORACLE_PASSWORD=` | `<APP_CODE>_<VAULT_ENV>_ORACLE_PASSWORD` in OCI Vault, or as an env var |
 | Rotating keys | `LLM_API_KEYS=k1,k2` | `<APP_CODE>_<VAULT_ENV>_LLM_API_KEY_1`, `_2`, ... (base name set by `LLM_API_KEY_SECRET_NAME`) |
 
 Set `VAULT_ENV` (DEV/QA/PROD) and `OCI_CONFIG_PATH` to turn on the vault. A process
@@ -345,8 +346,8 @@ served and which API key slot answered (`#1`, `#2`, never the key).
 
 - **Log:** one line per call in `<APP_CODE>_USAGE.log`, with the request id and user.
 - **Table:** one row per call in `APP_TOKEN_USAGE`, written in batches by a background
-  task (every 5 s or 200 rows) when `TOKEN_USAGE_PERSIST=true` and PostgreSQL is configured.
-  Created by `src/db/postgres/ddl/01_app_token_usage.sql`. The write never slows or
+  task (every 5 s or 200 rows) when `TOKEN_USAGE_PERSIST=true` and Oracle is configured.
+  Created by `src/db/oracle/ddl/01_app_token_usage.sql`. The write never slows or
   fails a request; queued rows are flushed on shutdown.
 - **Per feature:** label calls and read their totals:
 
@@ -389,15 +390,15 @@ lines. An inbound `X-Request-ID` from a gateway or the frontend is kept as the i
 ## Docker
 
 ```bash
-docker compose --profile local up --build -d    # uses .env, plus local PostgreSQL + Redis
+docker compose --profile local up --build -d    # uses .env, plus local Redis
 docker compose --profile dev   up --build -d    # uses .env.dev
 docker compose --profile qa    up --build -d    # uses .env.qa
 docker compose --profile prod  up --build -d    # uses .env.prod
 ```
 
-The local profile starts `postgres:16-alpine` with a named volume and runs the scripts
-in `src/db/postgres/ddl/` on first start (`down -v` to reset). `POSTGRES_PASSWORD` must be
-set in `.env.compose` or exported. dev/qa/prod use their own database via `.env.<env>`.
+The database is Oracle, so Compose runs none. Unzip the Autonomous Database wallet into `oracle-wallet/`
+(gitignored; mounted read-only into the container), set the `ORACLE_*` variables, and create the tables once
+with `uv run python -m src.db.oracle.apply_ddl`.
 
 The host paths for the OCI config and logs come from `OCI_CONFIG_DIR` and `LOG_HOST_DIR`. The image runs as a non-root user and has a
 `/health` HEALTHCHECK.

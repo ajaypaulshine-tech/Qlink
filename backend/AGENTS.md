@@ -2,7 +2,7 @@
 
 # Instructions for AI coding agents (Codex, Claude Code, Cursor, ...)
 
-This is a FastAPI + PostgreSQL backend built from the team framework. The rules below are
+This is a FastAPI + Oracle backend built from the team framework. The rules below are
 the team's coding standard. They override your defaults, and code that breaks one is
 not merged. The same rules live one per file in `rules/`.
 
@@ -15,10 +15,10 @@ not merged. The same rules live one per file in `rules/`.
 5. **Pattern matching needs an impact analysis** (regex, fuzzy, keyword lists). Tag each use `# R07: technical - ...` or `# R07: restricted - <approval>`. Restricted matching is deterministic, DB-driven and never the LLM. A business decision from free text is forbidden when a structured field exists.
 6. **AI:** never create an LLM, embedding or Document Intelligence client. Use `LLM` / `Embedder` / `DocIntelligence` from `src.core.lib.cognitive`, or subclass `BaseLLM`.
 7. **Auth:** every route takes `CurrentUser` (JWT) or `require_roles(...)`, except `/health`, `POST /auth/login` and the device gateway. Tenant scope comes from the token's user row (`tenancy.scope_conds`), never from the request; out-of-scope ids are 404. Every write records one activity-log entry in the same transaction.
-8. **Database:** only `src/core/lib/db.py` touches PostgreSQL (asyncpg). SQL constants use `:binds`, and every call passes `name=<TABLE>.METER_*`.
+8. **Database:** only `src/core/lib/db.py` touches Oracle (python-oracledb). SQL constants use `:binds`, and every call passes `name=<TABLE>.METER_*`.
 9. **Schema:** every table or column change ships in the same change with:
-   - a numbered DDL script in `src/db/postgres/ddl/` (the Docker postgres image runs them in name order)
-   - its `DROP TABLE` line in `src/db/postgres/ddl/dev/drop_all.sql`
+   - a numbered DDL script in `src/db/oracle/ddl/` (applied in name order by `python -m src.db.oracle.apply_ddl`)
+   - its `DROP TABLE` line in `src/db/oracle/ddl/dev/drop_all.sql`
    - the updated model and SQL
 10. **Layers:** routes → service → repository → `db.py`. Services raise `AppError` subclasses, never `HTTPException`.
 
@@ -56,7 +56,7 @@ src/
     exceptions.py                 AppError family -> JSON errors
     lib/security.py               password hashing, JWT, device secrets (R09)
     lib/query.py                  the query builder over the Entity models (R12)
-    lib/db.py                     the only PostgreSQL access (R10)
+    lib/db.py                     the only Oracle access (R10)
     lib/redis.py                  the only Redis access (cache)
     lib/secrets.py, oci_vault.py  secret resolution (R03, R04)
     lib/cognitive/                the only AI clients (R08)
@@ -66,7 +66,7 @@ src/
   db/
     models/<area>.py              Entity models: API shape, read from ATT_<NAME>_V views
     repository/<table>_repository.py   SQL calls for one table (R10)
-    postgres/ddl/                 numbered DDL scripts (R11); dev/drop_all.sql
+    oracle/ddl/                   numbered DDL scripts (R11); dev/drop_all.sql
 tests/                            one test_<area>.py per area
 ```
 
@@ -81,7 +81,7 @@ tests/                            one test_<area>.py per area
 
 ### Adding a feature (in this order)
 
-1. Write the DDL script `src/db/postgres/ddl/NN_<prefix>_<table>.sql` and register it (R11).
+1. Write the DDL script `src/db/oracle/ddl/NN_<prefix>_<table>.sql` and register it (R11).
 2. Add `src/db/models/<table>.py`, with `class Order(AuditFields)`.
 3. Add a constants class to `default.py` holding the SQL, messages and meter labels (R02).
 4. Write `src/db/repository/<table>_repository.py` (R10).
@@ -172,14 +172,14 @@ raise NotFoundError(ORDERS.MSG_NOT_FOUND.format(order_id=order_id))
 Every secret is named the same way in OCI Vault and as an environment variable:
 
 ```
-<APP_CODE>_<VAULT_ENV>_<NAME>          APP_DEV_POSTGRES_PASSWORD
+<APP_CODE>_<VAULT_ENV>_<NAME>          APP_DEV_ORACLE_PASSWORD
 <APP_CODE>_<VAULT_ENV>_<NAME>_<N>      APP_DEV_LLM_API_KEY_1, ..._2   (rotating keys)
 ```
 
-- **Order: app prefix, then vault environment, then variable name.** Every vault secret, and its env var, follows it: `APP_DEV_POSTGRES_PASSWORD`, never `POSTGRES_PASSWORD` or `POSTGRES_PASSWORD_DEV`.
+- **Order: app prefix, then vault environment, then variable name.** Every vault secret, and its env var, follows it: `APP_DEV_ORACLE_PASSWORD`, never `ORACLE_PASSWORD` or `ORACLE_PASSWORD_DEV`.
 - **`APP_CODE`** is the short application code, upper case (for example `APP`, `HR`, `FIN`). It is set once in `.env`. Because it comes first, several applications can share one vault without clashing.
 - **`VAULT_ENV`** is one of `DEV`, `QA` or `PROD`. A process reads only its own environment's names, so a PROD secret can never be picked up by a DEV process, even in a shared vault.
-- **`NAME`** is the upper-cased `Settings` field (`postgres_password` gives `POSTGRES_PASSWORD`).
+- **`NAME`** is the upper-cased `Settings` field (`oracle_password` gives `ORACLE_PASSWORD`).
   - For rotating keys, `NAME` is the base name set in `LLM_API_KEY_SECRET_NAME` / `EMBEDDING_API_KEY_SECRET_NAME`.
   - Rotating keys are numbered from `_1` with no gaps. `LLM_API_KEY_COUNT` says how many to read.
 - Use upper case, digits and `_` only. No dots or dashes. The vault's secret name must match exactly.
@@ -216,14 +216,14 @@ Secrets are resolved **once, at startup, inside `Settings`**. Feature code only 
 ```python
 from src.core.config import get_settings
 
-password = get_settings().postgres_password
+password = get_settings().oracle_password
 ```
 
 ### Resolution order (already implemented — don't re-implement)
 
 1. OCI Vault secret `<APP_CODE>_<VAULT_ENV>_<NAME>`.
 2. An environment variable with that same name.
-3. The plain variable (`POSTGRES_PASSWORD`), used for local development with `VAULT_ENV` empty.
+3. The plain variable (`ORACLE_PASSWORD`), used for local development with `VAULT_ENV` empty.
 
 Rotating API keys (`..._1`, `..._2`) are resolved by `core/lib/secrets.resolve_numbered_secrets`. The cognitive lib already does this; feature code never needs to.
 
@@ -477,19 +477,23 @@ token's user row**, never from the request.
 
 ## R10 — Every DB call goes through `db.py`
 
-`src/core/lib/db.py` is the **only** code that talks to PostgreSQL. It owns:
+`src/core/lib/db.py` is the **only** code that talks to Oracle. It owns:
 
 - the pool, connections and transactions
 - execution of every statement
 - metering of every query
 - logging of failed SQL
-- translation of database errors (by SQLSTATE) into API errors:
+- database errors (by ORA code) as API errors:
 
-| SQLSTATE | API error |
+| Code | API error |
 |---|---|
-| 23505 unique, 23503 foreign key | 409 |
-| 23502 not null, 22001 too long, 22P02 bad format ... | 400 |
-| class 08 / 53 / 57, refused connection, pool timeout | 503 |
+| ORA-00001 unique, ORA-02291 / 02292 foreign key | 409 |
+| ORA-01400 not null, ORA-12899 too long, ORA-01722 bad format ... | 400 |
+| lost connection, pool timeout, deadlock | 503 |
+
+### SQL
+
+`FETCH FIRST n ROWS ONLY`, not `LIMIT`; quote `"NUMBER"` / `"DATE"`; booleans `= 1`; `''` is `NULL`.
 
 ### Repository
 
@@ -502,10 +506,6 @@ from src.db.models.order import Order
 
 async def get_order(order_id: int) -> Order | None:
     return await db.fetch_one_as(Order, ORDERS.SQL_GET, dict(order_id=order_id), name=ORDERS.METER_GET)
-
-
-async def list_orders(user_id: str) -> list[Order]:
-    return await db.fetch_all_as(Order, ORDERS.SQL_LIST, dict(user_id=user_id), name=ORDERS.METER_LIST)
 ```
 
 Functions: `fetch_all`, `fetch_one`, `fetch_value`, `fetch_all_as`, `fetch_one_as`,
@@ -520,38 +520,37 @@ async with db.transaction() as tx:
 
 ### Rules
 
-- **Only `db.py` imports `asyncpg`.** No other code opens connections, or calls `commit` / `rollback`.
+- **Only `db.py` imports `oracledb`.** No other code opens connections, or calls `commit` / `rollback`.
 - **SQL lives in `default.py`** in the table's constants class (R02), with upper-case keywords and named `SQL_*`.
-- **No retry.** Connecting is bounded by `DB.CONNECT_TIMEOUT_SECONDS`; an unreachable DB fails at once with 503. No retry loops.
-- **Bind variables only** (`:order_id`; `db.py` turns them into `$1, $2 ...`). Never put a value into SQL with f-strings, `.format()` or `+`. Dynamic identifiers (sort column) are chosen from a fixed `Literal` / dict in code, never taken from user input.
+- **No retry.** Connecting is bounded by `DB.CONNECT_TIMEOUT_SECONDS`; an unreachable DB fails at once with 503. None.
+- **Bind variables only** (`:order_id`; `db.py` passes them to the driver). Never put a value into SQL with f-strings, `.format()` or `+`. Dynamic identifiers (sort column) are chosen from a fixed `Literal` / dict in code, never taken from user input.
 - **Always pass `name=<TABLE>.METER_*`**, so the metering line says which query ran.
 - **Repositories never catch DB errors.** `db.py` already logs them and turns them into 409 / 400 / 503.
 - **Reads filter on `AUDIT.ACTIVE_FILTER`.** Deletes are soft (`AUDIT.SOFT_DELETE_SET`). Updates set `AUDIT.UPDATE_AUDIT_SET`. Inserts set `CREATED_BY` / `LAST_UPDATED_BY` from `actor(user)`.
-- **Inserts that need the new id** end with `RETURNING <pk>` and run through `insert_returning_id`.
+- **Inserts that need the new id** end with `RETURNING <pk> INTO :generated_id` and run through `insert_returning_id`.
 - **Rows come back** as dicts keyed by lower-case column name. Model fields are the snake_case column names, so `fetch_*_as(Model, ...)` validates directly.
 - **Every table or column the SQL uses** must exist in a DDL script (R11).
 
-**Checked by:** `rules/check_rules.py` (R10: `asyncpg` imported outside `db.py`; R11: SQL that uses a table no DDL script creates).
+**Checked by:** `rules/check_rules.py` (R10: `oracledb` imported outside `db.py`; R11: SQL that uses a table no DDL script creates).
 
 <!-- source: rules/11-ddl-scripts.md -->
 
 ## R11 — Every table change is a DDL script
 
-The database schema is defined **only** by the scripts in `src/db/postgres/ddl/`.
+The database schema is defined **only** by the scripts in `src/db/oracle/ddl/`.
 Running the numbered scripts, in name order, on an empty database must produce exactly
-the schema the code expects. A change made by hand in psql or a GUI, without a script, does not exist.
-The local Docker postgres runs them automatically the first time its data volume is empty
-(`docker compose --profile local down -v` to start over).
+the schema the code expects. A change made by hand in SQL*Plus or a GUI, without a script, does not exist.
+`python -m src.db.oracle.apply_ddl` runs the ones not applied yet (DEV: `--drop` removes all first).
 
 ### Files
 
 ```
-src/db/postgres/ddl/
+src/db/oracle/ddl/
   01_<prefix>_<table>.sql           CREATE TABLE + constraints + indexes + comments
   02_<prefix>_<table>.sql
   ...
   NN_alter_<prefix>_<table>_<what>.sql   a later change to an existing table
-  dev/drop_all.sql                  drops every table, reverse order (DEV only; not run on init)
+  dev/drop_all.sql                  drops every table, reverse order (DEV only; only with --drop)
 ```
 
 ### New table
@@ -560,16 +559,16 @@ src/db/postgres/ddl/
 - Each table carries the six audit columns:
 
 ```sql
-CREATED_BY              VARCHAR(255) NOT NULL,
-CREATION_DATE           TIMESTAMPTZ DEFAULT now() NOT NULL,
-LAST_UPDATED_BY         VARCHAR(255) NOT NULL,
-LAST_UPDATE_DATE        TIMESTAMPTZ DEFAULT now() NOT NULL,
-EFFECTIVE_START_DATE    TIMESTAMPTZ DEFAULT now() NOT NULL,
-EFFECTIVE_END_DATE      TIMESTAMPTZ
+CREATED_BY              VARCHAR2(255 CHAR) NOT NULL,
+CREATION_DATE           TIMESTAMP(6) WITH LOCAL TIME ZONE DEFAULT SYSTIMESTAMP NOT NULL,
+LAST_UPDATED_BY         VARCHAR2(255 CHAR) NOT NULL,
+LAST_UPDATE_DATE        TIMESTAMP(6) WITH LOCAL TIME ZONE DEFAULT SYSTIMESTAMP NOT NULL,
+EFFECTIVE_START_DATE    TIMESTAMP(6) WITH LOCAL TIME ZONE DEFAULT SYSTIMESTAMP NOT NULL,
+EFFECTIVE_END_DATE      TIMESTAMP(6) WITH LOCAL TIME ZONE
 ```
 
-- Use a `BIGINT GENERATED ALWAYS AS IDENTITY` primary key. Name constraints yourself (`<TABLE>_PK`, `<TABLE>_<COL>_FK`, `<TABLE>_<COLS>_UK`) and add a `COMMENT ON` for the table and each column.
-- Register it: add `DROP TABLE IF EXISTS <prefix>_<table>;` to the top of `dev/drop_all.sql` (reverse order). The number in the file name is its place in the run order.
+- Use a `NUMBER(19) GENERATED ALWAYS AS IDENTITY` primary key. Name constraints yourself (`<TABLE>_PK`, `<TABLE>_<COL>_FK`, `<TABLE>_<COLS>_UK`) and add a `COMMENT ON` for the table and each column.
+- Register it: add `DROP TABLE <prefix>_<table> CASCADE CONSTRAINTS PURGE;` to the top of `dev/drop_all.sql` (reverse order). The number in the file name is its place in the run order.
 
 ### Changing a table
 
@@ -577,11 +576,11 @@ EFFECTIVE_END_DATE      TIMESTAMPTZ
 
 ```sql
 -- 07_alter_app_orders_add_priority.sql
-ALTER TABLE APP_ORDERS ADD COLUMN PRIORITY VARCHAR(10) DEFAULT 'NORMAL' NOT NULL;
+ALTER TABLE APP_ORDERS ADD PRIORITY VARCHAR2(10 CHAR) DEFAULT 'NORMAL' NOT NULL;
 COMMENT ON COLUMN APP_ORDERS.PRIORITY IS 'NORMAL | HIGH';
 ```
 
-Existing databases need it applied by hand (`psql -f`); fresh ones get it on init. Before anything has been deployed, you may edit the CREATE script directly instead.
+Run `apply_ddl` against each database. Before anything has been deployed, you may edit the CREATE script directly instead.
 
 ### In the same pull request as the DDL
 

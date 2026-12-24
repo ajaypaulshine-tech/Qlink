@@ -31,3 +31,7 @@ uploads/
 
 # Redis snapshot written by the local redis-server (runtime data, never committed)
 dump.rdb
+
+# Oracle wallet (database credentials)
+oracle-wallet/
+Wallet_*.zip

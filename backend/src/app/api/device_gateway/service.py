@@ -73,7 +73,8 @@ async def _store(device: dict, employee: Employee | None, applied: bool, item) -
             direction_fixed=item.direction is not None,
             actor=GATEWAY.ACTOR,
         )
-        return await db.fetch_value(GATEWAY.SQL_INSERT_PUNCH, binds, name=GATEWAY.METER_STORE)
+        stored = await db.insert_unless_duplicate(GATEWAY.SQL_INSERT_PUNCH, binds, name=GATEWAY.METER_STORE)
+        return binds[COL.ID] if stored else None
     except Exception as exc:
         m.error(exc)
         raise

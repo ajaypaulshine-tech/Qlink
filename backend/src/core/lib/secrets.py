@@ -2,7 +2,7 @@
 
 Naming convention (identical for a vault secret and an environment variable):
 
-    <APP_CODE>_<VAULT_ENV>_<NAME>         APP_DEV_POSTGRES_PASSWORD
+    <APP_CODE>_<VAULT_ENV>_<NAME>         APP_DEV_ORACLE_PASSWORD
     <APP_CODE>_<VAULT_ENV>_<NAME>_<N>     APP_DEV_LLM_API_KEY_1, ..._2   (rotating keys)
 
 Only the running VAULT_ENV's names are ever read, so a PROD key sitting in the

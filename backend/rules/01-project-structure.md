@@ -16,7 +16,7 @@ src/
     exceptions.py                 AppError family -> JSON errors
     lib/security.py               password hashing, JWT, device secrets (R09)
     lib/query.py                  the query builder over the Entity models (R12)
-    lib/db.py                     the only PostgreSQL access (R10)
+    lib/db.py                     the only Oracle access (R10)
     lib/redis.py                  the only Redis access (cache)
     lib/secrets.py, oci_vault.py  secret resolution (R03, R04)
     lib/cognitive/                the only AI clients (R08)
@@ -26,7 +26,7 @@ src/
   db/
     models/<area>.py              Entity models: API shape, read from ATT_<NAME>_V views
     repository/<table>_repository.py   SQL calls for one table (R10)
-    postgres/ddl/                 numbered DDL scripts (R11); dev/drop_all.sql
+    oracle/ddl/                   numbered DDL scripts (R11); dev/drop_all.sql
 tests/                            one test_<area>.py per area
 ```
 
@@ -41,7 +41,7 @@ tests/                            one test_<area>.py per area
 
 ## Adding a feature (in this order)
 
-1. Write the DDL script `src/db/postgres/ddl/NN_<prefix>_<table>.sql` and register it (R11).
+1. Write the DDL script `src/db/oracle/ddl/NN_<prefix>_<table>.sql` and register it (R11).
 2. Add `src/db/models/<table>.py`, with `class Order(AuditFields)`.
 3. Add a constants class to `default.py` holding the SQL, messages and meter labels (R02).
 4. Write `src/db/repository/<table>_repository.py` (R10).

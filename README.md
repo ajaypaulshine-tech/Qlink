@@ -65,13 +65,14 @@ The app will be available at `http://localhost:5173`
 
 ### Running the backend
 
-The API lives in `backend/` (FastAPI + PostgreSQL + Redis, default `http://localhost:8000`). See `backend/README.md` for the full setup. Locally:
+The API lives in `backend/` (FastAPI + Oracle + Redis, default `http://localhost:8000`). See `backend/README.md` for the full setup. Locally:
 
 ```bash
-# PostgreSQL 16 and Redis running, database created and the scripts in backend/src/db/postgres/ddl/ applied
+# Redis running, and the Oracle wallet unzipped into backend/oracle-wallet/
 cd backend
-cp .env.example .env    # set POSTGRES_*, JWT_SECRET, BOOTSTRAP_ADMIN_EMAIL, BOOTSTRAP_ADMIN_PASSWORD
+cp .env.example .env    # set ORACLE_*, JWT_SECRET, BOOTSTRAP_ADMIN_EMAIL, BOOTSTRAP_ADMIN_PASSWORD
 uv sync
+uv run python -m src.db.oracle.apply_ddl   # creates the tables
 uv run python main.py   # http://localhost:8000/docs
 ```
 
@@ -254,7 +255,7 @@ npm run format     # Run Prettier
 ## Notes
 
 - Authentication uses JWTs from `/auth/login`, stored in localStorage and sent by the axios interceptor.
-- All data lives in PostgreSQL through the backend; nothing is kept in the browser apart from the session, theme and UI preferences.
+- All data lives in Oracle through the backend; nothing is kept in the browser apart from the session, theme and UI preferences.
 - **Exports are simulated**: the buttons wait briefly and show a toast, but no file is produced yet.
 - Each page is its own lazy-loaded chunk, so the login screen only downloads the shell.
 - Tenancy and write rules are enforced by the backend, not only in the UI. Admin is limited to their company and HR to their sub company; an out-of-scope id reads as "not found".

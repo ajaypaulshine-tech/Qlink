@@ -29,3 +29,6 @@ dist-ssr
 
 # Claude Code local state
 .claude/
+
+# Oracle wallet (database credentials)
+Wallet_*.zip

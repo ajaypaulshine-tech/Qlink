@@ -102,7 +102,8 @@ class CONFIG:
     #: Fields resolved through `<APP_CODE>_<VAULT_ENV>_<FIELD>` (vault, then env var).
     #: Add any new secret-valued setting here.
     SECRET_FIELDS: Final[tuple[str, ...]] = (
-        "postgres_password",
+        "oracle_password",
+        "oracle_wallet_password",
         "docintelligence_api_key",
         "google_translate_api_key",
         "jwt_secret",
@@ -134,13 +135,10 @@ class CONFIG:
     ARABIC_FONT_PATH: Final = ""
     LOG_LEVEL: Final = "INFO"
     LOG_RETENTION: Final = "30 days"
-    # ── Defaults: PostgreSQL ────────────────────────────────────────────────
-    POSTGRES_HOST: Final = "localhost"
-    POSTGRES_PORT: Final = 5432
-    POSTGRES_DB: Final = "app"
-    POSTGRES_USER: Final = "app"
-    POSTGRES_POOL_MIN: Final = 1
-    POSTGRES_POOL_MAX: Final = 5
+    # ── Defaults: Oracle ─────────────────────────────────────────────────────
+    ORACLE_USER: Final = "ADMIN"
+    ORACLE_POOL_MIN: Final = 1
+    ORACLE_POOL_MAX: Final = 5
     # ── Defaults: authentication ────────────────────────────────────────────
     JWT_TTL_MINUTES: Final = 480
     LOGIN_MAX_ATTEMPTS: Final = 10
@@ -343,9 +341,9 @@ class AUDIT:
     #: Append to every read's WHERE clause to exclude soft-deleted rows.
     ACTIVE_FILTER: Final = "EFFECTIVE_END_DATE IS NULL"
     #: Append to every UPDATE's SET clause; bind `:actor`.
-    UPDATE_AUDIT_SET: Final = "LAST_UPDATED_BY = :actor, LAST_UPDATE_DATE = now()"
+    UPDATE_AUDIT_SET: Final = "LAST_UPDATED_BY = :actor, LAST_UPDATE_DATE = SYSTIMESTAMP"
     #: Full SET clause for a soft delete; bind `:actor`.
-    SOFT_DELETE_SET: Final = "EFFECTIVE_END_DATE = now(), " + UPDATE_AUDIT_SET
+    SOFT_DELETE_SET: Final = "EFFECTIVE_END_DATE = SYSTIMESTAMP, " + UPDATE_AUDIT_SET
 
 
 # ── HTTP API ────────────────────────────────────────────────────────────────
@@ -475,51 +473,78 @@ class VAULT:
 
 
 class DB:
-    """`src/core/lib/db.py` -- PostgreSQL access (asyncpg)."""
+    """`src/core/lib/db.py` -- Oracle access (python-oracledb, thin mode)."""
 
-    # ── SQLSTATE -> API error ──────────────────────────────────────────────
-    #: SQLSTATEs answered with 409 Conflict, and the message shown to the caller.
+    # ── ORA code -> API error ──────────────────────────────────────────────
+    #: Codes answered with 409 Conflict, and the message shown to the caller.
     CONFLICTS: Final[dict[str, str]] = {
-        "23505": "A record with the same unique key already exists",
-        "23503": "A referenced record does not exist, or the record is still referenced by other records",
-        "23P01": "A value conflicts with an exclusion constraint",
+        "ORA-00001": "A record with the same unique key already exists",
+        "ORA-02291": "A referenced record does not exist",
+        "ORA-02292": "The record is still referenced by other records",
     }
-    #: SQLSTATEs answered with 400 Bad Request (the data cannot be stored).
+    #: Codes answered with 400 Bad Request (the data cannot be stored).
     BAD_DATA: Final[dict[str, str]] = {
-        "23502": "A required value is missing",
-        "23514": "A value breaks a check constraint",
-        "22001": "A value is too long for its column",
-        "22003": "A number is larger than its column allows",
-        "22P02": "A value is not in the expected format",
-        "22007": "A date value is not in the expected format",
-        "22008": "A date value is not valid",
-        "22012": "A division by zero",
+        "ORA-01400": "A required value is missing",
+        "ORA-01407": "A required value is missing",
+        "ORA-02290": "A value breaks a check constraint",
+        "ORA-12899": "A value is too long for its column",
+        "ORA-01438": "A number is larger than its column allows",
+        "ORA-01722": "A value is not in the expected format",
+        "ORA-01830": "A date value is not in the expected format",
+        "ORA-01843": "A date value is not valid",
+        "ORA-01861": "A date value is not in the expected format",
+        "ORA-01476": "A division by zero",
     }
-    #: Whole SQLSTATE classes meaning the database is unreachable or shutting down (503):
-    #: 08 connection exception, 53 insufficient resources (too many connections), 57 operator intervention.
-    UNAVAILABLE_CLASS_PREFIXES: Final = ("08", "53", "57")
-    UNAVAILABLE: Final[frozenset[str]] = frozenset({"25006", "40001", "40P01"})
+    #: Codes meaning the database cannot be used right now (503): unreachable, shutting down,
+    #: out of sessions, deadlock or serialisation failure.
+    UNAVAILABLE: Final[frozenset[str]] = frozenset(
+        {
+            "DPY-4005",
+            "DPY-4011",
+            "DPY-4024",
+            "DPY-6000",
+            "DPY-6005",
+            "ORA-00018",
+            "ORA-00060",
+            "ORA-01012",
+            "ORA-01033",
+            "ORA-01034",
+            "ORA-01089",
+            "ORA-03113",
+            "ORA-03114",
+            "ORA-03135",
+            "ORA-08177",
+            "ORA-12506",
+            "ORA-12514",
+            "ORA-12541",
+            "ORA-16000",
+        }
+    )
+    DUPLICATE_KEY_CODE: Final = "ORA-00001"
 
     #: Code used when an error carries none.
     UNKNOWN_CODE: Final = "UNKNOWN"
-    #: Types decoded to Python objects on every connection.
-    JSON_TYPES: Final = ("json", "jsonb")
-    JSON_SCHEMA: Final = "pg_catalog"
-    #: Attribute of asyncpg's PostgresError holding the SQLSTATE.
-    ERROR_CODE_ATTR: Final = "sqlstate"
+    #: Attribute of python-oracledb's error object holding the code.
+    ERROR_CODE_ATTR: Final = "full_code"
+    #: CLOB columns holding JSON, parsed on the way out.
+    JSON_COLUMNS: Final = ("ageing_buckets", "config", "punches", "weekly_off", "working_days")
+    EMPTY: Final = TEXT.EMPTY
 
     # ── Messages ({code} / {message} / {sql} are filled in) ──────────────────
     MSG_WITH_CODE: Final = "{message} ({code})"
     MSG_UNAVAILABLE: Final = "Database temporarily unavailable ({code})"
-    MSG_NOT_CONFIGURED: Final = "Database is not configured (POSTGRES_USER / POSTGRES_PASSWORD / POSTGRES_HOST)"
+    MSG_NOT_CONFIGURED: Final = "Database is not configured (ORACLE_USER / ORACLE_PASSWORD / ORACLE_DSN)"
     MSG_MISSING_BIND: Final = "SQL uses :{name} but no value was given for it"
     LOG_SQL_FAILED: Final = "SQL failed ({code}): {sql}"
 
-    # ── Binds: `:name` in repository SQL -> `$n` for asyncpg ────────────────
-    #: `:name`, but not the second colon of a `::cast` and not `:30` inside a literal.
+    # ── Binds ───────────────────────────────────────────────────────────────
+    #: `:name`, but not `:30` inside a literal.
     NAMED_BIND_PATTERN: Final = r"(?<![:\w]):([A-Za-z_]\w*)"
-    POSITIONAL_BIND: Final = "${index}"
-    TEXT_SPACE: Final = TEXT.SPACE
+    BIND_PREFIX: Final = "b_"
+    BIND_MARKER: Final = ":{name}"
+    GENERATED_ID_BIND: Final = "generated_id"
+    #: Run on every new connection: timestamps are written and read in UTC.
+    SESSION_SQL: Final = "ALTER SESSION SET TIME_ZONE = '+00:00'"
 
     # ── Logged SQL preview (text only, never bind values) ───────────────────
     SQL_WHITESPACE_PATTERN: Final = r"\s+"
@@ -533,6 +558,7 @@ class DB:
     # ── Metering labels ─────────────────────────────────────────────────────
     METER_CREATE_POOL: Final = "db.create_pool"
     METER_CLOSE_POOL: Final = "db.close_pool"
+    METER_INIT_SESSION: Final = "db.init_session"
     METER_TRANSACTION: Final = "db.transaction"
     METER_CONNECTION: Final = "db.connection"
     #: One line per statement: `db.fetch_all[orders.list]`, or `db.fetch_all` without a name.
@@ -546,14 +572,40 @@ class DB:
     OP_FETCH_ALL_AS: Final = "fetch_all_as"
     OP_FETCH_ONE_AS: Final = "fetch_one_as"
     OP_EXECUTE: Final = "execute"
+    OP_INSERT_UNLESS_DUPLICATE: Final = "insert_unless_duplicate"
     OP_INSERT_RETURNING_ID: Final = "insert_returning_id"
     OP_EXECUTE_MANY: Final = "execute_many[{count}]"
 
     # ── Statements ──────────────────────────────────────────────────────────
-    HEALTH_SQL: Final = "SELECT 1"
+    HEALTH_SQL: Final = "SELECT 1 FROM DUAL"
     HEALTH_NAME: Final = "check_connection"
     #: Shown as the database client in the startup checks.
-    CLIENT_NAME: Final = "PostgreSQL"
+    CLIENT_NAME: Final = "Oracle"
+
+
+class DDL:
+    """`src/db/oracle/apply_ddl.py` -- runs the numbered DDL scripts."""
+
+    FOLDER: Final = "ddl"
+    SCRIPT_GLOB: Final = "[0-9]*.sql"
+    DROP_SCRIPT: Final = "dev/drop_all.sql"
+    DROP_FLAG: Final = "--drop"
+    ENCODING: Final = "utf-8"
+    NEWLINE: Final = "\n"
+    COMMENT_PREFIX: Final = "--"
+    STATEMENT_END_PATTERN: Final = r";[ \t]*$"
+    #: Position of the object name in `DROP TABLE <name> ...`.
+    NAME_WORD: Final = 2
+    LEDGER_TABLE: Final = "APP_SCHEMA_SCRIPT"
+    COL_SCRIPT: Final = "script_name"
+    SQL_OBJECT_EXISTS: Final = "SELECT COUNT(*) FROM USER_OBJECTS WHERE OBJECT_NAME = :name"
+    SQL_APPLIED: Final = "SELECT SCRIPT_NAME FROM APP_SCHEMA_SCRIPT"
+    SQL_RECORD: Final = "INSERT INTO APP_SCHEMA_SCRIPT (SCRIPT_NAME) VALUES (:script)"
+    LOG_APPLYING: Final = "Applying {script}"
+    LOG_APPLIED: Final = "DDL scripts applied: {count}"
+    METER_MAIN: Final = "ddl.main"
+    METER_APPLY: Final = "ddl.apply"
+    METER_DROP: Final = "ddl.drop"
 
 
 class TOKEN_USAGE:
@@ -719,7 +771,7 @@ class USAGE:
     )
     LOG_NOT_REPORTED: Final = "Token usage: {operation} -- the provider returned no usage"
     LOG_PERSIST_ON: Final = "[startup] Token usage: logged and saved to the database"
-    LOG_PERSIST_OFF: Final = "[startup] Token usage: logged only (database saving off or PostgreSQL not configured)"
+    LOG_PERSIST_OFF: Final = "[startup] Token usage: logged only (database saving off or Oracle not configured)"
     LOG_DISABLED: Final = "[startup] Token usage: DISABLED (TOKEN_USAGE_ENABLED=false)"
     LOG_QUEUE_FULL: Final = "Token usage: write queue full; one usage record dropped"
 
@@ -887,7 +939,7 @@ class APP:
 
     LOG_STARTUP_BANNER: Final = "[startup] {name} ({code}) APP_ENV={app_env} VAULT_ENV={vault_env}"
     LOG_SETTING_SOURCE: Final = "[startup] {field} from {source}"
-    LOG_DATABASE_SKIPPED: Final = "[startup] PostgreSQL: SKIPPED (not configured)"
+    LOG_DATABASE_SKIPPED: Final = "[startup] Oracle: SKIPPED (not configured)"
     LOG_REDIS_FAILED: Final = "[startup] Redis: FAILED -- caching disabled"
     LOG_REDIS_OK: Final = "[startup] Redis: SUCCESS"
     LOG_CLIENT_STATUS: Final = "[startup] {name}: {status}"
@@ -946,14 +998,14 @@ class QUERY:
 
     TPL_SELECT: Final = "SELECT {columns} FROM {source}{where}{order}{paging}"
     TPL_COUNT: Final = "SELECT COUNT(*) FROM {source}{where}"
-    TPL_EXISTS: Final = "SELECT 1 FROM {source}{where} LIMIT 1"
+    TPL_EXISTS: Final = "SELECT 1 FROM {source}{where} FETCH FIRST 1 ROWS ONLY"
     TPL_INSERT: Final = "INSERT INTO {table} ({columns}) VALUES ({binds})"
     TPL_UPDATE: Final = "UPDATE {table} SET {assignments}{where}"
     TPL_DELETE: Final = "DELETE FROM {table}{where}"
     TPL_WHERE: Final = " WHERE {conditions}"
     TPL_ORDER: Final = " ORDER BY {terms}"
     TPL_ORDER_TERM: Final = "{column} {direction}"
-    TPL_PAGING: Final = " LIMIT {limit} OFFSET {offset}"
+    TPL_PAGING: Final = " OFFSET {offset} ROWS FETCH NEXT {limit} ROWS ONLY"
     TPL_ASSIGN: Final = "{column} = :{bind}"
     TPL_BIND: Final = ":{bind}"
 
@@ -963,7 +1015,12 @@ class QUERY:
     TPL_GTE: Final = "{col} >= :{bind}"
     TPL_LT: Final = "{col} < :{bind}"
     TPL_LTE: Final = "{col} <= :{bind}"
-    TPL_IN: Final = "{col} = ANY(:{bind})"
+    TPL_IN: Final = "{col} IN ({binds})"
+    #: Oracle allows at most this many values in one IN list.
+    IN_LIMIT: Final = 1000
+    #: Column names that are Oracle reserved words and must be quoted.
+    RESERVED_COLUMNS: Final = ("date", "number")
+    TPL_QUOTED: Final = '"{name}"'
     TPL_EQ_CI: Final = "LOWER({col}) = LOWER(:{bind})"
     TPL_IS_NULL: Final = "{col} IS NULL"
     TPL_NOT_NULL: Final = "{col} IS NOT NULL"
@@ -971,14 +1028,14 @@ class QUERY:
     TPL_ANY_OF: Final = "({parts})"
     SQL_AND: Final = " AND "
     SQL_OR: Final = " OR "
-    SQL_NEVER: Final = "FALSE"
+    SQL_NEVER: Final = "1 = 0"
     SQL_ALL_COLUMNS: Final = "*"
     COMMA_SPACE: Final = ", "
 
     ACTOR_COLUMN_CREATED: Final = "created_by"
     ACTOR_COLUMN_UPDATED: Final = "last_updated_by"
-    UPDATE_DATE_ASSIGN: Final = "last_update_date = now()"
-    SOFT_DELETE_ASSIGN: Final = "effective_end_date = now()"
+    UPDATE_DATE_ASSIGN: Final = "last_update_date = SYSTIMESTAMP"
+    SOFT_DELETE_ASSIGN: Final = "effective_end_date = SYSTIMESTAMP"
     ACTIVE_COLUMN: Final = "effective_end_date"
 
     MSG_UNKNOWN_COLUMN: Final = "Unknown field: {column}"
@@ -1088,9 +1145,9 @@ class AUTH:
         "AND EFFECTIVE_END_DATE IS NULL"
     )
     SQL_GET_PASSWORD_HASH: Final = "SELECT PASSWORD_HASH FROM ATT_USER WHERE ID = :id AND EFFECTIVE_END_DATE IS NULL"
-    SQL_TOUCH_LAST_LOGIN: Final = "UPDATE ATT_USER SET LAST_LOGIN = now() WHERE ID = :id"
+    SQL_TOUCH_LAST_LOGIN: Final = "UPDATE ATT_USER SET LAST_LOGIN = SYSTIMESTAMP WHERE ID = :id"
     SQL_SET_PASSWORD: Final = (
-        "UPDATE ATT_USER SET PASSWORD_HASH = :hash, LAST_UPDATED_BY = :actor, LAST_UPDATE_DATE = now() "
+        "UPDATE ATT_USER SET PASSWORD_HASH = :hash, LAST_UPDATED_BY = :actor, LAST_UPDATE_DATE = SYSTIMESTAMP "
         "WHERE ID = :id AND EFFECTIVE_END_DATE IS NULL"
     )
     SQL_COUNT_SUPER_ADMINS: Final = "SELECT COUNT(*) FROM ATT_USER WHERE ROLE = :role AND EFFECTIVE_END_DATE IS NULL"
@@ -1833,7 +1890,8 @@ class ACC_SALES:
     SQL_RECONCILED: Final = (
         "SELECT 1 FROM ACC_JOURNAL_LINE L JOIN ACC_JOURNAL_ENTRY E ON E.ID = L.ENTRY_ID "
         "WHERE L.COMPANY_ID = :company_id AND E.SOURCE_ID = :source_id AND L.ACCOUNT_ID = :account_id "
-        "AND L.CLEARED_ON IS NOT NULL AND L.EFFECTIVE_END_DATE IS NULL AND E.EFFECTIVE_END_DATE IS NULL LIMIT 1"
+        "AND L.CLEARED_ON IS NOT NULL AND L.EFFECTIVE_END_DATE IS NULL AND E.EFFECTIVE_END_DATE IS NULL "
+        "FETCH FIRST 1 ROWS ONLY"
     )
 
     # Metering
@@ -2147,15 +2205,15 @@ class ACC_BANKING:
     METER_BANK_ACCOUNT_GET: Final = "accounts.reconciliation.account"
 
     SQL_MONEY_LINES: Final = (
-        "SELECT L.ACCOUNT_ID, E.ID AS ENTRY_ID, E.ENTRY_DATE, E.NUMBER, E.DOC_TYPE, E.SOURCE_ID, E.NARRATION, "
+        'SELECT L.ACCOUNT_ID, E.ID AS ENTRY_ID, E.ENTRY_DATE, E."NUMBER", E.DOC_TYPE, E.SOURCE_ID, E.NARRATION, '
         "E.REVERSAL_OF, SUM(L.DEBIT) AS DEBIT, SUM(L.CREDIT) AS CREDIT, MAX(L.CLEARED_ON) AS CLEARED_ON "
         "FROM ACC_JOURNAL_LINE L JOIN ACC_JOURNAL_ENTRY E ON E.ID = L.ENTRY_ID "
         "JOIN ACC_ACCOUNT A ON A.ID = L.ACCOUNT_ID "
-        "WHERE L.COMPANY_ID = :company_id AND (A.IS_BANK OR A.IS_CASH) "
-        "AND (CAST(:account_id AS VARCHAR) IS NULL OR L.ACCOUNT_ID = CAST(:account_id AS VARCHAR)) "
+        "WHERE L.COMPANY_ID = :company_id AND (A.IS_BANK = 1 OR A.IS_CASH = 1) "
+        "AND (:account_id IS NULL OR L.ACCOUNT_ID = :account_id) "
         "AND L.EFFECTIVE_END_DATE IS NULL AND E.EFFECTIVE_END_DATE IS NULL "
-        "GROUP BY L.ACCOUNT_ID, E.ID, E.ENTRY_DATE, E.NUMBER, E.DOC_TYPE, E.SOURCE_ID, E.NARRATION, E.REVERSAL_OF "
-        "ORDER BY E.ENTRY_DATE, E.NUMBER, E.ID"
+        'GROUP BY L.ACCOUNT_ID, E.ID, E.ENTRY_DATE, E."NUMBER", E.DOC_TYPE, E.SOURCE_ID, E.NARRATION, E.REVERSAL_OF '
+        'ORDER BY E.ENTRY_DATE, E."NUMBER", E.ID'
     )
     SQL_RECONCILED: Final = (
         "SELECT COUNT(*) FROM ACC_JOURNAL_LINE L JOIN ACC_JOURNAL_ENTRY E ON E.ID = L.ENTRY_ID "
@@ -2304,7 +2362,7 @@ class ACC_LEDGER:
 
     SQL_ENTRIES: Final = (
         "SELECT E.ID AS ID, E.ENTRY_DATE AS ENTRY_DATE, E.DOC_TYPE AS DOC_TYPE, E.SOURCE_ID AS SOURCE_ID, "
-        "E.NUMBER AS NUMBER, E.NARRATION AS NARRATION, E.REVERSAL_OF AS REVERSAL_OF, E.CREATED_BY AS CREATED_BY, "
+        'E."NUMBER" AS "NUMBER", E.NARRATION AS NARRATION, E.REVERSAL_OF AS REVERSAL_OF, E.CREATED_BY AS CREATED_BY, '
         "E.CREATION_DATE AS CREATED_AT, L.ACCOUNT_ID AS ACCOUNT_ID, L.DEBIT AS DEBIT, L.CREDIT AS CREDIT, "
         "L.CUSTOMER_ID AS CUSTOMER_ID, L.VENDOR_ID AS VENDOR_ID, L.JOB_ID AS JOB_ID, L.MEMO AS MEMO, "
         "L.CLEARED_ON AS CLEARED_ON "
@@ -2312,9 +2370,9 @@ class ACC_LEDGER:
         "WHERE E.COMPANY_ID = :company_id AND E.EFFECTIVE_END_DATE IS NULL "
         "AND (CAST(:date_from AS DATE) IS NULL OR E.ENTRY_DATE >= CAST(:date_from AS DATE)) "
         "AND (CAST(:date_to AS DATE) IS NULL OR E.ENTRY_DATE <= CAST(:date_to AS DATE)) "
-        "AND (CAST(:doc_type AS VARCHAR) IS NULL OR E.DOC_TYPE = CAST(:doc_type AS VARCHAR)) "
-        "AND (CAST(:search AS VARCHAR) IS NULL OR E.NUMBER ILIKE CAST(:search AS VARCHAR) "
-        "OR E.NARRATION ILIKE CAST(:search AS VARCHAR)) "
+        "AND (:doc_type IS NULL OR E.DOC_TYPE = :doc_type) "
+        "AND (:search IS NULL OR LOWER(E.\"NUMBER\") LIKE LOWER(:search) ESCAPE '\\' "
+        "OR LOWER(E.NARRATION) LIKE LOWER(:search) ESCAPE '\\') "
         "ORDER BY E.ENTRY_DATE DESC, E.CREATION_DATE DESC, E.ID, L.LINE_NO"
     )
     #: Debit minus credit per account. `carry` = balance sheet accounts ignore `date_from` (they carry forward).
@@ -2325,7 +2383,7 @@ class ACC_LEDGER:
         "WHERE L.COMPANY_ID = :company_id AND L.EFFECTIVE_END_DATE IS NULL "
         "AND (CAST(:date_to AS DATE) IS NULL OR E.ENTRY_DATE <= CAST(:date_to AS DATE)) "
         "AND (CAST(:date_from AS DATE) IS NULL OR E.ENTRY_DATE >= CAST(:date_from AS DATE) "
-        "OR (CAST(:carry AS BOOLEAN) AND A.TYPE IN ('ASSET', 'LIABILITY', 'EQUITY'))) "
+        "OR (:carry = 1 AND A.TYPE IN ('ASSET', 'LIABILITY', 'EQUITY'))) "
         "GROUP BY L.ACCOUNT_ID"
     )
     SQL_EARLIER_PROFIT: Final = (
@@ -2338,15 +2396,15 @@ class ACC_LEDGER:
     _LEDGER_FILTER: Final = (
         "FROM ACC_JOURNAL_LINE L JOIN ACC_JOURNAL_ENTRY E ON E.ID = L.ENTRY_ID AND E.EFFECTIVE_END_DATE IS NULL "
         "WHERE L.COMPANY_ID = :company_id AND L.EFFECTIVE_END_DATE IS NULL AND L.ACCOUNT_ID = :account_id "
-        "AND (CAST(:customer_id AS VARCHAR) IS NULL OR L.CUSTOMER_ID = CAST(:customer_id AS VARCHAR)) "
-        "AND (CAST(:vendor_id AS VARCHAR) IS NULL OR L.VENDOR_ID = CAST(:vendor_id AS VARCHAR)) "
+        "AND (:customer_id IS NULL OR L.CUSTOMER_ID = :customer_id) "
+        "AND (:vendor_id IS NULL OR L.VENDOR_ID = :vendor_id) "
         "AND (CAST(:date_to AS DATE) IS NULL OR E.ENTRY_DATE <= CAST(:date_to AS DATE)) "
     )
     SQL_LEDGER_OPENING: Final = (
         "SELECT COALESCE(SUM(L.DEBIT - L.CREDIT), 0) " + _LEDGER_FILTER + "AND E.ENTRY_DATE < CAST(:date_from AS DATE)"
     )
     SQL_LEDGER_LINES: Final = (
-        "SELECT E.ENTRY_DATE AS ENTRY_DATE, E.NUMBER AS NUMBER, E.DOC_TYPE AS DOC_TYPE, E.SOURCE_ID AS SOURCE_ID, "
+        'SELECT E.ENTRY_DATE AS ENTRY_DATE, E."NUMBER" AS "NUMBER", E.DOC_TYPE AS DOC_TYPE, E.SOURCE_ID AS SOURCE_ID, '
         "E.NARRATION AS NARRATION, L.MEMO AS MEMO, L.DEBIT AS DEBIT, L.CREDIT AS CREDIT "
         + _LEDGER_FILTER
         + "AND (CAST(:date_from AS DATE) IS NULL OR E.ENTRY_DATE >= CAST(:date_from AS DATE)) "
@@ -2354,7 +2412,7 @@ class ACC_LEDGER:
     )
     SQL_ITEM_LEDGER: Final = (
         "SELECT M.ID AS ID, M.ITEM_ID AS ITEM_ID, M.MOVE_DATE AS MOVE_DATE, M.DOC_TYPE AS DOC_TYPE, "
-        "M.SOURCE_ID AS SOURCE_ID, M.NUMBER AS NUMBER, M.QTY AS QTY, M.UNIT_COST AS UNIT_COST, "
+        'M.SOURCE_ID AS SOURCE_ID, M."NUMBER" AS "NUMBER", M.QTY AS QTY, M.UNIT_COST AS UNIT_COST, '
         "SUM(M.QTY) OVER (ORDER BY M.MOVE_DATE, M.CREATION_DATE, M.ID) AS BALANCE_QTY, "
         "M.PARTY_NAME AS PARTY_NAME, M.CREATION_DATE AS CREATED_AT FROM ACC_STOCK_MOVEMENT M "
         "WHERE M.COMPANY_ID = :company_id AND M.ITEM_ID = :item_id AND M.EFFECTIVE_END_DATE IS NULL "
@@ -2405,15 +2463,15 @@ class ACC_RENUMBER:
     DETAIL: Final = "{count} documents dated from {date}: {first} to {last}"
 
     SQL_DOCS: Final = (
-        "SELECT D.ID AS ID, D.SOURCE AS SOURCE, D.NUMBER AS NUMBER, D.DOC_DATE AS DOC_DATE, D.STATUS AS STATUS, "
+        'SELECT D.ID AS ID, D.SOURCE AS SOURCE, D."NUMBER" AS "NUMBER", D.DOC_DATE AS DOC_DATE, D.STATUS AS STATUS, '
         "D.AMOUNT AS AMOUNT, D.DESCRIPTION AS DESCRIPTION FROM ("
-        "SELECT R.ID, 'RECEIPT' AS SOURCE, R.NUMBER, R.DOC_DATE, R.STATUS, R.AMOUNT, C.NAME AS DESCRIPTION, "
+        "SELECT R.ID, 'RECEIPT' AS SOURCE, R.\"NUMBER\", R.DOC_DATE, R.STATUS, R.AMOUNT, C.NAME AS DESCRIPTION, "
         "R.CREATION_DATE, R.COMPANY_ID FROM ACC_RECEIPT R JOIN ACC_CUSTOMER C ON C.ID = R.CUSTOMER_ID "
         "WHERE R.EFFECTIVE_END_DATE IS NULL "
-        "UNION ALL SELECT P.ID, 'VENDOR_PAYMENT', P.NUMBER, P.DOC_DATE, P.STATUS, P.AMOUNT, V.NAME, "
+        "UNION ALL SELECT P.ID, 'VENDOR_PAYMENT', P.\"NUMBER\", P.DOC_DATE, P.STATUS, P.AMOUNT, V.NAME, "
         "P.CREATION_DATE, P.COMPANY_ID FROM ACC_VENDOR_PAYMENT P JOIN ACC_VENDOR V ON V.ID = P.VENDOR_ID "
         "WHERE P.EFFECTIVE_END_DATE IS NULL "
-        "UNION ALL SELECT X.ID, X.KIND, X.NUMBER, X.DOC_DATE, X.STATUS, X.TOTAL, X.NARRATION, "
+        'UNION ALL SELECT X.ID, X.KIND, X."NUMBER", X.DOC_DATE, X.STATUS, X.TOTAL, X.NARRATION, '
         "X.CREATION_DATE, X.COMPANY_ID FROM ACC_VOUCHER X WHERE X.EFFECTIVE_END_DATE IS NULL"
         ") D WHERE D.COMPANY_ID = :company_id AND D.ID IN (SELECT E.SOURCE_ID FROM ACC_JOURNAL_ENTRY E "
         "WHERE E.COMPANY_ID = :company_id AND E.DOC_TYPE = :doc_type AND E.EFFECTIVE_END_DATE IS NULL) "
@@ -2555,14 +2613,14 @@ class ACC_REPORTS:
         "AND E.ENTRY_DATE <= CAST(:as_of AS DATE) AND L.EFFECTIVE_END_DATE IS NULL GROUP BY L.VENDOR_ID"
     )
     SQL_OPEN_INVOICES: Final = (
-        "SELECT I.ID AS ID, I.CUSTOMER_ID AS PARTY_ID, C.NAME AS PARTY_NAME, I.NUMBER AS NUMBER, "
+        'SELECT I.ID AS ID, I.CUSTOMER_ID AS PARTY_ID, C.NAME AS PARTY_NAME, I."NUMBER" AS "NUMBER", '
         "I.DOC_DATE AS DOC_DATE, I.DUE_DATE AS DUE_DATE, I.TOTAL AS TOTAL, I.PAID AS PAID "
         "FROM ACC_SALES_INVOICE I JOIN ACC_CUSTOMER C ON C.ID = I.CUSTOMER_ID "
         "WHERE I.COMPANY_ID = :company_id AND I.STATUS = 'POSTED' AND I.TOTAL > I.PAID "
         "AND I.DOC_DATE <= CAST(:as_of AS DATE) AND I.EFFECTIVE_END_DATE IS NULL ORDER BY I.DUE_DATE, I.NUMBER"
     )
     SQL_OPEN_BILLS: Final = (
-        "SELECT B.ID AS ID, B.VENDOR_ID AS PARTY_ID, V.NAME AS PARTY_NAME, B.NUMBER AS NUMBER, "
+        'SELECT B.ID AS ID, B.VENDOR_ID AS PARTY_ID, V.NAME AS PARTY_NAME, B."NUMBER" AS "NUMBER", '
         "B.DOC_DATE AS DOC_DATE, B.DUE_DATE AS DUE_DATE, B.TOTAL AS TOTAL, B.PAID AS PAID "
         "FROM ACC_PURCHASE_BILL B JOIN ACC_VENDOR V ON V.ID = B.VENDOR_ID "
         "WHERE B.COMPANY_ID = :company_id AND B.STATUS = 'POSTED' AND B.TOTAL > B.PAID "
@@ -2584,7 +2642,7 @@ class ACC_REPORTS:
         "SELECT I.CUSTOMER_ID AS PARTY_ID, 1 AS SIGN, I.TOTAL AS AMOUNT, "
         "COALESCE((SELECT SUM(ROUND(L.QTY * COALESCE(L.UNIT_COST, 0), 3)) FROM ACC_SALES_INVOICE_LINE L "
         "WHERE L.SALES_INVOICE_ID = I.ID AND L.EFFECTIVE_END_DATE IS NULL), 0) AS COST "
-        "FROM ACC_SALES_INVOICE I WHERE I.COMPANY_ID = :company_id AND I.STATUS = 'POSTED' AND NOT I.IS_OPENING "
+        "FROM ACC_SALES_INVOICE I WHERE I.COMPANY_ID = :company_id AND I.STATUS = 'POSTED' AND I.IS_OPENING = 0 "
         "AND I.DOC_DATE BETWEEN CAST(:date_from AS DATE) AND CAST(:date_to AS DATE) AND I.EFFECTIVE_END_DATE IS NULL "
         "UNION ALL "
         "SELECT N.CUSTOMER_ID, -1, N.TOTAL, "
@@ -2600,7 +2658,7 @@ class ACC_REPORTS:
         "SUM(X.SIGN * X.AMOUNT) AS AMOUNT, SUM(X.SIGN * ROUND(X.QTY * COALESCE(X.UNIT_COST, 0), 3)) AS COST FROM ("
         "SELECT L.ITEM_ID, L.NAME_EN, L.ITEM_CODE, L.QTY, L.AMOUNT, L.UNIT_COST, I.ID AS DOC_ID, 1 AS SIGN "
         "FROM ACC_SALES_INVOICE_LINE L JOIN ACC_SALES_INVOICE I ON I.ID = L.SALES_INVOICE_ID "
-        "WHERE I.COMPANY_ID = :company_id AND I.STATUS = 'POSTED' AND NOT I.IS_OPENING "
+        "WHERE I.COMPANY_ID = :company_id AND I.STATUS = 'POSTED' AND I.IS_OPENING = 0 "
         "AND I.DOC_DATE BETWEEN CAST(:date_from AS DATE) AND CAST(:date_to AS DATE) "
         "AND I.EFFECTIVE_END_DATE IS NULL AND L.EFFECTIVE_END_DATE IS NULL "
         "UNION ALL "
@@ -2615,7 +2673,7 @@ class ACC_REPORTS:
         "SELECT X.PARTY_ID AS REF_KEY, MAX(P.NAME) AS LABEL, MAX(P.CODE) AS SUB, "
         "SUM(CASE WHEN X.SIGN > 0 THEN 1 ELSE 0 END) AS DOC_COUNT, SUM(X.SIGN * X.AMOUNT) AS AMOUNT FROM ("
         "SELECT B.VENDOR_ID AS PARTY_ID, 1 AS SIGN, B.TOTAL AS AMOUNT FROM ACC_PURCHASE_BILL B "
-        "WHERE B.COMPANY_ID = :company_id AND B.STATUS = 'POSTED' AND NOT B.IS_OPENING "
+        "WHERE B.COMPANY_ID = :company_id AND B.STATUS = 'POSTED' AND B.IS_OPENING = 0 "
         "AND B.DOC_DATE BETWEEN CAST(:date_from AS DATE) AND CAST(:date_to AS DATE) AND B.EFFECTIVE_END_DATE IS NULL "
         "UNION ALL "
         "SELECT R.VENDOR_ID, -1, R.TOTAL FROM ACC_PURCHASE_RETURN R WHERE R.COMPANY_ID = :company_id "
@@ -2629,7 +2687,7 @@ class ACC_REPORTS:
         "SUM(X.SIGN * X.AMOUNT) AS AMOUNT FROM ("
         "SELECT L.ITEM_ID, L.NAME_EN, L.ITEM_CODE, L.QTY, L.AMOUNT, B.ID AS DOC_ID, 1 AS SIGN "
         "FROM ACC_PURCHASE_BILL_LINE L JOIN ACC_PURCHASE_BILL B ON B.ID = L.PURCHASE_BILL_ID "
-        "WHERE B.COMPANY_ID = :company_id AND B.STATUS = 'POSTED' AND NOT B.IS_OPENING "
+        "WHERE B.COMPANY_ID = :company_id AND B.STATUS = 'POSTED' AND B.IS_OPENING = 0 "
         "AND B.DOC_DATE BETWEEN CAST(:date_from AS DATE) AND CAST(:date_to AS DATE) "
         "AND B.EFFECTIVE_END_DATE IS NULL AND L.EFFECTIVE_END_DATE IS NULL "
         "UNION ALL "
@@ -2655,7 +2713,7 @@ class ACC_REPORTS:
         "FROM ACC_ITEM I LEFT JOIN ACC_STOCK_MOVEMENT M ON M.ITEM_ID = I.ID AND M.EFFECTIVE_END_DATE IS NULL "
         "AND M.MOVE_DATE <= CAST(:date_to AS DATE) "
         "WHERE I.COMPANY_ID = :company_id AND I.KIND = 'STOCK' AND I.EFFECTIVE_END_DATE IS NULL "
-        "GROUP BY I.ID ORDER BY I.CODE"
+        "GROUP BY I.ID, I.CODE, I.NAME_EN, I.NAME_AR, I.UOM, I.AVG_COST ORDER BY I.CODE"
     )
     SQL_JOB_COSTING: Final = (
         "SELECT J.ID AS ID, J.CODE AS CODE, J.NAME AS NAME, J.STATUS AS STATUS, MAX(C.NAME) AS CUSTOMER_NAME, "
@@ -2672,11 +2730,12 @@ class ACC_REPORTS:
         "LEFT JOIN ACC_JOURNAL_LINE L ON L.JOB_ID = J.ID AND L.EFFECTIVE_END_DATE IS NULL "
         "LEFT JOIN ACC_JOURNAL_ENTRY E ON E.ID = L.ENTRY_ID "
         "LEFT JOIN ACC_ACCOUNT A ON A.ID = L.ACCOUNT_ID "
-        "WHERE J.COMPANY_ID = :company_id AND J.EFFECTIVE_END_DATE IS NULL GROUP BY J.ID ORDER BY J.CODE"
+        "WHERE J.COMPANY_ID = :company_id AND J.EFFECTIVE_END_DATE IS NULL "
+        "GROUP BY J.ID, J.CODE, J.NAME, J.STATUS ORDER BY J.CODE"
     )
     #: Every revenue and cost line tagged to one job, in the summary's four buckets, so the detail adds up to it.
     SQL_JOB_LINES: Final = (
-        "SELECT E.ENTRY_DATE AS DATE, E.NUMBER AS NUMBER, E.DOC_TYPE AS DOC_TYPE, E.SOURCE_ID AS SOURCE_ID, "
+        'SELECT E.ENTRY_DATE AS "DATE", E."NUMBER" AS "NUMBER", E.DOC_TYPE AS DOC_TYPE, E.SOURCE_ID AS SOURCE_ID, '
         "A.CODE AS ACCOUNT_CODE, A.NAME AS ACCOUNT_NAME, L.MEMO AS MEMO, "
         "CASE WHEN A.TYPE = 'INCOME' THEN 'REVENUE' WHEN A.SYSTEM_KEY = 'COGS' THEN 'MATERIALS' "
         "WHEN E.DOC_TYPE = 'MATERIAL_ISSUE' THEN 'ISSUED' ELSE 'OTHER' END AS CATEGORY, "
@@ -2684,11 +2743,11 @@ class ACC_REPORTS:
         "FROM ACC_JOURNAL_LINE L JOIN ACC_JOURNAL_ENTRY E ON E.ID = L.ENTRY_ID "
         "JOIN ACC_ACCOUNT A ON A.ID = L.ACCOUNT_ID "
         "WHERE L.COMPANY_ID = :company_id AND L.JOB_ID = :job_id AND A.TYPE IN ('INCOME', 'EXPENSE') "
-        "AND L.EFFECTIVE_END_DATE IS NULL ORDER BY E.ENTRY_DATE, E.NUMBER, L.LINE_NO"
+        'AND L.EFFECTIVE_END_DATE IS NULL ORDER BY E.ENTRY_DATE, E."NUMBER", L.LINE_NO'
     )
     SQL_PURCHASES: Final = (
         "SELECT COALESCE(SUM(B.TOTAL), 0) FROM ACC_PURCHASE_BILL B WHERE B.COMPANY_ID = :company_id "
-        "AND B.STATUS = 'POSTED' AND NOT B.IS_OPENING AND B.DOC_DATE BETWEEN CAST(:date_from AS DATE) "
+        "AND B.STATUS = 'POSTED' AND B.IS_OPENING = 0 AND B.DOC_DATE BETWEEN CAST(:date_from AS DATE) "
         "AND CAST(:date_to AS DATE) AND B.EFFECTIVE_END_DATE IS NULL"
     )
     SQL_STOCK_VALUE: Final = (
@@ -2700,7 +2759,7 @@ class ACC_REPORTS:
         "SELECT L.CUSTOMER_ID AS CID, SUM(L.DEBIT - L.CREDIT) AS BALANCE FROM ACC_JOURNAL_LINE L "
         "WHERE L.COMPANY_ID = :company_id AND L.ACCOUNT_ID = :account_id AND L.CUSTOMER_ID IS NOT NULL "
         "AND L.EFFECTIVE_END_DATE IS NULL GROUP BY L.CUSTOMER_ID HAVING SUM(L.DEBIT - L.CREDIT) > 0) B "
-        "JOIN ACC_CUSTOMER C ON C.ID = B.CID ORDER BY B.BALANCE DESC LIMIT :top_n"
+        "JOIN ACC_CUSTOMER C ON C.ID = B.CID ORDER BY B.BALANCE DESC FETCH FIRST :top_n ROWS ONLY"
     )
 
     METER_PNL: Final = "accounts.reports.profit_and_loss"
@@ -2722,10 +2781,10 @@ class ACC_REPORTS:
     #: Every expense line tagged to an employee or a vehicle in the period. A cancelled document's entry and its
     #: reversal are both left out, so a cancelled fuel payment shows nowhere instead of as a plus and a minus.
     SQL_EXPENSE_TAGS: Final = (
-        "SELECT E.ENTRY_DATE AS DATE, E.NUMBER AS NUMBER, E.DOC_TYPE AS DOC_TYPE, E.SOURCE_ID AS SOURCE_ID, "
+        'SELECT E.ENTRY_DATE AS "DATE", E."NUMBER" AS "NUMBER", E.DOC_TYPE AS DOC_TYPE, E.SOURCE_ID AS SOURCE_ID, '
         "A.ID AS ACCOUNT_ID, A.CODE AS ACCOUNT_CODE, A.NAME AS ACCOUNT_NAME, "
         "L.EMPLOYEE_ID AS EMPLOYEE_ID, P.EMPLOYEE_CODE AS EMPLOYEE_CODE, "
-        "CASE WHEN P.ID IS NOT NULL THEN CONCAT_WS(' ', P.FIRST_NAME, P.LAST_NAME) END AS EMPLOYEE_NAME, "
+        "CASE WHEN P.ID IS NOT NULL THEN TRIM(P.FIRST_NAME || ' ' || P.LAST_NAME) END AS EMPLOYEE_NAME, "
         "L.VEHICLE_ID AS VEHICLE_ID, V.CODE AS VEHICLE_CODE, V.NAME AS VEHICLE_NAME, "
         "COALESCE(L.MEMO, E.NARRATION) AS DETAIL, L.DEBIT - L.CREDIT AS AMOUNT "
         "FROM ACC_JOURNAL_LINE L JOIN ACC_JOURNAL_ENTRY E ON E.ID = L.ENTRY_ID "
@@ -2737,7 +2796,7 @@ class ACC_REPORTS:
         "AND NOT EXISTS (SELECT 1 FROM ACC_JOURNAL_ENTRY R WHERE R.REVERSAL_OF = E.ID "
         "AND R.EFFECTIVE_END_DATE IS NULL) "
         "AND E.ENTRY_DATE BETWEEN CAST(:date_from AS DATE) AND CAST(:date_to AS DATE) "
-        "AND L.EFFECTIVE_END_DATE IS NULL ORDER BY E.ENTRY_DATE, E.NUMBER, L.LINE_NO"
+        'AND L.EFFECTIVE_END_DATE IS NULL ORDER BY E.ENTRY_DATE, E."NUMBER", L.LINE_NO'
     )
     MSG_JOB_NOT_FOUND: Final = "Job not found"
     METER_ITEM_ACTIVITY: Final = "accounts.reports.item_activity"
@@ -2746,17 +2805,17 @@ class ACC_REPORTS:
     MSG_ITEM_NOT_FOUND: Final = "Item not found"
     #: One item's purchases: posted bills (+) and purchase returns (-) with the vendor, opening documents excluded.
     SQL_ITEM_PURCHASES: Final = (
-        "SELECT X.DOC_DATE AS DATE, X.DOC_TYPE AS DOC_TYPE, X.DOC_ID AS DOCUMENT_ID, X.NUMBER AS NUMBER, "
+        'SELECT X.DOC_DATE AS "DATE", X.DOC_TYPE AS DOC_TYPE, X.DOC_ID AS DOCUMENT_ID, X."NUMBER" AS "NUMBER", '
         "V.ID AS PARTY_ID, V.CODE AS PARTY_CODE, V.NAME AS PARTY_NAME, X.SIGN * X.QTY AS QTY, X.RATE AS RATE, "
         "X.SIGN * X.AMOUNT AS AMOUNT FROM ("
-        "SELECT B.DOC_DATE, 'PURCHASE_BILL' AS DOC_TYPE, B.ID AS DOC_ID, B.NUMBER, B.VENDOR_ID, 1 AS SIGN, "
+        "SELECT B.DOC_DATE, 'PURCHASE_BILL' AS DOC_TYPE, B.ID AS DOC_ID, B.\"NUMBER\", B.VENDOR_ID, 1 AS SIGN, "
         "L.QTY, L.RATE, L.AMOUNT, B.CREATION_DATE FROM ACC_PURCHASE_BILL_LINE L "
         "JOIN ACC_PURCHASE_BILL B ON B.ID = L.PURCHASE_BILL_ID WHERE B.COMPANY_ID = :company_id "
-        "AND L.ITEM_ID = :item_id AND B.STATUS = 'POSTED' AND NOT B.IS_OPENING "
+        "AND L.ITEM_ID = :item_id AND B.STATUS = 'POSTED' AND B.IS_OPENING = 0 "
         "AND B.DOC_DATE BETWEEN CAST(:date_from AS DATE) AND CAST(:date_to AS DATE) "
         "AND B.EFFECTIVE_END_DATE IS NULL AND L.EFFECTIVE_END_DATE IS NULL "
         "UNION ALL "
-        "SELECT R.DOC_DATE, 'PURCHASE_RETURN', R.ID, R.NUMBER, R.VENDOR_ID, -1, L.QTY, L.RATE, L.AMOUNT, "
+        "SELECT R.DOC_DATE, 'PURCHASE_RETURN', R.ID, R.\"NUMBER\", R.VENDOR_ID, -1, L.QTY, L.RATE, L.AMOUNT, "
         "R.CREATION_DATE FROM ACC_PURCHASE_RETURN_LINE L JOIN ACC_PURCHASE_RETURN R ON R.ID = L.PURCHASE_RETURN_ID "
         "WHERE R.COMPANY_ID = :company_id AND L.ITEM_ID = :item_id AND R.STATUS = 'POSTED' "
         "AND R.DOC_DATE BETWEEN CAST(:date_from AS DATE) AND CAST(:date_to AS DATE) "
@@ -2765,17 +2824,17 @@ class ACC_REPORTS:
     )
     #: One item's sales: posted invoices (+) and credit notes (-) with the customer and the cost of what was sold.
     SQL_ITEM_SALES: Final = (
-        "SELECT X.DOC_DATE AS DATE, X.DOC_TYPE AS DOC_TYPE, X.DOC_ID AS DOCUMENT_ID, X.NUMBER AS NUMBER, "
+        'SELECT X.DOC_DATE AS "DATE", X.DOC_TYPE AS DOC_TYPE, X.DOC_ID AS DOCUMENT_ID, X."NUMBER" AS "NUMBER", '
         "C.ID AS PARTY_ID, C.CODE AS PARTY_CODE, C.NAME AS PARTY_NAME, X.SIGN * X.QTY AS QTY, X.RATE AS RATE, "
         "X.SIGN * X.AMOUNT AS AMOUNT, X.SIGN * ROUND(X.QTY * COALESCE(X.UNIT_COST, 0), 3) AS COST FROM ("
-        "SELECT I.DOC_DATE, 'SALES_INVOICE' AS DOC_TYPE, I.ID AS DOC_ID, I.NUMBER, I.CUSTOMER_ID, 1 AS SIGN, "
+        "SELECT I.DOC_DATE, 'SALES_INVOICE' AS DOC_TYPE, I.ID AS DOC_ID, I.\"NUMBER\", I.CUSTOMER_ID, 1 AS SIGN, "
         "L.QTY, L.RATE, L.AMOUNT, L.UNIT_COST, I.CREATION_DATE FROM ACC_SALES_INVOICE_LINE L "
         "JOIN ACC_SALES_INVOICE I ON I.ID = L.SALES_INVOICE_ID WHERE I.COMPANY_ID = :company_id "
-        "AND L.ITEM_ID = :item_id AND I.STATUS = 'POSTED' AND NOT I.IS_OPENING "
+        "AND L.ITEM_ID = :item_id AND I.STATUS = 'POSTED' AND I.IS_OPENING = 0 "
         "AND I.DOC_DATE BETWEEN CAST(:date_from AS DATE) AND CAST(:date_to AS DATE) "
         "AND I.EFFECTIVE_END_DATE IS NULL AND L.EFFECTIVE_END_DATE IS NULL "
         "UNION ALL "
-        "SELECT N.DOC_DATE, 'SALES_RETURN', N.ID, N.NUMBER, N.CUSTOMER_ID, -1, L.QTY, L.RATE, L.AMOUNT, "
+        "SELECT N.DOC_DATE, 'SALES_RETURN', N.ID, N.\"NUMBER\", N.CUSTOMER_ID, -1, L.QTY, L.RATE, L.AMOUNT, "
         "L.UNIT_COST, N.CREATION_DATE FROM ACC_CREDIT_NOTE_LINE L JOIN ACC_CREDIT_NOTE N ON N.ID = L.CREDIT_NOTE_ID "
         "WHERE N.COMPANY_ID = :company_id AND L.ITEM_ID = :item_id AND N.STATUS = 'POSTED' "
         "AND N.DOC_DATE BETWEEN CAST(:date_from AS DATE) AND CAST(:date_to AS DATE) "
@@ -3493,25 +3552,27 @@ class DASHBOARD:
         "(SELECT COUNT(*) FROM ATT_USER WHERE EFFECTIVE_END_DATE IS NULL) AS TOTAL_USERS, "
         "(SELECT COUNT(*) FROM ATT_DEVICE_V) AS TOTAL_DEVICES, "
         "(SELECT COUNT(*) FROM ATT_DEVICE_V WHERE STATUS = 'ONLINE') AS ONLINE_DEVICES, "
-        "(SELECT COUNT(*) FROM ATT_DEVICE_V WHERE STATUS = 'OFFLINE') AS OFFLINE_DEVICES"
+        "(SELECT COUNT(*) FROM ATT_DEVICE_V WHERE STATUS = 'OFFLINE') AS OFFLINE_DEVICES "
+        "FROM DUAL"
     )
     SQL_DEVICE_STATUS_COUNTS: Final = (
-        "SELECT STATUS AS NAME, COUNT(*)::INTEGER AS VALUE FROM ATT_DEVICE_V GROUP BY STATUS ORDER BY STATUS"
+        "SELECT STATUS AS NAME, CAST(COUNT(*) AS NUMBER(10)) AS VALUE FROM ATT_DEVICE_V GROUP BY STATUS ORDER BY STATUS"
     )
     #: Companies created up to the end of each of the last N months (cumulative).
     SQL_COMPANY_TREND: Final = (
-        "SELECT TO_CHAR(M.MONTH_START, 'Mon') AS MONTH, "
-        "(SELECT COUNT(*) FROM ATT_COMPANY C WHERE C.EFFECTIVE_END_DATE IS NULL "
-        "AND C.CREATION_DATE < M.MONTH_START + INTERVAL '1 month')::INTEGER AS COMPANIES "
-        "FROM GENERATE_SERIES(DATE_TRUNC('month', now()) - (:months - 1) * INTERVAL '1 month', "
-        "DATE_TRUNC('month', now()), INTERVAL '1 month') AS M(MONTH_START) ORDER BY M.MONTH_START"
+        "SELECT TO_CHAR(M.MONTH_START, 'Mon', 'NLS_DATE_LANGUAGE=ENGLISH') AS MONTH, "
+        "CAST((SELECT COUNT(*) FROM ATT_COMPANY C WHERE C.EFFECTIVE_END_DATE IS NULL "
+        "AND CAST(C.CREATION_DATE AS DATE) < ADD_MONTHS(M.MONTH_START, 1)) AS NUMBER(10)) AS COMPANIES "
+        "FROM (SELECT ADD_MONTHS(TRUNC(CAST(SYSTIMESTAMP AT TIME ZONE 'UTC' AS DATE), 'MM'), 1 - LEVEL) "
+        "AS MONTH_START FROM DUAL CONNECT BY LEVEL <= :months) M ORDER BY M.MONTH_START"
     )
     SQL_TOP_COMPANIES: Final = (
         "SELECT ID, NAME, EMPLOYEE_COUNT AS EMPLOYEES, SUB_COMPANY_COUNT AS SUB_COMPANIES FROM ATT_COMPANY_V "
-        "ORDER BY EMPLOYEE_COUNT DESC, NAME LIMIT 5"
+        "ORDER BY EMPLOYEE_COUNT DESC, NAME FETCH FIRST 5 ROWS ONLY"
     )
     SQL_RECENT_ACTIVITY: Final = (
-        "SELECT ID, ACTION, MODULE, TARGET, USER_NAME, DATE FROM ATT_ACTIVITY_LOG_V ORDER BY DATE DESC LIMIT 6"
+        'SELECT ID, ACTION, MODULE, TARGET, USER_NAME, "DATE" FROM ATT_ACTIVITY_LOG_V '
+        'ORDER BY "DATE" DESC FETCH FIRST 6 ROWS ONLY'
     )
     TREND_MONTHS: Final = 6
     DEVICE_STATUS_COLORS: Final = {
@@ -3905,15 +3966,15 @@ class DEVICES:
     REALLOCATED_REASON: Final = "Re-allocated to another sub company"
     ACTIVITY_ALLOCATED: Final = "{company} / {sub}"
     SQL_STATS: Final = (
-        "SELECT COUNT(*) FILTER (WHERE PUNCH_TIME >= :today_start AND PUNCH_TIME < :tomorrow_start)::INTEGER "
+        "SELECT COUNT(CASE WHEN PUNCH_TIME >= :today_start AND PUNCH_TIME < :tomorrow_start THEN 1 END) "
         "AS PUNCHES_TODAY, "
-        "COUNT(*) FILTER (WHERE PUNCH_TIME >= :week_start AND PUNCH_TIME < :tomorrow_start)::INTEGER "
+        "COUNT(CASE WHEN PUNCH_TIME >= :week_start AND PUNCH_TIME < :tomorrow_start THEN 1 END) "
         "AS PUNCHES_LAST7_DAYS, "
-        "COUNT(DISTINCT EMPLOYEE_CODE) FILTER (WHERE PUNCH_TIME >= :today_start AND PUNCH_TIME < :tomorrow_start)"
-        "::INTEGER AS UNIQUE_EMPLOYEES_TODAY, "
+        "COUNT(DISTINCT CASE WHEN PUNCH_TIME >= :today_start AND PUNCH_TIME < :tomorrow_start THEN EMPLOYEE_CODE END) "
+        "AS UNIQUE_EMPLOYEES_TODAY, "
         "MAX(PUNCH_TIME) AS LAST_PUNCH "
         "FROM ATT_PUNCH WHERE DEVICE_ID = :device_id AND EFFECTIVE_END_DATE IS NULL"
-        " AND (CAST(:company_id AS VARCHAR) IS NULL OR COMPANY_ID = :company_id)"
+        " AND (:company_id IS NULL OR COMPANY_ID = :company_id)"
     )
     WEEK_DAYS: Final = 6
     SORT_PUNCH_TIME: Final = "punch_time"
@@ -3940,18 +4001,18 @@ class GATEWAY:
         "WHERE LOWER(SERIAL_NUMBER) = LOWER(:serial) AND EFFECTIVE_END_DATE IS NULL"
     )
     SQL_HEARTBEAT: Final = (
-        "UPDATE ATT_DEVICE SET LAST_SEEN = now(), IP_ADDRESS = COALESCE(:ip, IP_ADDRESS), "
+        "UPDATE ATT_DEVICE SET LAST_SEEN = SYSTIMESTAMP, IP_ADDRESS = COALESCE(:ip, IP_ADDRESS), "
         "FIRMWARE_VERSION = COALESCE(:firmware, FIRMWARE_VERSION), "
         "STATUS = CASE WHEN STATUS IN ('OFFLINE', 'ONLINE') THEN 'ONLINE' ELSE STATUS END, "
-        "LAST_UPDATED_BY = :actor, LAST_UPDATE_DATE = now() WHERE ID = :id"
+        "LAST_UPDATED_BY = :actor, LAST_UPDATE_DATE = SYSTIMESTAMP WHERE ID = :id"
     )
     SQL_TOUCH_LAST_PUNCH: Final = (
-        "UPDATE ATT_DEVICE SET LAST_PUNCH = :moment, LAST_SEEN = now(), "
+        "UPDATE ATT_DEVICE SET LAST_PUNCH = :moment, LAST_SEEN = SYSTIMESTAMP, "
         "STATUS = CASE WHEN STATUS IN ('OFFLINE', 'ONLINE') THEN 'ONLINE' ELSE STATUS END WHERE ID = :id"
     )
     SQL_DAY_PUNCHES: Final = (
         "SELECT ID, PUNCH_TIME, PUNCH_TYPE FROM ATT_PUNCH WHERE EMPLOYEE_ID = :employee_id "
-        "AND PUNCH_TIME >= :lower AND PUNCH_TIME < :upper AND APPLIED AND EFFECTIVE_END_DATE IS NULL "
+        "AND PUNCH_TIME >= :lower AND PUNCH_TIME < :upper AND APPLIED = 1 AND EFFECTIVE_END_DATE IS NULL "
         "ORDER BY PUNCH_TIME"
     )
     SQL_SET_DIRECTION: Final = "UPDATE ATT_PUNCH SET PUNCH_TYPE = :kind WHERE ID = :id"
@@ -3959,8 +4020,7 @@ class GATEWAY:
         "INSERT INTO ATT_PUNCH (ID, DEVICE_ID, COMPANY_ID, SUB_COMPANY_ID, EMPLOYEE_CODE, EMPLOYEE_ID, PUNCH_TIME, "
         "PUNCH_TYPE, VERIFY_MODE, APPLIED, DIRECTION_FIXED, CREATED_BY, LAST_UPDATED_BY) "
         "VALUES (:id, :device_id, :company_id, :sub_company_id, :employee_code, :employee_id, :punch_time, "
-        ":punch_type, :verify_mode, :applied, :direction_fixed, :actor, :actor) "
-        "ON CONFLICT (DEVICE_ID, EMPLOYEE_CODE, PUNCH_TIME) DO NOTHING RETURNING ID"
+        ":punch_type, :verify_mode, :applied, :direction_fixed, :actor, :actor)"
     )
     #: Day window (hours before / after the punch's calendar date) re-read when directions are re-assigned.
     DIRECTION_PATTERN: Final = "^(IN|OUT)$"

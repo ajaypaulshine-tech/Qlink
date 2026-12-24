@@ -5,14 +5,14 @@
 Every secret is named the same way in OCI Vault and as an environment variable:
 
 ```
-<APP_CODE>_<VAULT_ENV>_<NAME>          APP_DEV_POSTGRES_PASSWORD
+<APP_CODE>_<VAULT_ENV>_<NAME>          APP_DEV_ORACLE_PASSWORD
 <APP_CODE>_<VAULT_ENV>_<NAME>_<N>      APP_DEV_LLM_API_KEY_1, ..._2   (rotating keys)
 ```
 
-- **Order: app prefix, then vault environment, then variable name.** Every vault secret, and its env var, follows it: `APP_DEV_POSTGRES_PASSWORD`, never `POSTGRES_PASSWORD` or `POSTGRES_PASSWORD_DEV`.
+- **Order: app prefix, then vault environment, then variable name.** Every vault secret, and its env var, follows it: `APP_DEV_ORACLE_PASSWORD`, never `ORACLE_PASSWORD` or `ORACLE_PASSWORD_DEV`.
 - **`APP_CODE`** is the short application code, upper case (for example `APP`, `HR`, `FIN`). It is set once in `.env`. Because it comes first, several applications can share one vault without clashing.
 - **`VAULT_ENV`** is one of `DEV`, `QA` or `PROD`. A process reads only its own environment's names, so a PROD secret can never be picked up by a DEV process, even in a shared vault.
-- **`NAME`** is the upper-cased `Settings` field (`postgres_password` gives `POSTGRES_PASSWORD`).
+- **`NAME`** is the upper-cased `Settings` field (`oracle_password` gives `ORACLE_PASSWORD`).
   - For rotating keys, `NAME` is the base name set in `LLM_API_KEY_SECRET_NAME` / `EMBEDDING_API_KEY_SECRET_NAME`.
   - Rotating keys are numbered from `_1` with no gaps. `LLM_API_KEY_COUNT` says how many to read.
 - Use upper case, digits and `_` only. No dots or dashes. The vault's secret name must match exactly.

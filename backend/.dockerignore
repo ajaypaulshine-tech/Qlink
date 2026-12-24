@@ -23,3 +23,7 @@ tests/
 .gitignore
 .vscode/
 .idea/
+
+# Oracle wallet: mounted at run time, never baked into the image
+oracle-wallet/
+Wallet_*.zip

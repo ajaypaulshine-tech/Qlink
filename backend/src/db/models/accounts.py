@@ -1,7 +1,7 @@
 """Accounts models: one per ACC_* table. Reads and writes use the table itself (no views).
 
 Money and quantities are `Decimal` (NUMERIC(18,3)); JSON shows them as strings such as "1234.500" (spec 2.4).
-Generated field list matches src/db/postgres/ddl/19..47_acc_*.sql; a document response model composes these.
+Generated field list matches src/db/oracle/ddl/19..47_acc_*.sql; a document response model composes these.
 """
 
 import datetime as dt

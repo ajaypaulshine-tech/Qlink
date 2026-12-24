@@ -19,7 +19,7 @@ _PROFIT_AND_LOSS = (ACCOUNTS.INCOME, ACCOUNTS.EXPENSE)
 
 
 def like_pattern(text: str | None) -> str | None:
-    """`%text%` for ILIKE, with the wildcard characters in `text` escaped; None when blank. Pure helper."""
+    """`%text%` for LIKE, with the wildcard characters in `text` escaped; None when blank. Pure helper."""
     clean = (text or ACC_LEDGER.BLANK).strip()
     if not clean:
         return None

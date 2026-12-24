@@ -81,7 +81,7 @@ class FeatureDisabledError(ForbiddenError):
 
 
 class ServiceUnavailableError(AppError):
-    """A dependency (PostgreSQL, Redis, an external API) is down -- not the caller's fault."""
+    """A dependency (Oracle, Redis, an external API) is down -- not the caller's fault."""
 
     status_code = status.HTTP_503_SERVICE_UNAVAILABLE
     code = ERRORS.CODE_SERVICE_UNAVAILABLE

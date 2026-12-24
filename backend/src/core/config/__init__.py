@@ -2,18 +2,18 @@
 
 Values come from (highest precedence first) the real environment, then the
 project-root `.env`. Every field maps to the upper-cased env var of the same
-name (`postgres_host` <- POSTGRES_HOST). Every field's DEFAULT is in `CONFIG`
+name (`oracle_dsn` <- ORACLE_DSN). Every field's DEFAULT is in `CONFIG`
 (`src/core/artifacts/constants/default.py`).
 
 Secrets (see `CONFIG.SECRET_FIELDS`) get one extra step when `VAULT_ENV` is set:
 they are looked up by an environment-scoped NAME, first as an OCI Vault
 secret, then as an environment variable of that same name:
 
-    <APP_CODE>_<VAULT_ENV>_<FIELD>        e.g. APP_DEV_POSTGRES_PASSWORD
+    <APP_CODE>_<VAULT_ENV>_<FIELD>        e.g. APP_DEV_ORACLE_PASSWORD
 
 so DEV / QA / PROD values can sit side by side in one vault (or one .env)
 and a process only ever reads its own environment's. If neither exists the
-plain variable (POSTGRES_PASSWORD) is used, which is what local dev runs on.
+plain variable (ORACLE_PASSWORD) is used, which is what local dev runs on.
 API keys that rotate (LLM, embeddings) are numbered -- see `core/lib/secrets`.
 """
 
@@ -73,14 +73,16 @@ class Settings(BaseSettings):
     log_level: str = CONFIG.LOG_LEVEL
     log_retention: str = CONFIG.LOG_RETENTION
 
-    # ── PostgreSQL (asyncpg pool; the database runs in Docker, see docker-compose.yml) ──
-    postgres_host: str = CONFIG.POSTGRES_HOST
-    postgres_port: int = CONFIG.POSTGRES_PORT
-    postgres_db: str = CONFIG.POSTGRES_DB
-    postgres_user: str = CONFIG.POSTGRES_USER
-    postgres_password: str | None = None
-    postgres_pool_min: int = CONFIG.POSTGRES_POOL_MIN
-    postgres_pool_max: int = CONFIG.POSTGRES_POOL_MAX
+    # ── Oracle (python-oracledb thin pool; see docker-compose.yml for the wallet mount) ──
+    oracle_user: str = CONFIG.ORACLE_USER
+    oracle_password: str | None = None
+    #: A tnsnames.ora alias (e.g. <db>_tp) from the wallet, or host:port/service_name.
+    oracle_dsn: str | None = None
+    #: Folder of the unzipped wallet, absolute or relative to the backend folder. Empty = no wallet.
+    oracle_wallet_dir: str | None = None
+    oracle_wallet_password: str | None = None
+    oracle_pool_min: int = CONFIG.ORACLE_POOL_MIN
+    oracle_pool_max: int = CONFIG.ORACLE_POOL_MAX
 
     # ── Authentication (JWT) ─────────────────────────────────────────────────
     #: Signing key for access tokens. Required in every shared environment.
@@ -171,7 +173,7 @@ class Settings(BaseSettings):
 
     @property
     def database_configured(self) -> bool:
-        return bool(self.postgres_user and self.postgres_password and self.postgres_host)
+        return bool(self.oracle_user and self.oracle_password and self.oracle_dsn)
 
     @model_validator(mode=CONFIG.VALIDATOR_MODE)
     @classmethod

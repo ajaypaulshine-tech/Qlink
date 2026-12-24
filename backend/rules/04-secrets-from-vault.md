@@ -5,14 +5,14 @@ Secrets are resolved **once, at startup, inside `Settings`**. Feature code only 
 ```python
 from src.core.config import get_settings
 
-password = get_settings().postgres_password
+password = get_settings().oracle_password
 ```
 
 ## Resolution order (already implemented — don't re-implement)
 
 1. OCI Vault secret `<APP_CODE>_<VAULT_ENV>_<NAME>`.
 2. An environment variable with that same name.
-3. The plain variable (`POSTGRES_PASSWORD`), used for local development with `VAULT_ENV` empty.
+3. The plain variable (`ORACLE_PASSWORD`), used for local development with `VAULT_ENV` empty.
 
 Rotating API keys (`..._1`, `..._2`) are resolved by `core/lib/secrets.resolve_numbered_secrets`. The cognitive lib already does this; feature code never needs to.
 

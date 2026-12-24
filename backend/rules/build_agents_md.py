@@ -22,7 +22,7 @@ HEADER = """\
 
 # Instructions for AI coding agents (Codex, Claude Code, Cursor, ...)
 
-This is a FastAPI + PostgreSQL backend built from the team framework. The rules below are
+This is a FastAPI + Oracle backend built from the team framework. The rules below are
 the team's coding standard. They override your defaults, and code that breaks one is
 not merged. The same rules live one per file in `rules/`.
 
@@ -35,10 +35,10 @@ not merged. The same rules live one per file in `rules/`.
 5. **Pattern matching needs an impact analysis** (regex, fuzzy, keyword lists). Tag each use `# R07: technical - ...` or `# R07: restricted - <approval>`. Restricted matching is deterministic, DB-driven and never the LLM. A business decision from free text is forbidden when a structured field exists.
 6. **AI:** never create an LLM, embedding or Document Intelligence client. Use `LLM` / `Embedder` / `DocIntelligence` from `src.core.lib.cognitive`, or subclass `BaseLLM`.
 7. **Auth:** every route takes `CurrentUser` (JWT) or `require_roles(...)`, except `/health`, `POST /auth/login` and the device gateway. Tenant scope comes from the token's user row (`tenancy.scope_conds`), never from the request; out-of-scope ids are 404. Every write records one activity-log entry in the same transaction.
-8. **Database:** only `src/core/lib/db.py` touches PostgreSQL (asyncpg). SQL constants use `:binds`, and every call passes `name=<TABLE>.METER_*`.
+8. **Database:** only `src/core/lib/db.py` touches Oracle (python-oracledb). SQL constants use `:binds`, and every call passes `name=<TABLE>.METER_*`.
 9. **Schema:** every table or column change ships in the same change with:
-   - a numbered DDL script in `src/db/postgres/ddl/` (the Docker postgres image runs them in name order)
-   - its `DROP TABLE` line in `src/db/postgres/ddl/dev/drop_all.sql`
+   - a numbered DDL script in `src/db/oracle/ddl/` (applied in name order by `python -m src.db.oracle.apply_ddl`)
+   - its `DROP TABLE` line in `src/db/oracle/ddl/dev/drop_all.sql`
    - the updated model and SQL
 10. **Layers:** routes → service → repository → `db.py`. Services raise `AppError` subclasses, never `HTTPException`.
 
