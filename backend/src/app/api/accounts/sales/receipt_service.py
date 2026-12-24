@@ -51,6 +51,7 @@ async def _outs(books: Books, rows: list[AccReceipt], tx: query.Runner = None) -
                         document_id=a.document_id,
                         document_number=numbers.get(a.document_id) or TEXT.EMPTY,
                         amount=a.amount,
+                        narration=a.narration,
                     )
                 )
         return [s.ReceiptOut.of(r, matched[r.id]) for r in rows]
@@ -175,10 +176,12 @@ async def create_receipt(books: Books, body: s.ReceiptIn) -> s.ReceiptOut:
                     ),
                 ],
             )  # fmt: skip
+            narrations = engine.allocation_narrations(body.allocations)
             for inv, amount in resolved:
                 await engine.allocate(
                     tx, books, payment_type=ACCOUNTS.ALLOC_RECEIPT, payment_id=receipt_id,
                     document_type=ACCOUNTS.DOC_INVOICE, document_id=inv.id, amount=amount,
+                    narration=narrations.get(inv.id),
                 )  # fmt: skip
             await common.log(
                 books, ACTION.CREATED, ACC_SALES.TARGET_RECEIPT.format(number=number), tx,

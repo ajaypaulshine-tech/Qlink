@@ -431,14 +431,14 @@ function Reconciliation() {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[640px] text-sm">
-                <thead className="bg-surface-50 text-left text-xs font-semibold uppercase tracking-wider text-surface-500">
+                <thead>
                   <tr>
-                    <th className="w-10 px-4 py-2.5"><span className="sr-only">Cleared</span></th>
-                    <th className="px-4 py-2.5">Date</th><th className="px-4 py-2.5">Number</th><th className="px-4 py-2.5">Narration</th>
-                    <th className="px-4 py-2.5 text-right">Money in</th><th className="px-4 py-2.5 text-right">Money out</th>
+                    <th className="w-10 table-th"><span className="sr-only">Cleared</span></th>
+                    <th className="table-th">Date</th><th className="table-th">Number</th><th className="table-th">Narration</th>
+                    <th className="table-th text-right">Money in</th><th className="table-th text-right">Money out</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-surface-100">
+                <tbody>
                   {lines.length === 0 && <tr><td colSpan={6} className="px-4 py-6 text-center text-surface-400">Nothing to reconcile up to {formatDate(statementDate)}</td></tr>}
                   {paged.pageRows.map((l) => <ReconLine key={l.entryId} line={l} disabled={setCleared.isPending || l.docType === 'OPENING'} onToggle={(checked) => mark([l.entryId], checked)} />)}
                 </tbody>
@@ -479,15 +479,15 @@ function ReconLine({ line, disabled, onToggle }: { line: BankLine; disabled: boo
   const checked = !!line.clearedOn;
   return (
     <tr className={checked ? 'bg-success-50/40' : undefined}>
-      <td className="px-4 py-2">
+      <td className="table-td">
         <input type="checkbox" className="h-4 w-4 rounded border-surface-300" checked={checked} disabled={disabled}
           onChange={(e) => onToggle(e.target.checked)} aria-label={`Cleared ${line.number}`} />
       </td>
-      <td className="whitespace-nowrap px-4 py-2">{formatDate(line.date)}</td>
-      <td className="whitespace-nowrap px-4 py-2 font-medium">{line.number}</td>
-      <td className="px-4 py-2 text-surface-600">{line.narration}</td>
-      <td className="px-4 py-2 text-right">{line.debit ? <Kwd value={line.debit} /> : ''}</td>
-      <td className="px-4 py-2 text-right">{line.credit ? <Kwd value={line.credit} /> : ''}</td>
+      <td className="whitespace-nowrap table-td">{formatDate(line.date)}</td>
+      <td className="whitespace-nowrap table-td font-medium">{line.number}</td>
+      <td className="table-td text-surface-600">{line.narration}</td>
+      <td className="table-td text-right">{line.debit ? <Kwd value={line.debit} /> : ''}</td>
+      <td className="table-td text-right">{line.credit ? <Kwd value={line.credit} /> : ''}</td>
     </tr>
   );
 }

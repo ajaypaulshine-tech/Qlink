@@ -81,28 +81,28 @@ export function VoucherViewPage() {
         <CardHeader title="Journal lines" />
         <div className="overflow-x-auto">
           <table className="w-full min-w-[640px] text-sm">
-            <thead className="bg-surface-50 text-left text-xs font-semibold uppercase tracking-wider text-surface-500">
+            <thead>
               <tr>
-                <th className="px-4 py-2.5">Account</th><th className="px-4 py-2.5">Memo</th><th className="px-4 py-2.5">Job</th>
-                <th className="px-4 py-2.5 text-right">Debit</th><th className="px-4 py-2.5 text-right">Credit</th>
+                <th className="table-th">Account</th><th className="table-th">Memo</th><th className="table-th">Job</th>
+                <th className="table-th text-right">Debit</th><th className="table-th text-right">Credit</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-surface-100">
+            <tbody>
               {v.lines.map((l, i) => (
                 <tr key={`${l.accountId}-${i}`}>
-                  <td className="px-4 py-2 font-medium text-surface-900">{account(l.accountId)}</td>
-                  <td className="px-4 py-2 text-surface-600">{l.memo || '-'}</td>
-                  <td className="px-4 py-2">{jobCode(l.jobId) || '-'}</td>
-                  <td className="px-4 py-2 text-right">{l.debit ? <Kwd value={l.debit} /> : ''}</td>
-                  <td className="px-4 py-2 text-right">{l.credit ? <Kwd value={l.credit} /> : ''}</td>
+                  <td className="table-td font-medium text-surface-900">{account(l.accountId)}</td>
+                  <td className="table-td text-surface-600">{l.memo || '-'}</td>
+                  <td className="table-td">{jobCode(l.jobId) || '-'}</td>
+                  <td className="table-td text-right">{l.debit ? <Kwd value={l.debit} /> : ''}</td>
+                  <td className="table-td text-right">{l.credit ? <Kwd value={l.credit} /> : ''}</td>
                 </tr>
               ))}
             </tbody>
             <tfoot className="border-t border-surface-200 font-semibold">
               <tr>
-                <td className="px-4 py-2.5" colSpan={3}>Total</td>
-                <td className="px-4 py-2.5 text-right"><Kwd value={debit} /></td>
-                <td className="px-4 py-2.5 text-right"><Kwd value={credit} /></td>
+                <td className="table-td" colSpan={3}>Total</td>
+                <td className="table-td text-right"><Kwd value={debit} /></td>
+                <td className="table-td text-right"><Kwd value={credit} /></td>
               </tr>
             </tfoot>
           </table>

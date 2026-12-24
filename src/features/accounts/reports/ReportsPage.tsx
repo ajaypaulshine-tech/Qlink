@@ -17,8 +17,8 @@ import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/store/authStore';
 import { formatDate, todayISO } from '@/utils/date';
 import type { ReportSection } from '@/services/accounts';
-import type { DocType, JobLineCategory } from '@/types/accounts';
-import { useAgeing, useAnalysis, useBalanceSheet, useJobCosting, useJobCostingDetail, useProfitAndLoss, useStockReport } from '../hooks/useAccounts';
+import type { DocType, ItemActivity, ItemActivityRow, JobLineCategory, ProfitAndLoss } from '@/types/accounts';
+import { useAgeing, useAnalysis, useBalanceSheet, useItemActivity, useJobCosting, useJobCostingDetail, useProfitAndLoss, useStockReport } from '../hooks/useAccounts';
 import { sourcePath } from '../components/paths';
 import { useAccountsAccess } from '../hooks/useAccountsAccess';
 import { ArabicText, DocStatus, Kwd, QtyText } from '../components/Money';
@@ -34,9 +34,8 @@ const TABS = [
   { id: 'analysis', label: 'Sales & Purchase Analysis' },
 ];
 
-const TH = 'px-3 py-2.5 whitespace-nowrap first:pl-4 last:pr-4';
-const TD = 'px-3 py-2 first:pl-4 last:pr-4';
-const THEAD = 'bg-surface-50 text-left text-xs font-semibold uppercase tracking-wider text-surface-500';
+const TH = 'table-th px-3 first:pl-4 last:pr-4';
+const TD = 'table-td px-3 first:pl-4 last:pr-4';
 const yearStart = () => `${todayISO().slice(0, 4)}-01-01`;
 const qtyString = (q: number) => toKwdString(q);
 
@@ -197,13 +196,87 @@ function sectionCsv(section: ReportSection): Array<Array<string | number>> {
 
 // ── Profit and loss ──────────────────────────────────────────────────────────
 
+type PnlLayout = 'vertical' | 'horizontal';
+/** Particulars, amount, and whether the row is a balance carried between the accounts (shown bold). */
+type TRow = [string, Fils, boolean?];
+interface TAccount { title: string; left: TRow[]; right: TRow[]; total: Fils }
+
+/**
+ * The two-sided (horizontal) P&L accountants know from the books: a trading account (cost of sales against sales,
+ * balanced by the gross profit or loss carried down) and a profit and loss account (expenses against the gross
+ * result and other income, balanced by the net profit or loss). Both sides of each always total the same.
+ * The same layout as the server's PDF and Excel export.
+ */
+function horizontalPnl(d: ProfitAndLoss): TAccount[] {
+  const side = (prefix: string, s: ReportSection): TRow[] => s.rows.map((r) => [`${prefix} ${r.account.name}`, r.amount]);
+  const gross = d.grossProfit;
+  const tradingLeft = side('To', d.costOfSales);
+  const tradingRight = side('By', d.revenue);
+  if (gross >= 0) tradingLeft.push(['To Gross profit c/d', gross, true]);
+  else tradingRight.push(['By Gross loss c/d', -gross, true]);
+  const pnlLeft = side('To', d.expenses);
+  const pnlRight = side('By', d.otherIncome);
+  if (gross >= 0) pnlRight.unshift(['By Gross profit b/d', gross, true]);
+  else pnlLeft.unshift(['To Gross loss b/d', -gross, true]);
+  if (d.netProfit >= 0) pnlLeft.push(['To Net profit', d.netProfit, true]);
+  else pnlRight.push(['By Net loss', -d.netProfit, true]);
+  const total = (rows: TRow[]) => sumFils(rows.map(([, v]) => v));
+  return [
+    { title: 'Trading account', left: tradingLeft, right: tradingRight, total: total(tradingLeft) },
+    { title: 'Profit and loss account', left: pnlLeft, right: pnlRight, total: total(pnlLeft) },
+  ];
+}
+
+function HorizontalPnl({ data }: { data: ProfitAndLoss }) {
+  const cell = (row: TRow | undefined, edge?: boolean) => row
+    ? <><td className={cn(TD, row[2] && 'font-semibold')}>{row[0]}</td><td className={cn(TD, 'text-right', edge && 'border-r border-surface-200', row[2] && 'font-semibold')}><Kwd value={row[1]} /></td></>
+    : <><td className={TD} /><td className={cn(TD, edge && 'border-r border-surface-200')} /></>;
+  return (
+    <div className="space-y-6 overflow-x-auto">
+      {horizontalPnl(data).map((t) => (
+        <table key={t.title} className="w-full min-w-[720px] table-fixed text-sm tabular-nums break-inside-avoid">
+          <colgroup><col /><col className="w-36" /><col /><col className="w-36" /></colgroup>
+          <thead>
+            <tr><th colSpan={4} className={cn(TH, 'text-left text-xs uppercase tracking-wider text-surface-500')}>{t.title}</th></tr>
+            <tr className="bg-surface-50 text-xs font-semibold uppercase tracking-wider text-surface-500">
+              <th className={cn(TH, 'text-left')}>Dr · Particulars</th><th className={cn(TH, 'border-r border-surface-200 text-right')}>Amount (KWD)</th>
+              <th className={cn(TH, 'text-left')}>Cr · Particulars</th><th className={cn(TH, 'text-right')}>Amount (KWD)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {Array.from({ length: Math.max(t.left.length, t.right.length) }, (_, i) => (
+              <tr key={i}>{cell(t.left[i], true)}{cell(t.right[i])}</tr>
+            ))}
+            <tr className="bg-surface-50 font-bold">
+              <td className={TH}>Total</td><td className={cn(TH, 'border-r border-surface-200 text-right')}><Kwd value={t.total} /></td>
+              <td className={TH}>Total</td><td className={cn(TH, 'text-right')}><Kwd value={t.total} /></td>
+            </tr>
+          </tbody>
+        </table>
+      ))}
+    </div>
+  );
+}
+
 function ProfitAndLossReport() {
   const [from, setFrom] = useState(yearStart);
   const [to, setTo] = useState(todayISO);
+  const [layout, setLayout] = useState<PnlLayout>('vertical');
   const { data, isLoading, error, refetch } = useProfitAndLoss({ from, to });
 
-  const onExport = data && (() =>
-    downloadCsv(`profit-and-loss_${from}_${to}`, [
+  const onExport = data && (() => layout === 'horizontal'
+    ? downloadCsv(`profit-and-loss-horizontal_${from}_${to}`, [
+      ['Profit and loss (horizontal)', `${from} to ${to}`, '', ''],
+      ...horizontalPnl(data).flatMap((t) => [
+        [t.title, '', '', ''],
+        ['Dr Particulars', 'Amount (KWD)', 'Cr Particulars', 'Amount (KWD)'],
+        ...Array.from({ length: Math.max(t.left.length, t.right.length) }, (_, i) => [
+          t.left[i]?.[0] ?? '', t.left[i] ? toKwdString(t.left[i]![1]) : '', t.right[i]?.[0] ?? '', t.right[i] ? toKwdString(t.right[i]![1]) : '',
+        ]),
+        ['Total', toKwdString(t.total), 'Total', toKwdString(t.total)],
+      ]),
+    ])
+    : downloadCsv(`profit-and-loss_${from}_${to}`, [
       ['Profit and loss', `${from} to ${to}`, ''],
       ['Code', 'Account', 'Amount (KWD)'],
       ...sectionCsv(data.revenue),
@@ -215,11 +288,16 @@ function ProfitAndLossReport() {
     ]));
 
   return (
-    <ReportCard title="Profit & Loss" subtitle={`${formatDate(from)} to ${formatDate(to)}`} controls={<DateRange from={from} to={to} setFrom={setFrom} setTo={setTo} />} onExport={onExport}>
-      {isLoading ? <Loading /> : error || !data ? <Failed error={error} onRetry={refetch} /> : (
+    <ReportCard title="Profit & Loss" subtitle={`${formatDate(from)} to ${formatDate(to)}`} onExport={onExport}
+      controls={<>
+        <DateRange from={from} to={to} setFrom={setFrom} setTo={setTo} />
+        <div className="w-60"><Select label="Layout" value={layout} onChange={(e) => setLayout(e.target.value as PnlLayout)}
+          options={[{ label: 'Vertical (statement)', value: 'vertical' }, { label: 'Horizontal (T account)', value: 'horizontal' }]} /></div>
+      </>}>
+      {isLoading ? <Loading /> : error || !data ? <Failed error={error} onRetry={refetch} /> : layout === 'horizontal' ? <HorizontalPnl data={data} /> : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[520px] text-sm tabular-nums">
-            <tbody className="divide-y divide-surface-100">
+            <tbody>
               <SectionTable section={data.revenue} />
               <SectionTable section={data.costOfSales} />
               <SummaryRow label="Gross profit" value={data.grossProfit} />
@@ -258,7 +336,7 @@ function BalanceSheetReport() {
         <>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[520px] text-sm tabular-nums">
-              <tbody className="divide-y divide-surface-100">
+              <tbody>
                 <SectionTable section={data.assets} />
                 <SectionTable section={data.liabilities} />
                 <SectionTable section={data.equity} />
@@ -332,7 +410,7 @@ function AgeingReportView() {
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[900px] text-sm tabular-nums">
-            <thead className={THEAD}>
+            <thead>
               <tr>
                 <th className={TH}>Code</th>
                 <th className={TH}>Name</th>
@@ -344,7 +422,7 @@ function AgeingReportView() {
                 <th className={TH}>Last payment</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-surface-100">
+            <tbody>
               {data.rows.map((r, i) => (
                 <tr key={r.partyId} className={cn('cursor-pointer hover:bg-surface-50', paged.rowClass(i))} onClick={() => navigate(partyPath(r.partyId))}>
                   <td className={cn(TD, 'whitespace-nowrap font-mono text-xs text-surface-500')}>{r.code}</td>
@@ -417,7 +495,7 @@ function JobCostingReport() {
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[900px] text-sm tabular-nums">
-            <thead className={THEAD}>
+            <thead>
               <tr>
                 <th className={TH}>Job</th>
                 <th className={TH}>Status</th>
@@ -430,7 +508,7 @@ function JobCostingReport() {
                 <th className={cn(TH, 'text-right')}>Margin %</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-surface-100">
+            <tbody>
               {rows.map((r, i) => (
                 <tr key={r.jobId} className={cn('cursor-pointer hover:bg-surface-50', paged.rowClass(i))} onClick={() => setParams({ job: r.jobId })}>
                   <td className={cn(TD, 'min-w-[220px]')}>
@@ -534,10 +612,10 @@ function JobCostingDetailView({ jobId, onBack }: { jobId: string; onBack: () => 
                 ) : (
                   <div className="overflow-x-auto rounded-lg border border-surface-200">
                     <table className="w-full min-w-[720px] text-sm tabular-nums">
-                      <thead className={THEAD}>
+                      <thead>
                         <tr><th className={TH}>Date</th><th className={TH}>Document</th><th className={TH}>Account</th><th className={TH}>Detail</th><th className={cn(TH, 'text-right')}>Amount</th></tr>
                       </thead>
-                      <tbody className="divide-y divide-surface-100">
+                      <tbody>
                         {lines.map((l, i) => {
                           const to = sourcePath(l.docType as DocType, l.sourceId);
                           return (
@@ -572,13 +650,17 @@ function JobCostingDetailView({ jobId, onBack }: { jobId: string; onBack: () => 
 // ── Stock ────────────────────────────────────────────────────────────────────
 
 function StockReportView() {
-  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
   const [from, setFrom] = useState(yearStart);
   const [to, setTo] = useState(todayISO);
   const { data, isLoading, error, refetch } = useStockReport({ from, to });
   const rows = data ?? [];
   const paged = usePagedRows(rows);
   const totalValue = sumFils(rows.map((r) => r.value));
+  const itemId = params.get('item') ?? '';
+  if (itemId) {
+    return <ItemActivityView itemId={itemId} from={from} to={to} setFrom={setFrom} setTo={setTo} backLabel="Stock report" onBack={() => setParams({}, { replace: true })} />;
+  }
 
   const onExport = data && (() =>
     downloadCsv(`stock_${from}_${to}`, [
@@ -597,7 +679,7 @@ function StockReportView() {
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[1000px] text-sm tabular-nums">
-            <thead className={THEAD}>
+            <thead>
               <tr>
                 <th className={TH}>Code</th>
                 <th className={TH}>Item (English)</th>
@@ -610,9 +692,9 @@ function StockReportView() {
                 <th className={cn(TH, 'text-right')}>Value</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-surface-100">
+            <tbody>
               {rows.map((r, i) => (
-                <tr key={r.itemId} className={cn('cursor-pointer hover:bg-surface-50', paged.rowClass(i))} onClick={() => navigate(`${ACC}/inventory/items/${r.itemId}`)}>
+                <tr key={r.itemId} className={cn('cursor-pointer hover:bg-surface-50', paged.rowClass(i))} onClick={() => setParams({ item: r.itemId })}>
                   <td className={cn(TD, 'whitespace-nowrap font-mono text-xs text-surface-500')}>{r.code}</td>
                   <td className={cn(TD, 'font-medium')}>{r.nameEn}</td>
                   <td className={cn(TD, 'text-right')}><ArabicText>{r.nameAr}</ArabicText></td>
@@ -639,6 +721,178 @@ function StockReportView() {
   );
 }
 
+// ── Item drill-down: vendors and customers of one item ───────────────────────
+
+/** One line per vendor or customer: quantity, average rate, amount and the last document date, biggest first. */
+function PartySummary({ title, partyLabel, rateLabel, rows, uom }: { title: string; partyLabel: string; rateLabel: string; rows: ItemActivityRow[]; uom: string }) {
+  const byParty = new Map<string, { name: string; code: string; qty: number; amount: number; last: string }>();
+  for (const r of rows) {
+    const p = byParty.get(r.partyId) ?? { name: r.partyName, code: r.partyCode, qty: 0, amount: 0, last: r.date };
+    p.qty += r.qty;
+    p.amount += r.amount;
+    if (r.date > p.last) p.last = r.date;
+    byParty.set(r.partyId, p);
+  }
+  const parties = [...byParty.values()].sort((a, b) => b.amount - a.amount);
+  return (
+    <section className="min-w-0">
+      <h3 className="mb-1.5 text-sm font-semibold text-surface-900">{title}</h3>
+      {parties.length === 0 ? (
+        <p className="rounded-lg bg-surface-50 px-3 py-2 text-sm text-surface-400">None in this period.</p>
+      ) : (
+        <div className="overflow-x-auto rounded-lg border border-surface-200">
+          <table className="w-full text-sm tabular-nums">
+            <thead>
+              <tr>
+                <th className={TH}>{partyLabel}</th><th className={cn(TH, 'text-right')}>Qty ({uom})</th>
+                <th className={cn(TH, 'text-right')}>Avg {rateLabel.toLowerCase()}</th><th className={cn(TH, 'text-right')}>Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {parties.map((p) => (
+                <tr key={p.code}>
+                  <td className={TD}><span className="block font-medium">{p.name}</span><span className="block text-xs text-surface-400"><span className="font-mono">{p.code}</span> · last {formatDate(p.last)}</span></td>
+                  <td className={cn(TD, 'text-right')}><QtyText value={p.qty} /></td>
+                  <td className={cn(TD, 'text-right')}>{p.qty ? <Kwd value={Math.round((p.amount * 1000) / p.qty)} muted /> : '-'}</td>
+                  <td className={cn(TD, 'text-right font-medium')}><Kwd value={p.amount} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function ItemActivityTable({ title, partyLabel, rows, uom, qty, amount, rateLabel, avg, empty }: {
+  title: string; partyLabel: string; rows: ItemActivityRow[]; uom: string; qty: number; amount: Fils; rateLabel: string; avg?: Fils; empty: string;
+}) {
+  const navigate = useNavigate();
+  const parties = new Set(rows.map((r) => r.partyId)).size;
+  return (
+    <section className="min-w-0">
+      <div className="mb-1.5 flex items-baseline justify-between gap-4">
+        <h3 className="text-sm font-semibold text-surface-900">{title}</h3>
+        <p className="text-xs text-surface-400">{rows.length ? `${parties} ${partyLabel.toLowerCase()}${parties === 1 ? '' : 's'} · ${rows.length} line${rows.length === 1 ? '' : 's'}` : ''}</p>
+      </div>
+      {rows.length === 0 ? (
+        <p className="rounded-lg bg-surface-50 px-3 py-2 text-sm text-surface-400">{empty}</p>
+      ) : (
+        <div className="overflow-x-auto rounded-lg border border-surface-200">
+          <table className="w-full min-w-[720px] text-sm tabular-nums">
+            <thead>
+              <tr>
+                <th className={TH}>Date</th><th className={TH}>Document</th><th className={TH}>{partyLabel}</th>
+                <th className={cn(TH, 'text-right')}>Qty</th><th className={cn(TH, 'text-right')}>{rateLabel}</th><th className={cn(TH, 'text-right')}>Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r, i) => {
+                const to = sourcePath(r.docType, r.documentId);
+                const isReturn = r.qty < 0;
+                return (
+                  <tr key={i} className={to ? 'cursor-pointer hover:bg-surface-50' : undefined} onClick={to ? () => navigate(to) : undefined}>
+                    <td className={cn(TD, 'whitespace-nowrap')}>{formatDate(r.date)}</td>
+                    <td className={cn(TD, 'whitespace-nowrap font-medium', to && 'text-brand-600')}>
+                      {r.number}{isReturn && <span className="ml-1.5 text-xs font-normal text-surface-400">return</span>}
+                    </td>
+                    <td className={TD}>{r.partyName}<span className="ml-1.5 font-mono text-xs text-surface-400">{r.partyCode}</span></td>
+                    <td className={cn(TD, 'text-right')}><QtyText value={r.qty} /></td>
+                    <td className={cn(TD, 'text-right')}><Kwd value={r.rate} muted /></td>
+                    <td className={cn(TD, 'text-right font-medium')}><Kwd value={r.amount} /></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+            <tfoot>
+              <tr className="bg-surface-50 font-semibold">
+                <td className={TH} colSpan={3}>Total{avg !== undefined && <span className="ml-2 text-xs font-normal text-surface-500">average {rateLabel.toLowerCase()} {formatKwd(avg)}</span>}</td>
+                <td className={cn(TH, 'text-right')}><QtyText value={qty} uom={uom} /></td>
+                <td className={TH} />
+                <td className={cn(TH, 'text-right')}><Kwd value={amount} /></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/**
+ * One item from the Stock or Sales by item report: who supplied it (bills, less purchase returns) and who bought it
+ * (invoices, less credit notes) in the period, side by side, with averages and (when allowed) the margin.
+ */
+function ItemActivityView({ itemId, from, to, setFrom, setTo, backLabel, onBack }: {
+  itemId: string; from: string; to: string; setFrom: (v: string) => void; setTo: (v: string) => void; backLabel: string; onBack: () => void;
+}) {
+  const navigate = useNavigate();
+  const { data, isLoading, error, refetch } = useItemActivity(itemId, { from, to });
+
+  const onExport = data && (() => {
+    const lines = (side: string, rows: ItemActivityRow[]) => rows.map((r) => [side, r.date, r.number, r.partyCode, r.partyName, qtyString(r.qty), toKwdString(r.rate), toKwdString(r.amount)]);
+    downloadCsv(`item-${data.code}_${from}_${to}`, [
+      [`${data.code} ${data.nameEn}`, `${from} to ${to}`],
+      ['Side', 'Date', 'Document', 'Party code', 'Party', 'Qty', 'Rate', 'Amount (KWD)'],
+      ...lines('Purchased from', data.purchases),
+      ['Purchased', '', '', '', 'Total', qtyString(data.purchasedQty), data.avgCost !== undefined ? toKwdString(data.avgCost) : '', toKwdString(data.purchasedAmount)],
+      ...lines('Sold to', data.sales),
+      ['Sold', '', '', '', 'Total', qtyString(data.soldQty), data.avgPrice !== undefined ? toKwdString(data.avgPrice) : '', toKwdString(data.soldAmount)],
+      ...(data.margin !== undefined ? [['Margin', '', '', '', '', '', '', toKwdString(data.margin)]] : []),
+    ]);
+  });
+
+  return (
+    <ReportCard title={data ? `${data.code} · ${data.nameEn}` : 'Item'} subtitle={`Purchases and sales ${formatDate(from)} to ${formatDate(to)}`} onExport={onExport}
+      controls={<>
+        <div className="flex flex-wrap gap-2 print:hidden">
+          <Button variant="outline" size="sm" onClick={onBack}>Back to {backLabel.toLowerCase()}</Button>
+          <Button variant="outline" size="sm" onClick={() => navigate(`${ACC}/inventory/items/${itemId}`)}>Stock ledger</Button>
+        </div>
+        <DateRange from={from} to={to} setFrom={setFrom} setTo={setTo} />
+      </>}>
+      {isLoading ? <Loading /> : error || !data ? <Failed error={error} onRetry={refetch} /> : <ItemActivityBody data={data} />}
+    </ReportCard>
+  );
+}
+
+function ItemActivityBody({ data }: { data: ItemActivity }) {
+  const cards: Array<{ label: string; value: React.ReactNode; sub?: React.ReactNode; tone?: boolean }> = [
+    { label: 'Purchased', value: <Kwd value={data.purchasedAmount} />, sub: <QtyText value={data.purchasedQty} uom={data.uom} /> },
+    { label: 'Average cost', value: data.avgCost !== undefined ? <Kwd value={data.avgCost} /> : '-', sub: 'per unit' },
+    { label: 'Sold', value: <Kwd value={data.soldAmount} />, sub: <QtyText value={data.soldQty} uom={data.uom} /> },
+    { label: 'Average selling price', value: data.avgPrice !== undefined ? <Kwd value={data.avgPrice} /> : '-', sub: 'per unit' },
+    ...(data.margin !== undefined ? [{ label: 'Margin', value: <Kwd value={data.margin} />, sub: `${marginPercent(data.margin, data.soldAmount)} of sales`, tone: true }] : []),
+  ];
+  return (
+    <div className="space-y-6 px-4 pb-5 pt-1">
+      {data.nameAr && <ArabicText className="block text-left text-sm text-surface-600">{data.nameAr}</ArabicText>}
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5 print:grid-cols-5">
+        {cards.map((c) => (
+          <div key={c.label} className={cn('min-w-0 rounded-lg border px-3 py-2.5', c.tone ? 'border-brand-200 bg-brand-50' : 'border-surface-200')}>
+            <p className={cn('text-xs', c.tone ? 'text-brand-700' : 'text-surface-500')}>{c.label}</p>
+            <p className="mt-0.5 whitespace-nowrap font-semibold tabular-nums text-surface-900">{c.value}</p>
+            {c.sub && <p className="mt-0.5 text-xs text-surface-500">{c.sub}</p>}
+          </div>
+        ))}
+      </div>
+      {/* Vendors and customers side by side, then every document line. */}
+      <div className="grid gap-6 lg:grid-cols-2 print:grid-cols-2">
+        <PartySummary title="Vendors (supplied by)" partyLabel="Vendor" rateLabel="Cost" rows={data.purchases} uom={data.uom} />
+        <PartySummary title="Customers (sold to)" partyLabel="Customer" rateLabel="Price" rows={data.sales} uom={data.uom} />
+      </div>
+      <div className="space-y-6">
+        <ItemActivityTable title="Purchased from (vendors)" partyLabel="Vendor" rows={data.purchases} uom={data.uom} qty={data.purchasedQty}
+          amount={data.purchasedAmount} rateLabel="Cost" avg={data.avgCost} empty="No purchase bills for this item in the period." />
+        <ItemActivityTable title="Sold to (customers)" partyLabel="Customer" rows={data.sales} uom={data.uom} qty={data.soldQty}
+          amount={data.soldAmount} rateLabel="Price" avg={data.avgPrice} empty="No sales invoices for this item in the period." />
+      </div>
+      <p className="text-xs text-surface-500">Posted documents only; returns are shown as negative lines and reduce the totals. Imported opening documents are excluded.</p>
+    </div>
+  );
+}
+
 // ── Sales and purchase analysis ──────────────────────────────────────────────
 
 const SIDE_OPTIONS = [
@@ -647,6 +901,7 @@ const SIDE_OPTIONS = [
 ];
 
 function AnalysisReport() {
+  const [params, setParams] = useSearchParams();
   const { canSeeMargin } = useAccountsAccess();
   const [side, setSide] = useState<'sales' | 'purchases'>('sales');
   const [by, setBy] = useState<'party' | 'item'>('party');
@@ -659,6 +914,7 @@ function AnalysisReport() {
   const showMargin = side === 'sales' && canSeeMargin;
   const partyLabel = side === 'sales' ? 'Customer' : 'Vendor';
   const countLabel = byItem ? (side === 'sales' ? 'Invoices containing it' : 'Bills containing it') : 'Documents';
+  const itemId = params.get('item') ?? '';
   const totals = {
     count: rows.reduce((a, r) => a + r.count, 0),
     amount: sumFils(rows.map((r) => r.amount)),
@@ -676,6 +932,11 @@ function AnalysisReport() {
       ['Total', '', totals.count, ...(byItem ? [''] : []), toKwdString(totals.amount),
         ...(showMargin ? [toKwdString(totals.cost), toKwdString(totals.margin), marginPercent(totals.margin, totals.amount)] : [])],
     ]));
+
+  if (itemId) {
+    return <ItemActivityView itemId={itemId} from={from} to={to} setFrom={setFrom} setTo={setTo}
+      backLabel={`${side === 'sales' ? 'Sales' : 'Purchases'} by item`} onBack={() => setParams({}, { replace: true })} />;
+  }
 
   return (
     <ReportCard
@@ -704,7 +965,7 @@ function AnalysisReport() {
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[720px] text-sm tabular-nums">
-            <thead className={THEAD}>
+            <thead>
               <tr>
                 <th className={TH}>Name</th>
                 <th className={TH}>Code</th>
@@ -715,9 +976,10 @@ function AnalysisReport() {
                 {showMargin && <th className={cn(TH, 'text-right')}>Margin</th>}
               </tr>
             </thead>
-            <tbody className="divide-y divide-surface-100">
+            <tbody>
               {rows.map((r, i) => (
-                <tr key={r.key} className={paged.rowClass(i)}>
+                <tr key={r.key} className={cn(paged.rowClass(i), byItem && 'cursor-pointer hover:bg-surface-50')}
+                  onClick={byItem ? () => setParams({ item: r.key }) : undefined}>
                   <td className={cn(TD, 'font-medium')}>{r.label}</td>
                   <td className={cn(TD, 'font-mono text-xs text-surface-500')}>{r.sub}</td>
                   <td className={cn(TD, 'text-right')}>{r.count}</td>

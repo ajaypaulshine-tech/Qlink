@@ -237,3 +237,44 @@ class DebtorRow(ApiModel):
     id: str
     name: str
     balance: Decimal
+
+
+class ItemActivityRowOut(ApiModel):
+    """One bill, purchase return, invoice or credit note line of the item. Returns have negative qty and amount."""
+
+    date: dt.date
+    doc_type: str
+    document_id: str
+    number: str
+    party_id: str
+    party_code: str
+    party_name: str
+    qty: Decimal
+    rate: Decimal
+    amount: Decimal
+    #: Sales only, and only for users who may see margins.
+    cost: Decimal | None = None
+
+
+class ItemActivityOut(ApiModel):
+    """Who supplied an item and who bought it in a period, side by side (report drill-down)."""
+
+    item_id: str
+    code: str
+    name_en: str
+    name_ar: str
+    uom: str
+    date_from: dt.date = Field(alias=ACC_REPORTS.KEY_FROM)
+    date_to: dt.date = Field(alias=ACC_REPORTS.KEY_TO)
+    purchases: list[ItemActivityRowOut]
+    sales: list[ItemActivityRowOut]
+    purchased_qty: Decimal
+    purchased_amount: Decimal
+    #: Purchased amount / purchased qty; None when nothing was bought.
+    avg_cost: Decimal | None = None
+    sold_qty: Decimal
+    sold_amount: Decimal
+    avg_price: Decimal | None = None
+    #: Cost of what was sold and the margin on it; None without the margin permission.
+    cost: Decimal | None = None
+    margin: Decimal | None = None

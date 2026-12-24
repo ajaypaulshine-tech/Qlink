@@ -3,7 +3,6 @@ import { useParams } from 'react-router-dom';
 import { Printer } from 'lucide-react';
 import { differenceInCalendarDays, parseISO } from 'date-fns';
 import { useAuthStore } from '@/store/authStore';
-import { useCompany } from '@/features/companies/hooks/useCompanies';
 import { formatKwd, formatQty, sumFils } from '@/lib/money';
 import { kwdInWords } from '@/lib/amountInWords';
 import { formatDate } from '@/utils/date';
@@ -18,6 +17,7 @@ import {
   useInvoice,
   useJobs,
   useMaterialIssue,
+  usePrintCompany,
   usePurchaseOrder,
   usePurchaseReturn,
   useQuotation,
@@ -26,14 +26,15 @@ import {
   useVendors,
 } from '../hooks/useAccounts';
 import { QUOTATION_CLOSING } from '../sales/quotationText';
-import { DocumentTemplate, type PrintDoc } from './DocumentTemplate';
+import { printBank } from './bank';
+import { DocumentTemplate, type PrintDoc, type PrintEntry } from './DocumentTemplate';
 import type { PrintKind } from './sampleDocs';
 
 /** Browser print layout (A4), the same corporate template for every document, branded from the accounts settings. */
 export function PrintDocumentPage() {
   const { kind, id = '' } = useParams<{ kind: PrintKind; id: string }>();
   const { user } = useAuthStore();
-  const { data: company } = useCompany(user?.companyId ?? '');
+  const { data: company } = usePrintCompany();
   const { data: settings } = useAccountsSettings();
   const { data: customers = [] } = useCustomers();
   const { data: chart = [] } = useChart();
@@ -62,6 +63,11 @@ export function PrintDocumentPage() {
       rate: prices && l.rate !== undefined ? formatKwd(l.rate, { code: false }) : undefined,
       amount: prices && l.amount !== undefined ? formatKwd(l.amount, { code: false }) : undefined,
     }));
+  const companyName = company?.name ?? user?.companyName ?? '';
+  // On invoices and quotations so the customer knows where to pay.
+  const bank = printBank(chart, settings?.printBankAccountId, companyName);
+  const entry = (a: { documentNumber: string; narration?: string; amount: number }, particulars = `Against ${a.documentNumber}`): PrintEntry =>
+    ({ particulars, narration: a.narration, amount: formatKwd(a.amount, { code: false }) });
   const discountRows = (total: number, discount: number): Array<[string, string]> =>
     [['Total amount', kwd(total + discount)], ['Discount / round-off', discount ? `-${kwd(discount)}` : kwd(0)]];
 
@@ -80,7 +86,7 @@ export function PrintDocumentPage() {
         ['Validity', `${days} day${days === 1 ? '' : 's'} from the quotation date (until ${formatDate(d.validUntil)})`],
         ['Payment terms', d.paymentTerms ?? ''],
       ],
-      generalNote: d.generalNote, notes: d.notes,
+      generalNote: d.generalNote, notes: d.notes, bank,
       closing: `${QUOTATION_CLOSING}${d.quoteBy ? ` ${d.quoteBy}` : ''}${d.quoteBy && company?.phone ? ` on ${company.phone}` : ''}.`, signOff: true,
       signatures: ['Authorised signature', 'Customer acceptance (name, signature, date)'],
     };
@@ -90,7 +96,7 @@ export function PrintDocumentPage() {
       lines: docLines(d.lines, true), showPrices: true, total: kwd(d.total), amountInWords: kwdInWords(d.total),
       subtotals: d.discount ? discountRows(d.total, d.discount) : undefined, totalLabel: d.discount ? 'Net amount' : 'Total',
       totals: d.paid ? [['Paid / credited', kwd(d.paid)], ['Balance due', kwd(d.total - d.paid)]] : undefined,
-      notes: d.notes, signatures: ['Authorised signature', 'Customer signature'], cancelled: d.status === 'CANCELLED' };
+      notes: d.notes, bank, signatures: ['Authorised signature', 'Customer signature'], cancelled: d.status === 'CANCELLED' };
   } else if (kind === 'credit-note' && cn.data) {
     const d = cn.data;
     doc = { ...toCustomer(d.customerId), title: 'Credit Note', number: d.number, date: d.date, reference: d.reference,
@@ -107,9 +113,10 @@ export function PrintDocumentPage() {
     const allocated = sumFils(d.allocations.map((a) => a.amount));
     doc = { ...toCustomer(d.customerId), title: d.method === 'CASH' ? 'Cash Receipt' : 'Bank Receipt', number: d.number, date: d.date, reference: d.reference,
       partyLabel: 'Received from', showPrices: true, totalLabel: 'Amount received', total: kwd(d.amount), amountInWords: kwdInWords(d.amount),
-      totals: [['Received into', account?.name ?? ''], ...d.allocations.map((a): [string, string] => [`Against ${a.documentNumber}`, kwd(a.amount)]),
-        ...(d.amount > allocated ? [['On account', kwd(d.amount - allocated)] as [string, string]] : [])],
-      notes: d.notes, signatures: ['Received by', 'Customer signature'], cancelled: d.status === 'CANCELLED' };
+      partyExtra: [['Received into', account?.name ?? '']],
+      entries: [...d.allocations.map((a) => entry(a)),
+        ...(d.amount > allocated ? [{ particulars: 'On account (advance)', amount: formatKwd(d.amount - allocated, { code: false }) }] : [])],
+      notes: d.notes, notesLabel: 'Narration', alwaysNotes: true, signatures: ['Received by', 'Customer signature'], cancelled: d.status === 'CANCELLED' };
   } else if (kind === 'purchase-order' && po.data) {
     const d = po.data;
     doc = { ...toVendor(d.vendorId), title: 'Purchase Order', number: d.number, date: d.date, dueLabel: 'Expected delivery', due: d.expectedDate, reference: d.reference,
@@ -137,9 +144,9 @@ export function PrintDocumentPage() {
     doc = { ...toVendor(d.vendorId), title: 'Payment Voucher', number: d.number, date: d.date, reference: d.reference, partyLabel: 'Paid to',
       partyExtra: [['Paid by', d.method === 'CASH' ? 'Cash' : 'Bank (cheque / transfer)'], ['Paid from', account?.name ?? '']],
       showPrices: true, totalLabel: 'Amount paid', total: kwd(d.amount), amountInWords: kwdInWords(d.amount),
-      totals: [...d.allocations.map((a): [string, string] => [`Against ${a.documentNumber}${vendorRef(a.documentId) ? ` (${vendorRef(a.documentId)})` : ''}`, kwd(a.amount)]),
-        ...(d.amount > allocated ? [['Advance to vendor', kwd(d.amount - allocated)] as [string, string]] : [])],
-      signatures: ['Prepared by', 'Received by (vendor)'], notes: d.notes, cancelled: d.status === 'CANCELLED' };
+      entries: [...d.allocations.map((a) => entry(a, `Against ${a.documentNumber}${vendorRef(a.documentId) ? ` (vendor invoice ${vendorRef(a.documentId)})` : ''}`)),
+        ...(d.amount > allocated ? [{ particulars: 'Advance to vendor', amount: formatKwd(d.amount - allocated, { code: false }) }] : [])],
+      signatures: ['Prepared by', 'Received by (vendor)'], notes: d.notes, notesLabel: 'Narration', alwaysNotes: true, cancelled: d.status === 'CANCELLED' };
   } else if (kind === 'material-issue' && mi.data) {
     const d = mi.data;
     const job = jobs.find((j) => j.id === d.jobId);
@@ -150,7 +157,6 @@ export function PrintDocumentPage() {
       notes: d.notes, cancelled: d.status === 'CANCELLED' };
   }
 
-  const companyName = company?.name ?? user?.companyName ?? '';
   useEffect(() => {
     if (doc) document.title = `${doc.number} - ${companyName || 'Print'}`;
   }, [doc, companyName]);
@@ -160,7 +166,13 @@ export function PrintDocumentPage() {
   return (
     <div className="min-h-screen bg-surface-100 py-8 print:bg-white print:py-0">
       {/* The template draws its own margins, so the sheet is printed edge to edge. */}
-      <style>{'@page { size: A4; margin: 0; }'}</style>
+      {/* No side margins; the first page starts at the very top, later pages leave room above. Every page keeps a
+          strip at the bottom for "Page 1 of 2". */}
+      <style>{`
+        @page { size: A4; margin: 10mm 0 9mm;
+          @bottom-right { content: "Page " counter(page) " of " counter(pages); margin-right: 14mm; font: 7pt Inter, sans-serif; color: #64748b; } }
+        @page :first { margin-top: 0; }
+      `}</style>
       <div className="mx-auto mb-4 flex max-w-[210mm] justify-end print:hidden">
         <button onClick={() => window.print()} className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700">
           <Printer className="h-4 w-4" /> Print / Save as PDF

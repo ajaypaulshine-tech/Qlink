@@ -103,24 +103,24 @@ export function AdjustmentFormPage() {
         <CardHeader title="Items" subtitle="Stock added is valued at the cost you enter (default: average cost). Stock removed leaves at average cost." />
         <div className="overflow-x-auto scrollbar-thin">
           <table className="w-full text-sm min-w-[860px]">
-            <thead className="bg-surface-50 text-left text-xs font-semibold uppercase tracking-wider text-surface-500">
+            <thead>
               <tr>
-                <th className="px-3 py-2.5 min-w-[240px]">Item</th>
-                <th className="px-3 py-2.5 text-right">In system</th>
-                <th className="px-3 py-2.5 w-32 text-right">Counted</th>
-                <th className="px-3 py-2.5 text-right">Difference</th>
-                <th className="px-3 py-2.5 w-32 text-right">Cost (additions)</th>
-                <th className="px-3 py-2.5 text-right">Value</th>
-                <th className="px-3 py-2.5 w-10 text-right" aria-label="Remove" />
+                <th className="table-th px-3 min-w-[240px]">Item</th>
+                <th className="table-th px-3 text-right">In system</th>
+                <th className="table-th px-3 w-32 text-right">Counted</th>
+                <th className="table-th px-3 text-right">Difference</th>
+                <th className="table-th px-3 w-32 text-right">Cost (additions)</th>
+                <th className="table-th px-3 text-right">Value</th>
+                <th className="table-th px-3 w-10 text-right" aria-label="Remove" />
               </tr>
             </thead>
-            <tbody className="divide-y divide-surface-100">
+            <tbody>
               {lines.map((l, idx) => {
                 const item = byId.get(l.itemId);
                 const diff = change(l);
                 return (
                   <tr key={l.key} className="align-top">
-                    <td className="px-3 py-2">
+                    <td className="table-td px-3">
                       <select className="form-input text-sm" value={l.itemId} aria-label={`Line ${idx + 1} item`}
                         onChange={(e) => update(l.key, { itemId: e.target.value, counted: byId.get(e.target.value)?.stockQty ?? null, unitCost: null })}>
                         <option value="">Select item…</option>
@@ -128,21 +128,21 @@ export function AdjustmentFormPage() {
                       </select>
                       {item && <ArabicText className="mt-1 block text-xs text-surface-500">{item.nameAr}</ArabicText>}
                     </td>
-                    <td className="px-3 py-2.5 text-right">{item ? <QtyText value={item.stockQty} uom={item.uom} /> : '-'}</td>
-                    <td className="px-3 py-2 text-right">
+                    <td className="table-td px-3 text-right">{item ? <QtyText value={item.stockQty} uom={item.uom} /> : '-'}</td>
+                    <td className="table-td px-3 text-right">
                       <DecimalInput kind="qty" value={l.counted ?? 0} onValueChange={(counted) => update(l.key, { counted })} disabled={!item}
                         aria-label={`Line ${idx + 1} counted quantity`} className="text-sm" />
                     </td>
-                    <td className={`px-3 py-2.5 text-right font-medium tabular-nums ${diff > 0 ? 'text-success-700' : diff < 0 ? 'text-danger-600' : 'text-surface-400'}`}>
+                    <td className={`table-td px-3 text-right font-medium tabular-nums ${diff > 0 ? 'text-success-700' : diff < 0 ? 'text-danger-600' : 'text-surface-400'}`}>
                       {diff > 0 ? '+' : ''}{formatQty(diff)}
                     </td>
-                    <td className="px-3 py-2 text-right">
+                    <td className="table-td px-3 text-right">
                       {diff > 0 ? (
                         <DecimalInput value={l.unitCost ?? (item?.avgCost || item?.purchasePrice || 0)} onValueChange={(unitCost) => update(l.key, { unitCost })}
                           aria-label={`Line ${idx + 1} unit cost`} className="text-sm" />
                       ) : <p className="pt-2 text-right text-xs text-surface-400">{item ? 'Average cost' : '-'}</p>}
                     </td>
-                    <td className="px-3 py-2.5 text-right"><Kwd value={lineValue(l)} /></td>
+                    <td className="table-td px-3 text-right"><Kwd value={lineValue(l)} /></td>
                     <td className="px-2 py-2 text-right">
                       <button type="button" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} disabled={lines.length === 1}
                         className="p-1.5 rounded-lg text-surface-400 hover:text-danger-600 hover:bg-danger-50 disabled:opacity-30" aria-label={`Remove line ${idx + 1}`}>
@@ -154,7 +154,7 @@ export function AdjustmentFormPage() {
               })}
             </tbody>
             <tfoot className="bg-surface-50 font-semibold">
-              <tr><td colSpan={5} className="px-3 py-2.5 text-right text-surface-600">Net change in stock value</td><td className="px-3 py-2.5 text-right"><Kwd value={net} code /></td><td /></tr>
+              <tr><td colSpan={5} className="table-td px-3 text-right text-surface-600">Net change in stock value</td><td className="table-td px-3 text-right"><Kwd value={net} code /></td><td /></tr>
             </tfoot>
           </table>
         </div>
@@ -215,17 +215,17 @@ export function AdjustmentViewPage() {
       <Card>
         <div className="overflow-x-auto">
           <table className="w-full text-sm min-w-[640px]">
-            <thead className="bg-surface-50 text-left text-xs font-semibold uppercase tracking-wider text-surface-500">
-              <tr><th className="px-4 py-2.5">Code</th><th className="px-4 py-2.5">Item</th><th className="px-4 py-2.5 text-right">Change</th><th className="px-4 py-2.5 text-right">Unit cost</th><th className="px-4 py-2.5 text-right">Value</th></tr>
+            <thead>
+              <tr><th className="table-th">Code</th><th className="table-th">Item</th><th className="table-th text-right">Change</th><th className="table-th text-right">Unit cost</th><th className="table-th text-right">Value</th></tr>
             </thead>
-            <tbody className="divide-y divide-surface-100">
+            <tbody>
               {adj.lines.map((l) => (
                 <tr key={l.id} className="cursor-pointer hover:bg-surface-50" onClick={() => navigate(`${ACC}/inventory/items/${l.itemId}`)}>
-                  <td className="px-4 py-2.5 font-mono text-xs text-surface-500">{l.itemCode}</td>
-                  <td className="px-4 py-2.5">{l.nameEn} <ArabicText className="ml-2 text-xs text-surface-500">{l.nameAr}</ArabicText></td>
-                  <td className={`px-4 py-2.5 text-right font-medium ${l.qty > 0 ? 'text-success-700' : 'text-danger-600'}`}>{l.qty > 0 ? '+' : ''}{formatQty(l.qty)} {l.uom}</td>
-                  <td className="px-4 py-2.5 text-right"><Kwd value={l.unitCost} /></td>
-                  <td className="px-4 py-2.5 text-right"><Kwd value={l.value} /></td>
+                  <td className="table-td font-mono text-xs text-surface-500">{l.itemCode}</td>
+                  <td className="table-td">{l.nameEn} <ArabicText className="ml-2 text-xs text-surface-500">{l.nameAr}</ArabicText></td>
+                  <td className={`table-td text-right font-medium ${l.qty > 0 ? 'text-success-700' : 'text-danger-600'}`}>{l.qty > 0 ? '+' : ''}{formatQty(l.qty)} {l.uom}</td>
+                  <td className="table-td text-right"><Kwd value={l.unitCost} /></td>
+                  <td className="table-td text-right"><Kwd value={l.value} /></td>
                 </tr>
               ))}
             </tbody>

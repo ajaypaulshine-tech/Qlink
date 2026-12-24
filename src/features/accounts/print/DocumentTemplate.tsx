@@ -17,6 +17,21 @@ export interface PrintCompany {
   registrationNumber?: string;
 }
 
+/** Company bank account printed on invoices and quotations, so the customer knows where to pay. */
+export interface PrintBank {
+  bankName: string;
+  accountName: string;
+  accountNumber: string;
+  iban?: string;
+}
+
+/** One row of a voucher's breakdown: what part of the money is for (an invoice or bill, or on account). */
+export interface PrintEntry {
+  particulars: string;
+  narration?: string;
+  amount: string;
+}
+
 export interface PrintLine {
   code: string;
   nameEn: string;
@@ -49,6 +64,8 @@ export interface PrintDoc {
   /** One-line subject of the document (the quotation's document title). */
   subject?: string;
   lines?: PrintLine[];
+  /** Voucher breakdown (receipts, payments): particulars, narration and amount per row. */
+  entries?: PrintEntry[];
   /** Blank rows added so a short document keeps its shape. */
   minRows?: number;
   showPrices: boolean;
@@ -63,6 +80,11 @@ export interface PrintDoc {
   terms?: Array<[string, string]>;
   generalNote?: string;
   notes?: string;
+  /** Heading over `notes`; defaults to "Notes". */
+  notesLabel?: string;
+  /** Print the notes heading with a blank line to write on even when there are no notes (vouchers). */
+  alwaysNotes?: boolean;
+  bank?: PrintBank;
   /** Closing paragraph and sign-off. */
   closing?: string;
   signOff?: boolean;
@@ -101,9 +123,17 @@ export function DocumentTemplate({ doc, company, branding }: { doc: PrintDoc; co
     ...(doc.details ?? []).filter(([, v]) => v),
   ];
   const cols = doc.showPrices ? 6 : 4;
+  const notesBlock = (doc.notes || doc.alwaysNotes) && (
+    <div>
+      <Label>{doc.notesLabel ?? 'Notes'}</Label>
+      {doc.notes
+        ? <p className="mt-0.5 whitespace-pre-line text-slate-600">{doc.notes}</p>
+        : <div className="mt-5 border-b border-dotted border-slate-400" />}
+    </div>
+  );
 
   return (
-    <article className="relative mx-auto flex min-h-[297mm] max-w-[210mm] print:min-h-[296mm] flex-col bg-white text-[9.5pt] leading-snug text-slate-800 shadow-lg print:shadow-none" style={keepColour}>
+    <article className="relative mx-auto flex min-h-[297mm] max-w-[210mm] print:min-h-[287mm] flex-col bg-white text-[9.5pt] leading-snug text-slate-800 shadow-lg print:shadow-none" style={keepColour}>
       <div className="h-2" style={{ backgroundColor: accent }} />
       {doc.cancelled && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-[64pt] font-black uppercase tracking-widest text-red-500/15 -rotate-12">Cancelled</div>
@@ -178,7 +208,7 @@ export function DocumentTemplate({ doc, company, branding }: { doc: PrintDoc; co
             </thead>
             <tbody>
               {lines.map((l, i) => (
-                <tr key={i} className="border-b border-slate-200 align-top" style={i % 2 ? { backgroundColor: tint } : undefined}>
+                <tr key={i} className="break-inside-avoid border-b border-slate-200 align-top" style={i % 2 ? { backgroundColor: tint } : undefined}>
                   <td className="py-2 pl-3 tabular-nums text-slate-500">{i + 1}</td>
                   <td className="py-2 pr-2">
                     <p className="font-medium text-slate-900">{l.nameEn}</p>
@@ -198,59 +228,96 @@ export function DocumentTemplate({ doc, company, branding }: { doc: PrintDoc; co
           </table>
         )}
 
-        {/* Totals, with the amount in words and notes beside them */}
-        {doc.showPrices && doc.total !== undefined && (
-          <section className="mt-3 grid grid-cols-[1fr_78mm] items-start gap-6">
-            <div className="space-y-3 pt-1">
-              {doc.amountInWords && (
-                <div><Label>Amount in words</Label><p className="mt-0.5 font-medium italic text-slate-700">{doc.amountInWords}</p></div>
-              )}
-              {doc.notes && <div><Label>Notes</Label><p className="mt-0.5 whitespace-pre-line text-slate-600">{doc.notes}</p></div>}
-            </div>
-            <div className="overflow-hidden rounded-md border border-slate-200">
-              {doc.subtotals?.map(([k, v]) => (
-                <div key={k} className="flex justify-between gap-4 border-b border-slate-200 px-3 py-1.5 text-slate-600"><span>{k}</span><span className="whitespace-nowrap tabular-nums">{v}</span></div>
+        {/* Voucher breakdown */}
+        {doc.entries && doc.entries.length > 0 && (
+          <table className="mt-4 w-full border-collapse">
+            <thead>
+              <tr style={{ backgroundColor: accent, color: ink }}>
+                <th className="w-9 py-2 pl-3 text-left text-[7.5pt] font-semibold uppercase tracking-wider">No.</th>
+                <th className="w-[38%] py-2 pr-2 text-left text-[7.5pt] font-semibold uppercase tracking-wider">Particulars</th>
+                <th className="py-2 pr-2 text-left text-[7.5pt] font-semibold uppercase tracking-wider">Narration</th>
+                <th className="w-28 py-2 pr-3 text-right text-[7.5pt] font-semibold uppercase tracking-wider">Amount (KWD)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {doc.entries.map((e, i) => (
+                <tr key={i} className="break-inside-avoid border-b border-slate-200 align-top" style={i % 2 ? { backgroundColor: tint } : undefined}>
+                  <td className="py-2 pl-3 tabular-nums text-slate-500">{i + 1}</td>
+                  <td className="py-2 pr-2 font-medium text-slate-900">{e.particulars}</td>
+                  <td className="whitespace-pre-line py-2 pr-2 text-slate-600">{e.narration}</td>
+                  <td className="py-2 pr-3 text-right font-medium tabular-nums text-slate-900">{e.amount}</td>
+                </tr>
               ))}
-              <div className="flex items-baseline justify-between gap-4 px-3 py-2.5" style={{ backgroundColor: accent, color: ink }}>
-                <span className="text-[8pt] font-semibold uppercase tracking-wider">{doc.totalLabel ?? 'Total'}</span>
-                <span className="whitespace-nowrap text-[12pt] font-bold tabular-nums">{doc.total}</span>
+            </tbody>
+          </table>
+        )}
+
+        {/* Everything from the totals to the signatures stays together: on a long document it moves to the last
+            page as one block, so the signatures never stand alone on a page. */}
+        <div className="flex flex-1 flex-col break-inside-avoid">
+          {/* Totals, with the amount in words and notes beside them */}
+          {doc.showPrices && doc.total !== undefined && (
+            <section className="mt-3 grid grid-cols-[1fr_78mm] items-start gap-6">
+              <div className="space-y-3 pt-1">
+                {doc.amountInWords && (
+                  <div><Label>Amount in words</Label><p className="mt-0.5 font-medium italic text-slate-700">{doc.amountInWords}</p></div>
+                )}
+                {notesBlock}
+                {doc.bank && (
+                  <div className="rounded-md border border-slate-200 px-3 py-2">
+                    <Label>Bank details</Label>
+                    <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-[8.5pt]">
+                      <dt className="text-slate-500">Bank</dt><dd className="font-medium text-slate-800">{doc.bank.bankName}</dd>
+                      <dt className="text-slate-500">Account name</dt><dd className="font-medium text-slate-800">{doc.bank.accountName}</dd>
+                      <dt className="text-slate-500">Account no.</dt><dd className="font-mono font-medium text-slate-800">{doc.bank.accountNumber}</dd>
+                      {doc.bank.iban && <><dt className="text-slate-500">IBAN</dt><dd className="font-mono font-medium text-slate-800">{doc.bank.iban}</dd></>}
+                    </dl>
+                  </div>
+                )}
               </div>
-              {doc.totals?.map(([k, v]) => (
-                <div key={k} className="flex justify-between gap-4 border-t border-slate-200 px-3 py-1.5 text-slate-600"><span>{k}</span><span className="whitespace-nowrap text-right tabular-nums">{v}</span></div>
-              ))}
-            </div>
+              <div className="overflow-hidden rounded-md border border-slate-200">
+                {doc.subtotals?.map(([k, v]) => (
+                  <div key={k} className="flex justify-between gap-4 border-b border-slate-200 px-3 py-1.5 text-slate-600"><span>{k}</span><span className="whitespace-nowrap tabular-nums">{v}</span></div>
+                ))}
+                <div className="flex items-baseline justify-between gap-4 px-3 py-2.5" style={{ backgroundColor: accent, color: ink }}>
+                  <span className="text-[8pt] font-semibold uppercase tracking-wider">{doc.totalLabel ?? 'Total'}</span>
+                  <span className="whitespace-nowrap text-[12pt] font-bold tabular-nums">{doc.total}</span>
+                </div>
+                {doc.totals?.map(([k, v]) => (
+                  <div key={k} className="flex justify-between gap-4 border-t border-slate-200 px-3 py-1.5 text-slate-600"><span>{k}</span><span className="whitespace-nowrap text-right tabular-nums">{v}</span></div>
+                ))}
+              </div>
+            </section>
+          )}
+          {!(doc.showPrices && doc.total !== undefined) && notesBlock && <section className="mt-5">{notesBlock}</section>}
+
+          {/* Terms */}
+          {(doc.generalNote || doc.terms?.some(([, v]) => v)) && (
+            <section className="mt-5 break-inside-avoid">
+              <p className="border-b pb-1 text-[8pt] font-semibold uppercase tracking-[0.12em]" style={{ color: accent, borderColor: soft }}>Terms and conditions</p>
+              <dl className="mt-2 grid grid-cols-[38mm_1fr] gap-x-4 gap-y-1">
+                {doc.terms?.filter(([, v]) => v).map(([k, v]) => (
+                  <div key={k} className="contents"><dt className="font-semibold text-slate-700">{k}</dt><dd className="whitespace-pre-line text-slate-600">{v}</dd></div>
+                ))}
+                {doc.generalNote && (
+                  <div className="contents"><dt className="font-semibold text-slate-700">General notes</dt><dd className="whitespace-pre-line text-[8.5pt] text-slate-600">{doc.generalNote}</dd></div>
+                )}
+              </dl>
+            </section>
+          )}
+
+          {doc.closing && <p className="mt-4 text-slate-700">{doc.closing}</p>}
+          {doc.signOff && (
+            <div className="mt-2 text-slate-700"><p>Yours sincerely,</p><p className="mt-1 font-semibold text-slate-900">{company.name}</p></div>
+          )}
+
+          {/* Signatures sit above the footer */}
+          <section className="mt-auto grid grid-cols-2 gap-16 pt-8 break-inside-avoid">
+            {doc.signatures.map((s) => (
+              <div key={s} className="border-t border-slate-400 pt-1.5 text-[8pt] text-slate-500">{s}</div>
+            ))}
           </section>
-        )}
-        {!(doc.showPrices && doc.total !== undefined) && doc.notes && (
-          <section className="mt-5"><Label>Notes</Label><p className="mt-0.5 whitespace-pre-line text-slate-600">{doc.notes}</p></section>
-        )}
-
-        {/* Terms */}
-        {(doc.generalNote || doc.terms?.some(([, v]) => v)) && (
-          <section className="mt-5 break-inside-avoid">
-            <p className="border-b pb-1 text-[8pt] font-semibold uppercase tracking-[0.12em]" style={{ color: accent, borderColor: soft }}>Terms and conditions</p>
-            <dl className="mt-2 grid grid-cols-[38mm_1fr] gap-x-4 gap-y-1">
-              {doc.terms?.filter(([, v]) => v).map(([k, v]) => (
-                <div key={k} className="contents"><dt className="font-semibold text-slate-700">{k}</dt><dd className="whitespace-pre-line text-slate-600">{v}</dd></div>
-              ))}
-              {doc.generalNote && (
-                <div className="contents"><dt className="font-semibold text-slate-700">General notes</dt><dd className="whitespace-pre-line text-[8.5pt] text-slate-600">{doc.generalNote}</dd></div>
-              )}
-            </dl>
-          </section>
-        )}
-
-        {doc.closing && <p className="mt-4 text-slate-700">{doc.closing}</p>}
-        {doc.signOff && (
-          <div className="mt-2 text-slate-700"><p>Yours sincerely,</p><p className="mt-1 font-semibold text-slate-900">{company.name}</p></div>
-        )}
-
-        {/* Signatures sit above the footer */}
-        <section className="mt-auto grid grid-cols-2 gap-16 pt-8 break-inside-avoid">
-          {doc.signatures.map((s) => (
-            <div key={s} className="border-t border-slate-400 pt-1.5 text-[8pt] text-slate-500">{s}</div>
-          ))}
-        </section>
+        </div>
 
         <footer className="mt-5 border-t pt-2 text-center text-[7.5pt] text-slate-500" style={{ borderColor: soft }}>
           {branding?.printFooter && <p className="whitespace-pre-line text-[8pt] text-slate-600">{branding.printFooter}</p>}
@@ -259,7 +326,9 @@ export function DocumentTemplate({ doc, company, branding }: { doc: PrintDoc; co
           </p>
         </footer>
       </div>
-      <div className="h-1" style={{ backgroundColor: accent }} />
+      {/* On paper the closing bar is fixed to the foot of each page: in the flow it would land mid-page on a long
+          document, where the page break moves the totals down. */}
+      <div className="h-1 print:fixed print:inset-x-0 print:bottom-0" style={{ backgroundColor: accent }} />
     </article>
   );
 }

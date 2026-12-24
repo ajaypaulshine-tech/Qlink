@@ -54,6 +54,7 @@ class TEXT:
     SLASH: Final = "/"
     DOT: Final = "."
     DASH: Final = "-"
+    QUOTE: Final = "'"
     UTF8: Final = "utf-8"
     ASCII: Final = "ascii"
 
@@ -329,6 +330,8 @@ class IDS:
     ACC_VOUCHER_PREFIX: Final = "vch"
     ACC_ADJUSTMENT_PREFIX: Final = "adj"
     ACC_MATERIAL_ISSUE_PREFIX: Final = "mis"
+    ACC_RENUMBER_PREFIX: Final = "ren"
+    ACC_RENUMBER_RUN_PREFIX: Final = "rnr"
     ACC_LINE_PREFIX: Final = "lin"
 
 
@@ -740,6 +743,8 @@ DocIntelligenceOutputFormat = Literal["markdown", "text"]
 AccountTypeName = Literal["ASSET", "LIABILITY", "EQUITY", "INCOME", "EXPENSE"]
 ActiveStateName = Literal["ACTIVE", "INACTIVE"]
 ItemKindName = Literal["STOCK", "SERVICE"]
+#: ACC_REPORTS.LAYOUT_VERTICAL / LAYOUT_HORIZONTAL.
+PnlLayoutName = Literal["vertical", "horizontal"]
 JobStateName = Literal["OPEN", "CLOSED"]
 
 
@@ -1250,6 +1255,7 @@ class ACC_TABLES:
     STOCK_ADJUSTMENT_LINE: Final = "ACC_STOCK_ADJUSTMENT_LINE"
     MATERIAL_ISSUE: Final = "ACC_MATERIAL_ISSUE"
     MATERIAL_ISSUE_LINE: Final = "ACC_MATERIAL_ISSUE_LINE"
+    RENUMBER: Final = "ACC_RENUMBER"
 
 
 # ── ACC_TABLES end ──
@@ -1420,6 +1426,8 @@ class ACCOUNTS:
     DOC_INVOICE: Final = "INVOICE"
     DOC_BILL: Final = "BILL"
     METER_ALLOCATE: Final = "accounts.allocate"
+    #: ACC_ALLOCATION.NARRATION is VARCHAR(300).
+    ALLOC_NARRATION_MAX: Final = 300
     METER_RELEASE: Final = "accounts.release_allocations"
     CODE_PERIOD_LOCKED: Final = "PERIOD_LOCKED"
     CODE_UNBALANCED: Final = "UNBALANCED"
@@ -1521,6 +1529,8 @@ class ACC_SETUP:
     SERIES_PATH: Final = "/series"
     SERIES_ITEM_PATH: Final = "/series/{doc_type}"
     SETTINGS_PATH: Final = "/settings"
+    #: The company as printed on documents; Accountants cannot read /companies, so Accounts serves it.
+    COMPANY_PATH: Final = "/company"
 
     #: Print branding. A logo is stored as a data URL; 400k characters is about a 300 KB image.
     LOGO_MAX: Final = 400_000
@@ -1529,7 +1539,10 @@ class ACC_SETUP:
     PRINT_FOOTER_MAX: Final = 1000
     ACCENT_PATTERN: Final = r"^#[0-9a-fA-F]{6}$"
     #: Fields where an explicit null clears the stored value.
-    CLEARABLE: Final = ("lock_date", "print_logo", "print_header", "print_footer", "print_accent")
+    CLEARABLE: Final = (
+        "lock_date", "print_logo", "print_header", "print_footer", "print_accent", "print_bank_account_id"
+    )  # fmt: skip
+    MSG_PRINT_BANK_NOT_BANK: Final = "Choose a bank account to print on invoices"
 
     CODE_MAX: Final = 50
     REF_MAX: Final = 100
@@ -1639,6 +1652,7 @@ class ACC_SETUP:
     METER_SERIES_LIST: Final = "accounts.series.list"
     METER_SERIES_UPDATE: Final = "accounts.series.update"
     METER_SETTINGS_GET: Final = "accounts.settings.get"
+    METER_COMPANY_GET: Final = "accounts.company.get"
     METER_SETTINGS_UPDATE: Final = "accounts.settings.update"
     METER_UNIQUE: Final = "accounts.unique_code"
     METER_PARENT: Final = "accounts.validate_parent"
@@ -1647,6 +1661,8 @@ class ACC_SETUP:
 
 # ── ACC_SALES begin ──
 QuotationSetStatusName = Literal["DRAFT", "SENT", "ACCEPTED", "REJECTED"]
+#: ACC_RENUMBER.SERIES: the series an Admin may renumber.
+RenumberSeriesName = Literal["JOURNAL", "BANK_PAYMENT", "CASH_PAYMENT", "BANK_RECEIPT", "CASH_RECEIPT"]
 PayMethodName = Literal["CASH", "BANK"]
 
 
@@ -2335,6 +2351,61 @@ class ACC_LEDGER:
     METER_ROUTE_ITEM: Final = "accounts.ledger.route_item"
 
 
+class ACC_RENUMBER:
+    """`src/app/api/accounts/renumber/` -- an Admin renumbers journal vouchers, payments or receipts in date order."""
+
+    TAG: Final = "accounts-renumber"
+    PREVIEW_PATH: Final = "/renumber/preview"
+    APPLY_PATH: Final = "/renumber"
+    HISTORY_PATH: Final = "/renumber/history"
+    PARAM_SEARCH: Final = "search"
+    #: The series that may be renumbered. Payments and receipts share their series with Banking money out / in,
+    #: so those vouchers are renumbered with them and the sequence stays free of duplicates.
+    SERIES: Final = ("JOURNAL", "BANK_PAYMENT", "CASH_PAYMENT", "BANK_RECEIPT", "CASH_RECEIPT")
+    #: Where a document's row comes from (the SOURCE column of SQL_DOCS); vouchers give their KIND.
+    SOURCE_RECEIPT: Final = "RECEIPT"
+    SOURCE_VENDOR_PAYMENT: Final = "VENDOR_PAYMENT"
+    #: Held for a moment while numbers are swapped, so two documents never share a number mid-run.
+    #: "~" plus a 36-character id fits NUMBER VARCHAR(50).
+    TEMP_NUMBER: Final = "~{id}"
+    HISTORY_LIMIT: Final = 500
+
+    MSG_ADMIN_ONLY: Final = "Only an Admin can renumber documents"
+    MSG_LOCKED: Final = "The books are locked up to {lock}; choose a start date after it"
+    MSG_START_TOO_LOW: Final = (
+        "Start at {minimum} or higher: lower numbers are already used by documents dated before {date}"
+    )
+    TARGET: Final = "Renumbered {label}"
+    DETAIL: Final = "{count} documents dated from {date}: {first} to {last}"
+
+    SQL_DOCS: Final = (
+        "SELECT D.ID AS ID, D.SOURCE AS SOURCE, D.NUMBER AS NUMBER, D.DOC_DATE AS DOC_DATE, D.STATUS AS STATUS, "
+        "D.AMOUNT AS AMOUNT, D.DESCRIPTION AS DESCRIPTION FROM ("
+        "SELECT R.ID, 'RECEIPT' AS SOURCE, R.NUMBER, R.DOC_DATE, R.STATUS, R.AMOUNT, C.NAME AS DESCRIPTION, "
+        "R.CREATION_DATE, R.COMPANY_ID FROM ACC_RECEIPT R JOIN ACC_CUSTOMER C ON C.ID = R.CUSTOMER_ID "
+        "WHERE R.EFFECTIVE_END_DATE IS NULL "
+        "UNION ALL SELECT P.ID, 'VENDOR_PAYMENT', P.NUMBER, P.DOC_DATE, P.STATUS, P.AMOUNT, V.NAME, "
+        "P.CREATION_DATE, P.COMPANY_ID FROM ACC_VENDOR_PAYMENT P JOIN ACC_VENDOR V ON V.ID = P.VENDOR_ID "
+        "WHERE P.EFFECTIVE_END_DATE IS NULL "
+        "UNION ALL SELECT X.ID, X.KIND, X.NUMBER, X.DOC_DATE, X.STATUS, X.TOTAL, X.NARRATION, "
+        "X.CREATION_DATE, X.COMPANY_ID FROM ACC_VOUCHER X WHERE X.EFFECTIVE_END_DATE IS NULL"
+        ") D WHERE D.COMPANY_ID = :company_id AND D.ID IN (SELECT E.SOURCE_ID FROM ACC_JOURNAL_ENTRY E "
+        "WHERE E.COMPANY_ID = :company_id AND E.DOC_TYPE = :doc_type AND E.EFFECTIVE_END_DATE IS NULL) "
+        "ORDER BY D.DOC_DATE, D.CREATION_DATE, D.ID"
+    )
+
+    METER_ROUTE_PREVIEW: Final = "accounts.renumber.route_preview"
+    METER_ROUTE_APPLY: Final = "accounts.renumber.route_apply"
+    METER_ROUTE_HISTORY: Final = "accounts.renumber.route_history"
+    METER_PREVIEW: Final = "accounts.renumber.preview"
+    METER_APPLY: Final = "accounts.renumber.apply"
+    METER_HISTORY: Final = "accounts.renumber.history"
+    METER_PLAN: Final = "accounts.renumber.plan"
+    METER_DOCS: Final = "accounts.renumber.docs"
+    METER_SET_NUMBER: Final = "accounts.renumber.set_number"
+    METER_SERIES: Final = "accounts.renumber.series"
+
+
 class ACC_REPORTS:
     """`src/app/api/accounts/reports/` -- reports, dashboard, report files (ACCOUNTS_API 10)."""
 
@@ -2348,6 +2419,7 @@ class ACC_REPORTS:
     STOCK_PATH: Final = "/reports/stock"
     JOBS_PATH: Final = "/reports/job-costing"
     JOB_PATH: Final = "/reports/job-costing/{job_id}"
+    ITEM_ACTIVITY_PATH: Final = "/reports/items/{item_id}"
     DAY_BOOK_PATH: Final = "/reports/day-book"
     PRINT_PATH: Final = "/print/{doc_type}/{doc_id}"
     KEY_FROM: Final = "from"
@@ -2410,6 +2482,21 @@ class ACC_REPORTS:
     EXPORT_DAY_BOOK: Final = "day-book"
     TITLE_TRIAL_BALANCE: Final = "Trial balance"
     TITLE_PNL: Final = "Profit and loss"
+    #: P&L layouts: vertical is the statement form; horizontal is the two-sided (T) account, Dr left, Cr right.
+    QUERY_LAYOUT: Final = "layout"
+    LAYOUT_VERTICAL: Final = "vertical"
+    LAYOUT_HORIZONTAL: Final = "horizontal"
+    TITLE_TRADING: Final = "Trading account"
+    TITLE_PNL_ACCOUNT: Final = "Profit and loss account"
+    HDR_HORIZONTAL: Final = ("Dr  Particulars", "Amount", "Cr  Particulars", "Amount")
+    LABEL_TO: Final = "To {name}"
+    LABEL_BY: Final = "By {name}"
+    LABEL_GROSS_PROFIT_CD: Final = "To Gross profit c/d"
+    LABEL_GROSS_LOSS_CD: Final = "By Gross loss c/d"
+    LABEL_GROSS_PROFIT_BD: Final = "By Gross profit b/d"
+    LABEL_GROSS_LOSS_BD: Final = "To Gross loss b/d"
+    LABEL_NET_PROFIT: Final = "To Net profit"
+    LABEL_NET_LOSS: Final = "By Net loss"
     TITLE_BALANCE_SHEET: Final = "Balance sheet"
     TITLE_AGEING: Final = "Ageing ({side})"
     TITLE_ANALYSIS: Final = "Analysis ({side})"
@@ -2603,6 +2690,48 @@ class ACC_REPORTS:
     METER_JOB_LINES_SQL: Final = "accounts.reports.job_costing_lines_sql"
     METER_ROUTE_JOB_DETAIL: Final = "accounts.reports.route.job_costing_detail"
     MSG_JOB_NOT_FOUND: Final = "Job not found"
+    METER_ITEM_ACTIVITY: Final = "accounts.reports.item_activity"
+    METER_ITEM_ACTIVITY_SQL: Final = "accounts.reports.item_activity_sql"
+    METER_ROUTE_ITEM_ACTIVITY: Final = "accounts.reports.route.item_activity"
+    MSG_ITEM_NOT_FOUND: Final = "Item not found"
+    #: One item's purchases: posted bills (+) and purchase returns (-) with the vendor, opening documents excluded.
+    SQL_ITEM_PURCHASES: Final = (
+        "SELECT X.DOC_DATE AS DATE, X.DOC_TYPE AS DOC_TYPE, X.DOC_ID AS DOCUMENT_ID, X.NUMBER AS NUMBER, "
+        "V.ID AS PARTY_ID, V.CODE AS PARTY_CODE, V.NAME AS PARTY_NAME, X.SIGN * X.QTY AS QTY, X.RATE AS RATE, "
+        "X.SIGN * X.AMOUNT AS AMOUNT FROM ("
+        "SELECT B.DOC_DATE, 'PURCHASE_BILL' AS DOC_TYPE, B.ID AS DOC_ID, B.NUMBER, B.VENDOR_ID, 1 AS SIGN, "
+        "L.QTY, L.RATE, L.AMOUNT, B.CREATION_DATE FROM ACC_PURCHASE_BILL_LINE L "
+        "JOIN ACC_PURCHASE_BILL B ON B.ID = L.PURCHASE_BILL_ID WHERE B.COMPANY_ID = :company_id "
+        "AND L.ITEM_ID = :item_id AND B.STATUS = 'POSTED' AND NOT B.IS_OPENING "
+        "AND B.DOC_DATE BETWEEN CAST(:date_from AS DATE) AND CAST(:date_to AS DATE) "
+        "AND B.EFFECTIVE_END_DATE IS NULL AND L.EFFECTIVE_END_DATE IS NULL "
+        "UNION ALL "
+        "SELECT R.DOC_DATE, 'PURCHASE_RETURN', R.ID, R.NUMBER, R.VENDOR_ID, -1, L.QTY, L.RATE, L.AMOUNT, "
+        "R.CREATION_DATE FROM ACC_PURCHASE_RETURN_LINE L JOIN ACC_PURCHASE_RETURN R ON R.ID = L.PURCHASE_RETURN_ID "
+        "WHERE R.COMPANY_ID = :company_id AND L.ITEM_ID = :item_id AND R.STATUS = 'POSTED' "
+        "AND R.DOC_DATE BETWEEN CAST(:date_from AS DATE) AND CAST(:date_to AS DATE) "
+        "AND R.EFFECTIVE_END_DATE IS NULL AND L.EFFECTIVE_END_DATE IS NULL"
+        ") X JOIN ACC_VENDOR V ON V.ID = X.VENDOR_ID ORDER BY X.DOC_DATE, X.CREATION_DATE, X.NUMBER"
+    )
+    #: One item's sales: posted invoices (+) and credit notes (-) with the customer and the cost of what was sold.
+    SQL_ITEM_SALES: Final = (
+        "SELECT X.DOC_DATE AS DATE, X.DOC_TYPE AS DOC_TYPE, X.DOC_ID AS DOCUMENT_ID, X.NUMBER AS NUMBER, "
+        "C.ID AS PARTY_ID, C.CODE AS PARTY_CODE, C.NAME AS PARTY_NAME, X.SIGN * X.QTY AS QTY, X.RATE AS RATE, "
+        "X.SIGN * X.AMOUNT AS AMOUNT, X.SIGN * ROUND(X.QTY * COALESCE(X.UNIT_COST, 0), 3) AS COST FROM ("
+        "SELECT I.DOC_DATE, 'SALES_INVOICE' AS DOC_TYPE, I.ID AS DOC_ID, I.NUMBER, I.CUSTOMER_ID, 1 AS SIGN, "
+        "L.QTY, L.RATE, L.AMOUNT, L.UNIT_COST, I.CREATION_DATE FROM ACC_SALES_INVOICE_LINE L "
+        "JOIN ACC_SALES_INVOICE I ON I.ID = L.SALES_INVOICE_ID WHERE I.COMPANY_ID = :company_id "
+        "AND L.ITEM_ID = :item_id AND I.STATUS = 'POSTED' AND NOT I.IS_OPENING "
+        "AND I.DOC_DATE BETWEEN CAST(:date_from AS DATE) AND CAST(:date_to AS DATE) "
+        "AND I.EFFECTIVE_END_DATE IS NULL AND L.EFFECTIVE_END_DATE IS NULL "
+        "UNION ALL "
+        "SELECT N.DOC_DATE, 'SALES_RETURN', N.ID, N.NUMBER, N.CUSTOMER_ID, -1, L.QTY, L.RATE, L.AMOUNT, "
+        "L.UNIT_COST, N.CREATION_DATE FROM ACC_CREDIT_NOTE_LINE L JOIN ACC_CREDIT_NOTE N ON N.ID = L.CREDIT_NOTE_ID "
+        "WHERE N.COMPANY_ID = :company_id AND L.ITEM_ID = :item_id AND N.STATUS = 'POSTED' "
+        "AND N.DOC_DATE BETWEEN CAST(:date_from AS DATE) AND CAST(:date_to AS DATE) "
+        "AND N.EFFECTIVE_END_DATE IS NULL AND L.EFFECTIVE_END_DATE IS NULL"
+        ") X JOIN ACC_CUSTOMER C ON C.ID = X.CUSTOMER_ID ORDER BY X.DOC_DATE, X.CREATION_DATE, X.NUMBER"
+    )
     METER_DASHBOARD: Final = "accounts.dashboard"
     METER_DASHBOARD_SQL: Final = "accounts.dashboard_sql"
     METER_ROUTE_DASHBOARD: Final = "accounts.reports.route_dashboard"
@@ -2876,6 +3005,7 @@ class COL:
     COUNTRY: Final = "country"
     CREATED_AT: Final = "created_at"
     CREATED_BY: Final = "created_by"
+    COST: Final = "cost"
     CREATION_DATE: Final = "creation_date"
     CREDIT: Final = "credit"
     CREDIT_NOTE_ID: Final = "credit_note_id"
@@ -2987,6 +3117,8 @@ class COL:
     NEXT_NUMBER: Final = "next_number"
     NOTES: Final = "notes"
     NUMBER: Final = "number"
+    NEW_NUMBER: Final = "new_number"
+    OLD_NUMBER: Final = "old_number"
     OFFLINE_DEVICES: Final = "offline_devices"
     ONLINE_DEVICES: Final = "online_devices"
     OPENING_BALANCE: Final = "opening_balance"
@@ -3013,6 +3145,7 @@ class COL:
     POSTED_AT: Final = "posted_at"
     PREFIX: Final = "prefix"
     PRINT_ACCENT: Final = "print_accent"
+    PRINT_BANK_ACCOUNT_ID: Final = "print_bank_account_id"
     PRINT_FOOTER: Final = "print_footer"
     PRINT_HEADER: Final = "print_header"
     PRINT_LOGO: Final = "print_logo"

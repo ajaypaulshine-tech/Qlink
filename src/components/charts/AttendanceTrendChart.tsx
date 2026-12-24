@@ -107,9 +107,11 @@ export function AttendanceTrendChart({ data, height = 260 }: AttendanceTrendChar
               <Bar key={s.key} dataKey={s.key} name={s.label} stackId="day" fill={colors[s.key]} maxBarSize={40}
                 background={s.key === 'onTime' ? { fill: c.cursorFill, radius: 6 } : undefined}
                 stroke={c.surface} strokeWidth={2} isAnimationActive={false}
-                shape={(props: RectangleProps & { payload?: Day }) => (
-                  <Rectangle {...props} radius={props.payload && topKey(props.payload) === s.key ? [6, 6, 0, 0] : 0} />
-                )} />
+                // recharts types the shape's props as unknown; they are the bar's rectangle plus its data row.
+                shape={(shape: unknown) => {
+                  const props = shape as RectangleProps & { payload?: Day };
+                  return <Rectangle {...props} radius={props.payload && topKey(props.payload) === s.key ? [6, 6, 0, 0] : 0} />;
+                }} />
             ))}
           </BarChart>
         </ResponsiveContainer>

@@ -323,6 +323,18 @@ async def get_settings(books: AnyBooks) -> s.SettingsOut:
         m.done()
 
 
+@router.get(ACC_SETUP.COMPANY_PATH)
+async def get_print_company(books: AnyBooks) -> s.PrintCompanyOut:
+    m = Meter(ACC_SETUP.METER_COMPANY_GET)
+    try:
+        return await service.print_company(books)
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()
+
+
 @router.patch(ACC_SETUP.SETTINGS_PATH)
 async def update_settings(body: s.SettingsPatch, books: AccountingSetup) -> s.SettingsOut:
     m = Meter(ACC_SETUP.METER_SETTINGS_UPDATE)

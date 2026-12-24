@@ -47,6 +47,7 @@ interface ApiAllocation {
   documentId: string;
   documentNumber: string;
   amount: string;
+  narration?: string | null;
 }
 
 interface ApiDocBase {
@@ -136,7 +137,7 @@ const toLine = (row: ApiLine): DocLine =>
 
 const toExpense = (row: ApiExpense): ExpenseLine => ({ ...row, amount: toFils(row.amount) });
 
-const toAllocation = (row: ApiAllocation): Allocation => ({ ...row, amount: toFils(row.amount) });
+const toAllocation = (row: ApiAllocation): Allocation => ({ ...row, amount: toFils(row.amount), narration: row.narration ?? undefined });
 
 /** A draft has no number: the UI expects an empty string. */
 const toBill = (row: ApiBill): BillView =>
@@ -242,7 +243,7 @@ export const vendorPaymentService = {
       await post<ApiPayment>(`${BASE}/vendor-payments`, {
         ...input,
         amount: fromFils(input.amount),
-        allocations: input.allocations.map((a) => ({ documentId: a.documentId, amount: fromFils(a.amount) })),
+        allocations: input.allocations.map((a) => ({ documentId: a.documentId, amount: fromFils(a.amount), narration: a.narration })),
       })
     );
   },

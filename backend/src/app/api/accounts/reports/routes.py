@@ -19,6 +19,7 @@ from src.core.artifacts.constants.default import (
     AgeingSideName,
     AnalysisByName,
     AnalysisSideName,
+    PnlLayoutName,
 )
 from src.core.utils.metering import Meter
 
@@ -61,11 +62,16 @@ async def trial_balance(
 
 @router.get(ACC_REPORTS.PNL_PATH, response_model=None)
 async def profit_and_loss(
-    books: ReportBooks, date_from: DateFrom, date_to: DateTo, fmt: Format = ACC_REPORTS.FORMAT_JSON
+    books: ReportBooks,
+    date_from: DateFrom,
+    date_to: DateTo,
+    fmt: Format = ACC_REPORTS.FORMAT_JSON,
+    layout: Annotated[PnlLayoutName, Query(alias=ACC_REPORTS.QUERY_LAYOUT)] = ACC_REPORTS.LAYOUT_VERTICAL,
 ) -> Response:
     m = Meter(ACC_REPORTS.METER_ROUTE_PNL)
     try:
-        return deliver(await service.profit_and_loss(books, date_from, date_to), fmt, ACC_REPORTS.EXPORT_PNL)
+        out = await service.profit_and_loss(books, date_from, date_to)
+        return deliver(out, fmt, ACC_REPORTS.EXPORT_PNL, layout)
     except Exception as exc:
         m.error(exc)
         raise
@@ -158,6 +164,18 @@ async def job_detail(job_id: str, books: ReportBooks) -> s.JobDetailOut:
     m = Meter(ACC_REPORTS.METER_ROUTE_JOB_DETAIL)
     try:
         return await service.job_detail(books, job_id)
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()
+
+
+@router.get(ACC_REPORTS.ITEM_ACTIVITY_PATH)
+async def item_activity(item_id: str, books: ReportBooks, date_from: DateFrom, date_to: DateTo) -> s.ItemActivityOut:
+    m = Meter(ACC_REPORTS.METER_ROUTE_ITEM_ACTIVITY)
+    try:
+        return await service.item_activity(books, item_id, date_from, date_to)
     except Exception as exc:
         m.error(exc)
         raise

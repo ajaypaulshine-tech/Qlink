@@ -1,7 +1,7 @@
 import { kwdInWords } from '@/lib/amountInWords';
 import { todayISO } from '@/utils/date';
 import { DEFAULT_GENERAL_NOTE, QUOTATION_CLOSING } from '../sales/quotationText';
-import type { PrintDoc, PrintLine } from './DocumentTemplate';
+import type { PrintBank, PrintDoc, PrintLine } from './DocumentTemplate';
 
 /** Every document the template prints, in the order the settings preview lists them. */
 export const PRINT_KINDS = [
@@ -31,7 +31,8 @@ const vendor = { partyLabel: 'Vendor', partyName: 'Al Bahar Electrical Supplies'
 const signedBy: [string, string] = ['Prepared by', 'Approved by'];
 
 /** A realistic document of each kind, so the preview shows the real layout and not an empty page. */
-export function sampleDoc(kind: PrintKind): PrintDoc {
+/** `bank` is the account chosen in Document design, shown on the sample invoice and quotation. */
+export function sampleDoc(kind: PrintKind, bank?: PrintBank): PrintDoc {
   const date = todayISO();
   switch (kind) {
     case 'quotation':
@@ -44,7 +45,7 @@ export function sampleDoc(kind: PrintKind): PrintDoc {
         subtotals: [['Total amount', 'KWD 1,800.000'], ['Discount / round-off', 'KWD -50.000']],
         totalLabel: 'Net amount', total: 'KWD 1,750.000', amountInWords: kwdInWords(1_750_000),
         terms: [['Delivery lead time', '2 to 3 weeks from the purchase order'], ['Validity', '30 days from the quotation date'], ['Payment terms', '50% advance, balance on completion']],
-        generalNote: DEFAULT_GENERAL_NOTE, closing: `${QUOTATION_CLOSING} Sales Team.`, signOff: true,
+        generalNote: DEFAULT_GENERAL_NOTE, bank, closing: `${QUOTATION_CLOSING} Sales Team.`, signOff: true,
         signatures: ['Authorised signature', 'Customer acceptance (name, signature, date)'],
       };
     case 'invoice':
@@ -53,7 +54,7 @@ export function sampleDoc(kind: PrintKind): PrintDoc {
         lines: priced, showPrices: true, subtotals: [['Total amount', 'KWD 1,800.000'], ['Discount / round-off', 'KWD -50.000']],
         totalLabel: 'Net amount', total: 'KWD 1,750.000', amountInWords: kwdInWords(1_750_000),
         totals: [['Paid / credited', 'KWD 500.000'], ['Balance due', 'KWD 1,250.000']],
-        notes: 'Please quote the invoice number with your payment.', signatures: ['Authorised signature', 'Customer signature'],
+        notes: 'Please quote the invoice number with your payment.', bank, signatures: ['Authorised signature', 'Customer signature'],
       };
     case 'credit-note':
       return {
@@ -65,8 +66,10 @@ export function sampleDoc(kind: PrintKind): PrintDoc {
     case 'receipt':
       return {
         ...customer, title: 'Receipt Voucher', number: 'RC-00027', date, reference: 'Cheque 004512', partyLabel: 'Received from', showPrices: true,
+        partyExtra: [['Received into', 'National Bank of Kuwait']],
         totalLabel: 'Amount received', total: 'KWD 1,250.000', amountInWords: kwdInWords(1_250_000),
-        totals: [['Received into', 'National Bank of Kuwait'], ['Against INV-00031', 'KWD 1,250.000']], signatures: ['Received by', 'Customer signature'],
+        entries: [{ particulars: 'Against INV-00031', narration: 'Balance of the LV works invoice', amount: '1,250.000' }],
+        notes: 'Cheque 004512 drawn on Gulf Bank.', notesLabel: 'Narration', alwaysNotes: true, signatures: ['Received by', 'Customer signature'],
       };
     case 'purchase-order':
       return {
@@ -88,8 +91,9 @@ export function sampleDoc(kind: PrintKind): PrintDoc {
       return {
         ...vendor, title: 'Payment Voucher', number: 'PV-00011', date, partyLabel: 'Paid to',
         partyExtra: [['Paid by', 'Bank (cheque / transfer)'], ['Paid from', 'National Bank of Kuwait']], showPrices: true,
-        totalLabel: 'Amount paid', total: 'KWD 1,160.000', amountInWords: kwdInWords(1_160_000), totals: [['Against BL-00015 (88123)', 'KWD 1,160.000']],
-        signatures: ['Prepared by', 'Received by (vendor)'],
+        totalLabel: 'Amount paid', total: 'KWD 1,160.000', amountInWords: kwdInWords(1_160_000),
+        entries: [{ particulars: 'Against BL-00015 (vendor invoice 88123)', narration: 'Cable and distribution boards for Warehouse B', amount: '1,160.000' }],
+        notesLabel: 'Narration', alwaysNotes: true, signatures: ['Prepared by', 'Received by (vendor)'],
       };
     case 'material-issue':
       return {

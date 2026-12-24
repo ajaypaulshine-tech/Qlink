@@ -33,11 +33,13 @@ import {
   useUpdateAccountsSettings,
   useUpdateSeries,
 } from '../hooks/useAccounts';
+import { useAuthStore } from '@/store/authStore';
 import { useAccountsAccess } from '../hooks/useAccountsAccess';
 import { Kwd } from '../components/Money';
 import { ACC } from '../components/shared';
 import { JournalVoucherList } from './JournalVoucherPages';
 import { DataImportPanel } from '../migration/DataImportPanel';
+import { RenumberCard } from './RenumberCard';
 import { sourcePath } from '../components/paths';
 import { PrintBrandingCard } from '../print/PrintBrandingCard';
 
@@ -119,14 +121,14 @@ function ChartTab() {
         action={canSetup && <Button size="sm" leftIcon={<Plus className="h-4 w-4" />} onClick={() => setDialog({ open: true })}>New account</Button>} />
       <div className="overflow-x-auto">
         <table className="w-full text-sm min-w-[640px]">
-          <thead className="bg-surface-50 text-left text-xs font-semibold uppercase tracking-wider text-surface-500">
-            <tr><th className="px-4 py-2.5 w-24">Code</th><th className="px-4 py-2.5">Account</th><th className="px-4 py-2.5">Type</th><th className="px-4 py-2.5 text-right">Balance</th><th className="px-4 py-2.5 w-32 text-right" /></tr>
+          <thead>
+            <tr><th className="table-th w-24">Code</th><th className="table-th">Account</th><th className="table-th">Type</th><th className="table-th text-right">Balance</th><th className="table-th w-32 text-right" /></tr>
           </thead>
-          <tbody className="divide-y divide-surface-100">
+          <tbody>
             {rows.map(({ account: a, depth }) => (
               <tr key={a.id} className={a.isGroup ? 'bg-surface-50/60 font-semibold' : ''}>
-                <td className="px-4 py-2 font-mono text-xs">{a.code}</td>
-                <td className="px-4 py-2">
+                <td className="table-td font-mono text-xs">{a.code}</td>
+                <td className="table-td">
                   <div className="flex items-center gap-1.5" style={{ paddingLeft: depth * 18 }}>
                     {a.isGroup ? (
                       <button type="button" aria-label={collapsed.has(a.id) ? `Expand ${a.name}` : `Collapse ${a.name}`} className="text-surface-400"
@@ -139,9 +141,9 @@ function ChartTab() {
                     {a.isBank && <span className="rounded bg-info-50 px-1.5 text-2xs font-medium text-info-700">Bank</span>}
                   </div>
                 </td>
-                <td className="px-4 py-2 text-surface-500">{TYPE_LABEL[a.type]}{a.isGroup ? ' group' : ''}</td>
-                <td className="px-4 py-2 text-right"><Kwd value={shown(a)} muted /></td>
-                <td className="px-4 py-2 text-right whitespace-nowrap">
+                <td className="table-td text-surface-500">{TYPE_LABEL[a.type]}{a.isGroup ? ' group' : ''}</td>
+                <td className="table-td text-right"><Kwd value={shown(a)} muted /></td>
+                <td className="table-td text-right whitespace-nowrap">
                   {canSetup && (
                     <>
                       <Button size="xs" variant="ghost" onClick={() => setDialog({ open: true, account: a })}>Edit</Button>
@@ -259,19 +261,19 @@ function JournalsTab() {
         </div>} />
       <div className="overflow-x-auto">
         <table className="w-full text-sm min-w-[720px]">
-          <thead className="bg-surface-50 text-left text-xs font-semibold uppercase tracking-wider text-surface-500">
-            <tr><th className="px-4 py-2.5">Date</th><th className="px-4 py-2.5">Number</th><th className="px-4 py-2.5">Narration</th><th className="px-4 py-2.5 text-right">Amount</th></tr>
+          <thead>
+            <tr><th className="table-th">Date</th><th className="table-th">Number</th><th className="table-th">Narration</th><th className="table-th text-right">Amount</th></tr>
           </thead>
-          <tbody className="divide-y divide-surface-100">
+          <tbody>
             {isLoading && <TableRowsSkeleton columns={4} />}
             {!isLoading && entries.length === 0 && <tr><td colSpan={4} className="px-4 py-8 text-center text-surface-400">No postings in this period</td></tr>}
             {pageRows.map((e) => (
               <Fragment key={e.id}>
                 <tr className="cursor-pointer hover:bg-surface-50" onClick={() => setOpen(open === e.id ? null : e.id)}>
-                  <td className="px-4 py-2">{formatDate(e.date)}</td>
-                  <td className="px-4 py-2 font-medium">{e.number}{e.reversalOf && <span className="ml-2 text-2xs text-danger-600">reversal</span>}</td>
-                  <td className="px-4 py-2 text-surface-600">{e.narration}</td>
-                  <td className="px-4 py-2 text-right"><Kwd value={sumFils(e.lines.map((l) => l.debit))} /></td>
+                  <td className="table-td">{formatDate(e.date)}</td>
+                  <td className="table-td font-medium">{e.number}{e.reversalOf && <span className="ml-2 text-2xs text-danger-600">reversal</span>}</td>
+                  <td className="table-td text-surface-600">{e.narration}</td>
+                  <td className="table-td text-right"><Kwd value={sumFils(e.lines.map((l) => l.debit))} /></td>
                 </tr>
                 {open === e.id && (
                   <tr className="bg-surface-50/60">
@@ -314,21 +316,21 @@ function TrialBalanceTab() {
       {isLoading || !data ? <TableSkeleton rows={8} columns={4} /> : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm min-w-[560px]">
-            <thead className="bg-surface-50 text-left text-xs font-semibold uppercase tracking-wider text-surface-500">
-              <tr><th className="px-4 py-2.5 w-24">Code</th><th className="px-4 py-2.5">Account</th><th className="px-4 py-2.5 text-right">Debit</th><th className="px-4 py-2.5 text-right">Credit</th></tr>
+            <thead>
+              <tr><th className="table-th w-24">Code</th><th className="table-th">Account</th><th className="table-th text-right">Debit</th><th className="table-th text-right">Credit</th></tr>
             </thead>
-            <tbody className="divide-y divide-surface-100">
+            <tbody>
               {data.rows.map((r) => (
-                <tr key={r.account.id}><td className="px-4 py-2 font-mono text-xs">{r.account.code}</td><td className="px-4 py-2">{r.account.name}</td>
-                  <td className="px-4 py-2 text-right"><Kwd value={r.debit} muted /></td><td className="px-4 py-2 text-right"><Kwd value={r.credit} muted /></td></tr>
+                <tr key={r.account.id}><td className="table-td font-mono text-xs">{r.account.code}</td><td className="table-td">{r.account.name}</td>
+                  <td className="table-td text-right"><Kwd value={r.debit} muted /></td><td className="table-td text-right"><Kwd value={r.credit} muted /></td></tr>
               ))}
             </tbody>
             <tfoot className="bg-surface-50 font-semibold">
-              <tr><td className="px-4 py-2.5" colSpan={2}>
+              <tr><td className="table-td" colSpan={2}>
                 <span className={`inline-flex items-center gap-1.5 ${balanced ? 'text-success-700' : 'text-danger-600'}`}>
                   {balanced ? <CheckCircle2 className="h-4 w-4" /> : <TriangleAlert className="h-4 w-4" />}{balanced ? 'Balanced' : 'Out of balance'}
                 </span>
-              </td><td className="px-4 py-2.5 text-right"><Kwd value={data.totalDebit} code /></td><td className="px-4 py-2.5 text-right"><Kwd value={data.totalCredit} code /></td></tr>
+              </td><td className="table-td text-right"><Kwd value={data.totalDebit} code /></td><td className="table-td text-right"><Kwd value={data.totalCredit} code /></td></tr>
             </tfoot>
           </table>
         </div>
@@ -362,23 +364,23 @@ function LedgerTab() {
       {!accountId ? <CardBody><p className="text-sm text-surface-400">Choose an account to see its postings with a running balance.</p></CardBody> : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm min-w-[720px]">
-            <thead className="bg-surface-50 text-left text-xs font-semibold uppercase tracking-wider text-surface-500">
-              <tr><th className="px-4 py-2.5">Date</th><th className="px-4 py-2.5">Number</th><th className="px-4 py-2.5">Details</th><th className="px-4 py-2.5 text-right">Debit</th><th className="px-4 py-2.5 text-right">Credit</th><th className="px-4 py-2.5 text-right">Balance</th></tr>
+            <thead>
+              <tr><th className="table-th">Date</th><th className="table-th">Number</th><th className="table-th">Details</th><th className="table-th text-right">Debit</th><th className="table-th text-right">Credit</th><th className="table-th text-right">Balance</th></tr>
             </thead>
-            <tbody className="divide-y divide-surface-100">
-              <tr className="bg-surface-50/50"><td className="px-4 py-2" colSpan={5}>{start ? 'Brought forward' : 'Opening balance'}</td><td className="px-4 py-2 text-right"><Kwd value={broughtForward} /></td></tr>
+            <tbody>
+              <tr className="bg-surface-50/50"><td className="table-td" colSpan={5}>{start ? 'Brought forward' : 'Opening balance'}</td><td className="table-td text-right"><Kwd value={broughtForward} /></td></tr>
               {isLoading && <TableRowsSkeleton columns={6} />}
               {pageRows.map((r, i) => {
                 const p = sourcePath(r.docType, r.sourceId);
                 return (
                   <tr key={i} className={p ? 'cursor-pointer hover:bg-surface-50' : ''} onClick={() => p && navigate(p)}>
-                    <td className="px-4 py-2">{formatDate(r.date)}</td><td className="px-4 py-2 font-medium">{r.number}</td><td className="px-4 py-2 text-surface-600">{r.narration}</td>
-                    <td className="px-4 py-2 text-right"><Kwd value={r.debit} muted /></td><td className="px-4 py-2 text-right"><Kwd value={r.credit} muted /></td><td className="px-4 py-2 text-right font-medium"><Kwd value={r.balance} /></td>
+                    <td className="table-td">{formatDate(r.date)}</td><td className="table-td font-medium">{r.number}</td><td className="table-td text-surface-600">{r.narration}</td>
+                    <td className="table-td text-right"><Kwd value={r.debit} muted /></td><td className="table-td text-right"><Kwd value={r.credit} muted /></td><td className="table-td text-right font-medium"><Kwd value={r.balance} /></td>
                   </tr>
                 );
               })}
             </tbody>
-            <tfoot><tr className="bg-surface-50 font-semibold"><td className="px-4 py-2.5" colSpan={5}>Closing balance (debit positive)</td><td className="px-4 py-2.5 text-right"><Kwd value={data?.closing ?? 0} code /></td></tr></tfoot>
+            <tfoot><tr className="bg-surface-50 font-semibold"><td className="table-td" colSpan={5}>Closing balance (debit positive)</td><td className="table-td text-right"><Kwd value={data?.closing ?? 0} code /></td></tr></tfoot>
           </table>
         </div>
       )}
@@ -392,21 +394,26 @@ function LedgerTab() {
 function SeriesTab() {
   const { data: series = [], isLoading } = useSeries();
   const { canSetup } = useAccountsAccess();
+  const isAdmin = useAuthStore((s) => s.user?.role === 'ADMIN');
   if (isLoading) return <Card><TableSkeleton rows={6} columns={4} /></Card>;
   return (
-    <Card>
-      <CardHeader title="Number series" subtitle="Each document type has its own sequence (BR-ACC-04). Numbers are assigned when a document posts, so there are no gaps." />
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm min-w-[720px]">
-          <thead className="bg-surface-50 text-left text-xs font-semibold uppercase tracking-wider text-surface-500">
-            <tr><th className="px-4 py-2.5">Series</th><th className="px-4 py-2.5 w-32">Prefix</th><th className="px-4 py-2.5 w-32 text-right">Next number</th><th className="px-4 py-2.5 w-24 text-right">Digits</th><th className="px-4 py-2.5">Next will be</th><th className="px-4 py-2.5 w-24 text-right" /></tr>
-          </thead>
-          <tbody className="divide-y divide-surface-100">
-            {series.map((s) => <SeriesRow key={s.docType} series={s} editable={canSetup} />)}
-          </tbody>
-        </table>
-      </div>
-    </Card>
+    <>
+      <Card>
+        <CardHeader title="Number series" subtitle="Each document type has its own sequence (BR-ACC-04). Numbers are assigned when a document posts, so there are no gaps." />
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm min-w-[720px]">
+            <thead>
+              <tr><th className="table-th">Series</th><th className="table-th w-32">Prefix</th><th className="table-th w-32 text-right">Next number</th><th className="table-th w-24 text-right">Digits</th><th className="table-th">Next will be</th><th className="table-th w-24 text-right" /></tr>
+            </thead>
+            <tbody>
+              {series.map((s) => <SeriesRow key={s.docType} series={s} editable={canSetup} />)}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+      {/* Renumbering is authorised by the company Admin only (the server checks the same). */}
+      {isAdmin && <RenumberCard />}
+    </>
   );
 }
 
@@ -420,12 +427,12 @@ function SeriesRow({ series, editable }: { series: NumberSeries; editable: boole
   const dirty = prefix !== series.prefix || next !== series.nextNumber || padding !== series.padding;
   return (
     <tr>
-      <td className="px-4 py-2">{series.label}</td>
-      <td className="px-4 py-2"><input className="form-input text-sm" value={prefix} maxLength={10} disabled={!editable} onChange={(e) => setPrefix(e.target.value.toUpperCase())} aria-label={`${series.label} prefix`} /></td>
-      <td className="px-4 py-2 text-right"><input className="form-input text-sm text-right" type="number" min={1} value={next} disabled={!editable} onChange={(e) => setNext(Number(e.target.value))} aria-label={`${series.label} next number`} /></td>
-      <td className="px-4 py-2 text-right"><input className="form-input text-sm text-right" type="number" min={1} max={10} value={padding} disabled={!editable} onChange={(e) => setPadding(Number(e.target.value))} aria-label={`${series.label} digits`} /></td>
-      <td className="px-4 py-2 font-mono text-xs">{prefix}{String(next || 0).padStart(padding || 1, '0')}</td>
-      <td className="px-4 py-2 text-right">
+      <td className="table-td">{series.label}</td>
+      <td className="table-td"><input className="form-input text-sm" value={prefix} maxLength={10} disabled={!editable} onChange={(e) => setPrefix(e.target.value.toUpperCase())} aria-label={`${series.label} prefix`} /></td>
+      <td className="table-td text-right"><input className="form-input text-sm text-right" type="number" min={1} value={next} disabled={!editable} onChange={(e) => setNext(Number(e.target.value))} aria-label={`${series.label} next number`} /></td>
+      <td className="table-td text-right"><input className="form-input text-sm text-right" type="number" min={1} max={10} value={padding} disabled={!editable} onChange={(e) => setPadding(Number(e.target.value))} aria-label={`${series.label} digits`} /></td>
+      <td className="table-td font-mono text-xs">{prefix}{String(next || 0).padStart(padding || 1, '0')}</td>
+      <td className="table-td text-right">
         {editable && dirty && (
           <Button size="xs" loading={update.isPending} onClick={async () => {
             try { await update.mutateAsync({ docType: series.docType, input: { prefix, nextNumber: next, padding } }); toast.success(`${series.label} updated`); }

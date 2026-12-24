@@ -16,7 +16,7 @@ from src.core.exceptions import NotFoundError
 from src.core.lib import db, query
 from src.core.lib.money import ZERO, line_amount, round3
 from src.core.utils.metering import Meter
-from src.db.models.accounts import AccAccount, AccCustomer, AccVendor
+from src.db.models.accounts import AccAccount, AccCustomer, AccItem, AccVendor
 
 _DEBIT_NATURE = (ACCOUNTS.ASSET, ACCOUNTS.EXPENSE)
 
@@ -419,6 +419,45 @@ async def dashboard(books: Books) -> s.DashboardOut:
             month_gross_profit=month.gross_profit, month_net_profit=month.net_profit, trend=trend,
             overdue_invoices=overdue[: ACC_REPORTS.TOP_N], bills_due_soon=due_soon[: ACC_REPORTS.TOP_N],
             top_debtors=[s.DebtorOut(id=d.id, name=d.name, balance=d.balance) for d in debtors],
+        )  # fmt: skip
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()
+
+
+async def item_activity(books: Books, item_id: str, date_from: dt.date, date_to: dt.date) -> s.ItemActivityOut:
+    """An item's purchases (vendor, bill, qty, cost) and sales (customer, invoice, qty, price) in the period, with
+    totals and averages. Returns count against them. Opening documents are excluded, as in the analysis report."""
+    m = Meter(ACC_REPORTS.METER_ITEM_ACTIVITY)
+    try:
+        item = await query.fetch_one(AccItem, [query.eq(COL.COMPANY_ID, books.company_id), query.eq(COL.ID, item_id)])
+        if item is None:
+            raise NotFoundError(ACC_REPORTS.MSG_ITEM_NOT_FOUND)
+        binds = dict(company_id=books.company_id, item_id=item_id, date_from=date_from, date_to=date_to)
+        purchases = await db.fetch_all_as(
+            s.ItemActivityRowOut, ACC_REPORTS.SQL_ITEM_PURCHASES, binds, name=ACC_REPORTS.METER_ITEM_ACTIVITY_SQL
+        )
+        sales = await db.fetch_all_as(
+            s.ItemActivityRowOut, ACC_REPORTS.SQL_ITEM_SALES, binds, name=ACC_REPORTS.METER_ITEM_ACTIVITY_SQL
+        )
+        show_cost = books.can(ACCOUNTS.PERM_VIEW_MARGIN)
+        if not show_cost:
+            sales = [r.model_copy(update={COL.COST: None}) for r in sales]
+        bought_qty = sum((r.qty for r in purchases), ZERO)
+        bought = sum((r.amount for r in purchases), ZERO)
+        sold_qty = sum((r.qty for r in sales), ZERO)
+        sold = sum((r.amount for r in sales), ZERO)
+        cost = sum((r.cost or ZERO for r in sales), ZERO)
+        return s.ItemActivityOut(
+            item_id=item.id, code=item.code, name_en=item.name_en, name_ar=item.name_ar, uom=item.uom,
+            date_from=date_from, date_to=date_to, purchases=purchases, sales=sales,
+            purchased_qty=round3(bought_qty), purchased_amount=round3(bought),
+            avg_cost=round3(bought / bought_qty) if bought_qty else None,
+            sold_qty=round3(sold_qty), sold_amount=round3(sold),
+            avg_price=round3(sold / sold_qty) if sold_qty else None,
+            cost=round3(cost) if show_cost else None, margin=round3(sold - cost) if show_cost else None,
         )  # fmt: skip
     except Exception as exc:
         m.error(exc)

@@ -155,41 +155,41 @@ export function MaterialIssueFormPage() {
         </datalist>
         <div className="overflow-x-auto scrollbar-thin">
           <table className="w-full text-sm min-w-[820px]">
-            <thead className="bg-surface-50 text-left text-xs font-semibold uppercase tracking-wider text-surface-500">
+            <thead>
               <tr>
-                <th className="px-3 py-2.5 min-w-[280px]">Item</th>
-                <th className="px-3 py-2.5 w-24">Unit</th>
-                <th className="px-3 py-2.5 w-28 text-right">Quantity</th>
-                <th className="px-3 py-2.5 w-32 text-right">Unit cost</th>
-                <th className="px-3 py-2.5 w-36 text-right">Cost to job</th>
-                <th className="px-3 py-2.5 w-10 text-right" aria-label="Remove" />
+                <th className="table-th px-3 min-w-[280px]">Item</th>
+                <th className="table-th px-3 w-24">Unit</th>
+                <th className="table-th px-3 w-28 text-right">Quantity</th>
+                <th className="table-th px-3 w-32 text-right">Unit cost</th>
+                <th className="table-th px-3 w-36 text-right">Cost to job</th>
+                <th className="table-th px-3 w-10 text-right" aria-label="Remove" />
               </tr>
             </thead>
-            <tbody className="divide-y divide-surface-100">
+            <tbody>
               {lines.map((l, idx) => {
                 const item = l.itemId ? byId.get(l.itemId) : undefined;
                 const isCustom = !l.itemId && !!l.text.trim();
                 return (
                   <tr key={l.key} className="align-top">
-                    <td className="px-3 py-2">
+                    <td className="table-td px-3">
                       <input className="form-input text-sm" list="issue-stock-items" value={l.text} maxLength={300} aria-label={`Line ${idx + 1} item`}
                         placeholder="Type an item or pick from stock" onChange={(e) => setText(l, e.target.value)} />
                       {item && <p className="mt-1 text-xs text-surface-500">From store at average cost{item.nameAr && <> · <ArabicText>{item.nameAr}</ArabicText></>}</p>}
                       {isCustom && <p className="mt-1 text-xs text-surface-500">Custom item</p>}
                     </td>
-                    <td className="px-3 py-2">
+                    <td className="table-td px-3">
                       {item ? <p className="py-2 text-surface-600">{item.uom}</p>
                         : <input className="form-input text-sm" value={l.uom} maxLength={20} aria-label={`Line ${idx + 1} unit`} onChange={(e) => update(l.key, { uom: e.target.value })} />}
                     </td>
-                    <td className="px-3 py-2 text-right">
+                    <td className="table-td px-3 text-right">
                       <DecimalInput kind="qty" value={l.qty} onValueChange={(qty) => setQty(l, qty)} aria-label={`Line ${idx + 1} quantity`} className="text-sm" />
                     </td>
-                    <td className="px-3 py-2 text-right">
+                    <td className="table-td px-3 text-right">
                       {item ? <p className="py-2"><Kwd value={l.unitCost} /></p>
                         : <DecimalInput value={l.unitCost} aria-label={`Line ${idx + 1} unit cost`} className="text-sm"
                             onValueChange={(unitCost) => update(l.key, { unitCost, value: valueOf(l.qty, unitCost), valueTyped: false })} />}
                     </td>
-                    <td className="px-3 py-2 text-right">
+                    <td className="table-td px-3 text-right">
                       {item ? <p className="py-2 font-medium"><Kwd value={l.value} /></p>
                         : <DecimalInput value={l.value} aria-label={`Line ${idx + 1} cost to job`} className="text-sm"
                             invalid={submitted && isCustom && l.value <= 0}
@@ -206,7 +206,7 @@ export function MaterialIssueFormPage() {
               })}
             </tbody>
             <tfoot className="bg-surface-50 font-semibold">
-              <tr><td colSpan={4} className="px-3 py-2.5 text-right text-surface-600">Cost charged to the job</td><td className="px-3 py-2.5 text-right"><Kwd value={total} code /></td><td /></tr>
+              <tr><td colSpan={4} className="table-td px-3 text-right text-surface-600">Cost charged to the job</td><td className="table-td px-3 text-right"><Kwd value={total} code /></td><td /></tr>
             </tfoot>
           </table>
         </div>
@@ -284,17 +284,17 @@ export function MaterialIssueViewPage() {
       <Card>
         <div className="overflow-x-auto">
           <table className="w-full text-sm min-w-[640px]">
-            <thead className="bg-surface-50 text-left text-xs font-semibold uppercase tracking-wider text-surface-500">
-              <tr><th className="px-4 py-2.5">Code</th><th className="px-4 py-2.5">Item</th><th className="px-4 py-2.5 text-right">Quantity</th><th className="px-4 py-2.5 text-right">Unit cost</th><th className="px-4 py-2.5 text-right">Cost to job</th></tr>
+            <thead>
+              <tr><th className="table-th">Code</th><th className="table-th">Item</th><th className="table-th text-right">Quantity</th><th className="table-th text-right">Unit cost</th><th className="table-th text-right">Cost to job</th></tr>
             </thead>
-            <tbody className="divide-y divide-surface-100">
+            <tbody>
               {issue.lines.map((l) => (
                 <tr key={l.id} className={l.itemId ? 'cursor-pointer hover:bg-surface-50' : undefined} onClick={() => l.itemId && navigate(`${ACC}/inventory/items/${l.itemId}`)}>
-                  <td className="px-4 py-2.5 font-mono text-xs text-surface-500">{l.itemCode ?? <span className="font-sans text-surface-400">Custom</span>}</td>
-                  <td className="px-4 py-2.5">{l.nameEn} {l.nameAr && <ArabicText className="ml-2 text-xs text-surface-500">{l.nameAr}</ArabicText>}</td>
-                  <td className="px-4 py-2.5 text-right">{formatQty(l.qty)} {l.uom}</td>
-                  <td className="px-4 py-2.5 text-right"><Kwd value={l.unitCost} /></td>
-                  <td className="px-4 py-2.5 text-right"><Kwd value={l.value} /></td>
+                  <td className="table-td font-mono text-xs text-surface-500">{l.itemCode ?? <span className="font-sans text-surface-400">Custom</span>}</td>
+                  <td className="table-td">{l.nameEn} {l.nameAr && <ArabicText className="ml-2 text-xs text-surface-500">{l.nameAr}</ArabicText>}</td>
+                  <td className="table-td text-right">{formatQty(l.qty)} {l.uom}</td>
+                  <td className="table-td text-right"><Kwd value={l.unitCost} /></td>
+                  <td className="table-td text-right"><Kwd value={l.value} /></td>
                 </tr>
               ))}
             </tbody>

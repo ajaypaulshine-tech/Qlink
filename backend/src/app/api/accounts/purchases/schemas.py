@@ -6,7 +6,7 @@ from decimal import Decimal
 from pydantic import Field
 
 from src.core.artifacts.constants.default import ACC_PURCHASES as P
-from src.core.artifacts.constants.default import LIMITS, PurchaseOrderSetStatusName, PurchasePayMethodName
+from src.core.artifacts.constants.default import ACCOUNTS, LIMITS, PurchaseOrderSetStatusName, PurchasePayMethodName
 from src.db.models._base import ApiModel
 
 
@@ -47,6 +47,7 @@ class ReturnIn(ApiModel):
 class AllocationIn(ApiModel):
     document_id: str
     amount: Decimal = Field(max_digits=P.MAX_DIGITS)
+    narration: str | None = Field(default=None, max_length=ACCOUNTS.ALLOC_NARRATION_MAX)
 
 
 class PaymentIn(ApiModel):
@@ -130,6 +131,7 @@ class AllocationOut(ApiModel):
     document_id: str
     document_number: str
     amount: Decimal
+    narration: str | None = None
 
 
 class ReturnOut(ApiModel):

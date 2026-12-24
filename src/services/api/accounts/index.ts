@@ -1,4 +1,4 @@
-export { chartService, customerService, vendorService, itemService, jobService, seriesService, accountsSettingsService } from './setup.service';
+export { chartService, customerService, vendorService, itemService, jobService, seriesService, accountsSettingsService, renumberService } from './setup.service';
 export { quotationService, invoiceService, deliveryNoteService, creditNoteService, receiptService } from './sales.service';
 export { ledgerService } from './ledger.service';
 export { billService, purchaseOrderService, purchaseReturnService, vendorPaymentService } from './purchases.service';

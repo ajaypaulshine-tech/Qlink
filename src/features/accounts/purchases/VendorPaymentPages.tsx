@@ -35,6 +35,7 @@ export function VendorPaymentFormPage() {
   const [reference, setReference] = useState('');
   const [notes, setNotes] = useState('');
   const [alloc, setAlloc] = useState<Record<string, Fils>>({});
+  const [narr, setNarr] = useState<Record<string, string>>({});
   const [submitted, setSubmitted] = useState(false);
   const preselect = params.get('bill');
 
@@ -92,7 +93,8 @@ export function VendorPaymentFormPage() {
         vendorId, date, method, accountId, amount,
         reference: reference.trim() || undefined,
         notes: notes.trim() || undefined,
-        allocations: Object.entries(alloc).filter(([, v]) => v > 0).map(([documentId, a]) => ({ documentId, amount: a })),
+        allocations: Object.entries(alloc).filter(([, v]) => v > 0)
+          .map(([documentId, a]) => ({ documentId, amount: a, narration: narr[documentId]?.trim() || undefined })),
       });
       toast.success(`Payment ${p.number} posted`);
       navigate(`${ACC}/purchases/payments/${p.id}`, { replace: true });
@@ -107,7 +109,7 @@ export function VendorPaymentFormPage() {
       <PageHeader title="Record vendor payment" breadcrumbs={[{ label: 'Accounts' }, { label: 'Purchases' }, { label: 'Payments' }]} />
       <Card>
         <CardBody className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          <Select label="Vendor" required value={vendorId} onChange={(e) => { setVendorId(e.target.value); setAlloc({}); }}
+          <Select label="Vendor" required value={vendorId} onChange={(e) => { setVendorId(e.target.value); setAlloc({}); setNarr({}); }}
             options={[{ label: 'Select vendor…', value: '' }, ...vendors.map((v) => ({ label: `${v.party.code} · ${v.party.name} (we owe ${formatKwd(v.balance)})`, value: v.party.id }))]} />
           <Input label="Date" type="date" required value={date} max={todayISO()} onChange={(e) => e.target.value && setDate(e.target.value)} />
           <Select label="Paid by" value={method} onChange={(e) => setMethod(e.target.value as PayMethod)}
@@ -129,23 +131,27 @@ export function VendorPaymentFormPage() {
         <CardHeader title="Match to bills" subtitle="Marks bills paid or partially paid. Anything not matched is an advance to the vendor."
           action={open.length > 0 && <Button size="sm" variant="outline" onClick={autoAllocate} disabled={!amount}>Match oldest first</Button>} />
         <div className="overflow-x-auto">
-          <table className="w-full text-sm min-w-[640px]">
-            <thead className="bg-surface-50 text-left text-xs font-semibold uppercase tracking-wider text-surface-500">
+          <table className="w-full text-sm min-w-[860px]">
+            <thead>
               <tr>
-                <th className="px-4 py-2.5">Bill</th><th className="px-4 py-2.5">Date</th><th className="px-4 py-2.5">Due</th>
-                <th className="px-4 py-2.5 text-right">Balance</th><th className="px-4 py-2.5 w-44 text-right">Apply</th>
+                <th className="table-th">Bill</th><th className="table-th">Date</th><th className="table-th">Due</th>
+                <th className="table-th text-right">Balance</th><th className="table-th">Narration</th><th className="table-th w-44 text-right">Apply</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-surface-100">
-              {!vendorId && <tr><td colSpan={5} className="px-4 py-6 text-center text-surface-400">Choose a vendor to see their open bills</td></tr>}
-              {vendorId && !loadingOpen && open.length === 0 && <tr><td colSpan={5} className="px-4 py-6 text-center text-surface-400">No open bills. The payment will be held as an advance.</td></tr>}
+            <tbody>
+              {!vendorId && <tr><td colSpan={6} className="px-4 py-6 text-center text-surface-400">Choose a vendor to see their open bills</td></tr>}
+              {vendorId && !loadingOpen && open.length === 0 && <tr><td colSpan={6} className="px-4 py-6 text-center text-surface-400">No open bills. The payment will be held as an advance.</td></tr>}
               {open.map((o) => (
                 <tr key={o.id}>
-                  <td className="px-4 py-2 font-medium">{o.number}</td>
-                  <td className="px-4 py-2">{formatDate(o.date)}</td>
-                  <td className={`px-4 py-2 ${o.daysOverdue ? 'text-danger-600' : ''}`}>{formatDate(o.dueDate)}{o.daysOverdue ? ` (${o.daysOverdue}d overdue)` : ''}</td>
-                  <td className="px-4 py-2 text-right"><Kwd value={o.balance} /></td>
-                  <td className="px-4 py-2 text-right">
+                  <td className="table-td font-medium">{o.number}</td>
+                  <td className="table-td">{formatDate(o.date)}</td>
+                  <td className={`table-td ${o.daysOverdue ? 'text-danger-600' : ''}`}>{formatDate(o.dueDate)}{o.daysOverdue ? ` (${o.daysOverdue}d overdue)` : ''}</td>
+                  <td className="table-td text-right"><Kwd value={o.balance} /></td>
+                  <td className="table-td">
+                    <input className="form-input text-sm" value={narr[o.id] ?? ''} maxLength={300} placeholder="Optional"
+                      onChange={(e) => setNarr((n) => ({ ...n, [o.id]: e.target.value }))} aria-label={`Narration for ${o.number}`} />
+                  </td>
+                  <td className="table-td text-right">
                     <DecimalInput value={alloc[o.id] ?? 0} onValueChange={(v) => setAlloc((a) => ({ ...a, [o.id]: v }))} aria-label={`Apply to ${o.number}`} invalid={(alloc[o.id] ?? 0) > o.balance} className="text-sm" />
                   </td>
                 </tr>
@@ -160,7 +166,7 @@ export function VendorPaymentFormPage() {
       </Card>
 
       <div>
-        <label htmlFor="vp-notes" className="form-label">Notes</label>
+        <label htmlFor="vp-notes" className="form-label">Narration</label>
         <textarea id="vp-notes" rows={2} maxLength={300} className="form-input" value={notes} onChange={(e) => setNotes(e.target.value)} />
       </div>
       {submitted && problems.length > 0 && (
@@ -217,7 +223,7 @@ export function VendorPaymentViewPage() {
             <Field label="Matched"><Kwd value={allocated} /></Field>
             <Field label="Advance"><Kwd value={p.amount - allocated} /></Field>
           </div>
-          {p.notes && <p className="text-sm text-surface-600">{p.notes}</p>}
+          {p.notes && <Field label="Narration"><span className="whitespace-pre-line">{p.notes}</span></Field>}
         </CardBody>
       </Card>
       <Card>
@@ -226,7 +232,8 @@ export function VendorPaymentViewPage() {
           {p.allocations.length === 0 && <p className="py-4 text-sm text-surface-400">Held as an advance; not matched to a bill.</p>}
           {p.allocations.map((a) => (
             <Link key={a.documentId} to={`${ACC}/purchases/bills/${a.documentId}`} className="flex justify-between py-2.5 text-sm hover:text-brand-600">
-              <span className="font-medium">{a.documentNumber}</span><Kwd value={a.amount} />
+              <span><span className="font-medium">{a.documentNumber}</span>{a.narration && <span className="ml-3 text-surface-500">{a.narration}</span>}</span>
+              <Kwd value={a.amount} />
             </Link>
           ))}
         </CardBody>

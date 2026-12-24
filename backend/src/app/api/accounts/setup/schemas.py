@@ -19,6 +19,7 @@ from src.core.artifacts.constants.default import (
 )
 from src.db.models._base import ApiModel
 from src.db.models.accounts import AccAccount, AccCustomer, AccItem, AccJob, AccVendor
+from src.db.models.company import Company
 
 
 class BankDetails(ApiModel):
@@ -224,6 +225,7 @@ class SettingsPatch(ApiModel):
     print_header: str | None = Field(default=None, max_length=ACC_SETUP.PRINT_HEADER_MAX)
     print_footer: str | None = Field(default=None, max_length=ACC_SETUP.PRINT_FOOTER_MAX)
     print_accent: str | None = Field(default=None, pattern=ACC_SETUP.ACCENT_PATTERN)
+    print_bank_account_id: str | None = None
 
 
 class SettingsOut(ApiModel):
@@ -235,3 +237,24 @@ class SettingsOut(ApiModel):
     print_header: str | None = None
     print_footer: str | None = None
     print_accent: str | None = None
+    print_bank_account_id: str | None = None
+
+
+class PrintCompanyOut(ApiModel):
+    """The company's name and contact details as printed on documents."""
+
+    name: str
+    registration_number: str | None = None
+    email: str | None = None
+    phone: str | None = None
+    address: str | None = None
+    city: str | None = None
+    state: str | None = None
+    country: str | None = None
+
+    @classmethod
+    def of(cls, row: Company) -> Self:
+        return cls(
+            name=row.name, registration_number=row.registration_number, email=row.email, phone=row.phone,
+            address=row.address, city=row.city, state=row.state, country=row.country,
+        )  # fmt: skip

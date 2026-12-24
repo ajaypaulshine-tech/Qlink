@@ -664,7 +664,10 @@ async def _allocations(
         for r in rows:
             grouped[r.payment_id].append(
                 s.AllocationOut(
-                    document_id=r.document_id, document_number=numbers.get(r.document_id, P.NO_NUMBER), amount=r.amount
+                    document_id=r.document_id,
+                    document_number=numbers.get(r.document_id, P.NO_NUMBER),
+                    amount=r.amount,
+                    narration=r.narration,
                 )
             )
         return grouped
@@ -1114,10 +1117,12 @@ async def create_payment(books: Books, body: s.PaymentIn) -> s.PaymentOut:
                     engine.EntryLine(account_id=account.id, credit=body.amount),
                 ],
             )  # fmt: skip
+            narrations = engine.allocation_narrations(body.allocations)
             for bill, amount in resolved:
                 await engine.allocate(
                     tx, books, payment_type=ACCOUNTS.ALLOC_VENDOR_PAYMENT, payment_id=payment_id,
                     document_type=ACCOUNTS.DOC_BILL, document_id=bill.id, amount=amount,
+                    narration=narrations.get(bill.id),
                 )  # fmt: skip
             await _log(
                 books, ACTION.CREATED, P.TARGET_PAYMENT.format(number=number), tx,

@@ -23,22 +23,22 @@ export function ExpenseLinesEditor({ lines, onChange, accounts, errors = {} }: P
       {lines.length > 0 && (
         <div className="overflow-x-auto scrollbar-thin rounded-xl border border-surface-100">
           <table className="w-full text-sm min-w-[720px]">
-            <thead className="bg-surface-50">
-              <tr className="text-left text-xs font-semibold uppercase tracking-wider text-surface-500">
-                <th className="px-3 py-2.5 w-8">#</th>
-                <th className="px-3 py-2.5 min-w-[240px]">Account</th>
-                <th className="px-3 py-2.5 min-w-[240px]">Description</th>
-                <th className="px-3 py-2.5 w-36 text-right">Amount (KWD)</th>
-                <th className="px-3 py-2.5 w-10 text-right" aria-label="Remove" />
+            <thead>
+              <tr>
+                <th className="table-th px-3 w-8">#</th>
+                <th className="table-th px-3 min-w-[240px]">Account</th>
+                <th className="table-th px-3 min-w-[240px]">Description</th>
+                <th className="table-th px-3 w-36 text-right">Amount (KWD)</th>
+                <th className="table-th px-3 w-10 text-right" aria-label="Remove" />
               </tr>
             </thead>
-            <tbody className="divide-y divide-surface-100">
+            <tbody>
               {lines.map((l, idx) => {
                 const error = errors[l.key];
                 return (
                   <tr key={l.key} className="align-top">
-                    <td className="px-3 py-2.5 text-surface-400 tabular-nums">{idx + 1}</td>
-                    <td className="px-3 py-2">
+                    <td className="table-td px-3 text-surface-400 tabular-nums">{idx + 1}</td>
+                    <td className="table-td px-3">
                       <select
                         className={`form-input text-sm ${error && !l.accountId ? 'form-input-error' : ''}`}
                         value={l.accountId}
@@ -52,7 +52,7 @@ export function ExpenseLinesEditor({ lines, onChange, accounts, errors = {} }: P
                       </select>
                       {error && <p className="form-error">{error}</p>}
                     </td>
-                    <td className="px-3 py-2">
+                    <td className="table-td px-3">
                       <input
                         className="form-input text-sm"
                         value={l.description}
@@ -62,7 +62,7 @@ export function ExpenseLinesEditor({ lines, onChange, accounts, errors = {} }: P
                         aria-label={`Expense ${idx + 1} description`}
                       />
                     </td>
-                    <td className="px-3 py-2 text-right">
+                    <td className="table-td px-3 text-right">
                       <DecimalInput value={l.amount} onValueChange={(amount) => update(l.key, { amount })} aria-label={`Expense ${idx + 1} amount`} className="text-sm" />
                     </td>
                     <td className="px-2 py-2 text-right">
@@ -81,8 +81,8 @@ export function ExpenseLinesEditor({ lines, onChange, accounts, errors = {} }: P
             </tbody>
             <tfoot className="bg-surface-50 font-semibold">
               <tr>
-                <td colSpan={3} className="px-3 py-2.5 text-right text-surface-600">Expenses total</td>
-                <td className="px-3 py-2.5 text-right text-surface-900"><Kwd value={total} /></td>
+                <td colSpan={3} className="table-td px-3 text-right text-surface-600">Expenses total</td>
+                <td className="table-td px-3 text-right text-surface-900"><Kwd value={total} /></td>
                 <td />
               </tr>
             </tfoot>

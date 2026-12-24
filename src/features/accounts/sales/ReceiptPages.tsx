@@ -34,6 +34,7 @@ export function ReceiptFormPage() {
   const [reference, setReference] = useState('');
   const [notes, setNotes] = useState('');
   const [alloc, setAlloc] = useState<Record<string, Fils>>({});
+  const [narr, setNarr] = useState<Record<string, string>>({});
   const [submitted, setSubmitted] = useState(false);
   const preselect = params.get('invoice');
 
@@ -90,7 +91,8 @@ export function ReceiptFormPage() {
         customerId, date, method, accountId, amount,
         reference: reference.trim() || undefined,
         notes: notes.trim() || undefined,
-        allocations: Object.entries(alloc).filter(([, v]) => v > 0).map(([documentId, a]) => ({ documentId, amount: a })),
+        allocations: Object.entries(alloc).filter(([, v]) => v > 0)
+          .map(([documentId, a]) => ({ documentId, amount: a, narration: narr[documentId]?.trim() || undefined })),
       });
       toast.success(`Receipt ${r.number} posted`);
       navigate(`${ACC}/sales/receipts/${r.id}`, { replace: true });
@@ -105,7 +107,7 @@ export function ReceiptFormPage() {
       <PageHeader title="Record customer receipt" breadcrumbs={[{ label: 'Accounts' }, { label: 'Sales' }, { label: 'Receipts' }]} />
       <Card>
         <CardBody className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          <Select label="Customer" required value={customerId} onChange={(e) => { setCustomerId(e.target.value); setAlloc({}); }}
+          <Select label="Customer" required value={customerId} onChange={(e) => { setCustomerId(e.target.value); setAlloc({}); setNarr({}); }}
             options={[{ label: 'Select customer…', value: '' }, ...customers.map((c) => ({ label: `${c.party.code} · ${c.party.name} (${formatKwd(c.balance)})`, value: c.party.id }))]} />
           <Input label="Date" type="date" required value={date} max={todayISO()} onChange={(e) => e.target.value && setDate(e.target.value)} />
           <Select label="Received by" value={method} onChange={(e) => setMethod(e.target.value as PayMethod)}
@@ -125,23 +127,27 @@ export function ReceiptFormPage() {
         <CardHeader title="Match to invoices" subtitle="Marks invoices paid or partially paid. Anything not matched stays on the customer's account."
           action={open.length > 0 && <Button size="sm" variant="outline" onClick={() => autoAllocate()} disabled={!amount}>Match oldest first</Button>} />
         <div className="overflow-x-auto">
-          <table className="w-full text-sm min-w-[640px]">
-            <thead className="bg-surface-50 text-left text-xs font-semibold uppercase tracking-wider text-surface-500">
+          <table className="w-full text-sm min-w-[860px]">
+            <thead>
               <tr>
-                <th className="px-4 py-2.5">Invoice</th><th className="px-4 py-2.5">Date</th><th className="px-4 py-2.5">Due</th>
-                <th className="px-4 py-2.5 text-right">Balance</th><th className="px-4 py-2.5 w-44 text-right">Apply</th>
+                <th className="table-th">Invoice</th><th className="table-th">Date</th><th className="table-th">Due</th>
+                <th className="table-th text-right">Balance</th><th className="table-th">Narration</th><th className="table-th w-44 text-right">Apply</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-surface-100">
-              {!customerId && <tr><td colSpan={5} className="px-4 py-6 text-center text-surface-400">Choose a customer to see their open invoices</td></tr>}
-              {customerId && !loadingOpen && open.length === 0 && <tr><td colSpan={5} className="px-4 py-6 text-center text-surface-400">No open invoices. The receipt will be held on account.</td></tr>}
+            <tbody>
+              {!customerId && <tr><td colSpan={6} className="px-4 py-6 text-center text-surface-400">Choose a customer to see their open invoices</td></tr>}
+              {customerId && !loadingOpen && open.length === 0 && <tr><td colSpan={6} className="px-4 py-6 text-center text-surface-400">No open invoices. The receipt will be held on account.</td></tr>}
               {open.map((o) => (
                 <tr key={o.id}>
-                  <td className="px-4 py-2 font-medium">{o.number}</td>
-                  <td className="px-4 py-2">{formatDate(o.date)}</td>
-                  <td className={`px-4 py-2 ${o.daysOverdue ? 'text-danger-600' : ''}`}>{formatDate(o.dueDate)}{o.daysOverdue ? ` (${o.daysOverdue}d overdue)` : ''}</td>
-                  <td className="px-4 py-2 text-right"><Kwd value={o.balance} /></td>
-                  <td className="px-4 py-2 text-right">
+                  <td className="table-td font-medium">{o.number}</td>
+                  <td className="table-td">{formatDate(o.date)}</td>
+                  <td className={`table-td ${o.daysOverdue ? 'text-danger-600' : ''}`}>{formatDate(o.dueDate)}{o.daysOverdue ? ` (${o.daysOverdue}d overdue)` : ''}</td>
+                  <td className="table-td text-right"><Kwd value={o.balance} /></td>
+                  <td className="table-td">
+                    <input className="form-input text-sm" value={narr[o.id] ?? ''} maxLength={300} placeholder="Optional"
+                      onChange={(e) => setNarr((n) => ({ ...n, [o.id]: e.target.value }))} aria-label={`Narration for ${o.number}`} />
+                  </td>
+                  <td className="table-td text-right">
                     <DecimalInput value={alloc[o.id] ?? 0} onValueChange={(v) => setAlloc((a) => ({ ...a, [o.id]: v }))} aria-label={`Apply to ${o.number}`} invalid={(alloc[o.id] ?? 0) > o.balance} className="text-sm" />
                   </td>
                 </tr>
@@ -156,7 +162,7 @@ export function ReceiptFormPage() {
       </Card>
 
       <div>
-        <label htmlFor="rc-notes" className="form-label">Notes</label>
+        <label htmlFor="rc-notes" className="form-label">Narration</label>
         <textarea id="rc-notes" rows={2} maxLength={300} className="form-input" value={notes} onChange={(e) => setNotes(e.target.value)} />
       </div>
       {submitted && problems.length > 0 && (
@@ -213,7 +219,7 @@ export function ReceiptViewPage() {
             <Field label="Matched"><Kwd value={allocated} /></Field>
             <Field label="On account"><Kwd value={r.amount - allocated} /></Field>
           </div>
-          {r.notes && <p className="text-sm text-surface-600">{r.notes}</p>}
+          {r.notes && <Field label="Narration"><span className="whitespace-pre-line">{r.notes}</span></Field>}
         </CardBody>
       </Card>
       <Card>
@@ -222,7 +228,8 @@ export function ReceiptViewPage() {
           {r.allocations.length === 0 && <p className="py-4 text-sm text-surface-400">Held on account; not matched to an invoice.</p>}
           {r.allocations.map((a) => (
             <Link key={a.documentId} to={`${ACC}/sales/invoices/${a.documentId}`} className="flex justify-between py-2.5 text-sm hover:text-brand-600">
-              <span className="font-medium">{a.documentNumber}</span><Kwd value={a.amount} />
+              <span><span className="font-medium">{a.documentNumber}</span>{a.narration && <span className="ml-3 text-surface-500">{a.narration}</span>}</span>
+              <Kwd value={a.amount} />
             </Link>
           ))}
         </CardBody>

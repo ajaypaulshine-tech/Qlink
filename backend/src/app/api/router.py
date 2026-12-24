@@ -12,6 +12,7 @@ from src.app.api.accounts.inventory.routes import router as accounts_inventory_r
 from src.app.api.accounts.ledger.routes import router as accounts_ledger_router
 from src.app.api.accounts.migration.routes import router as accounts_migration_router
 from src.app.api.accounts.purchases.routes import router as accounts_purchases_router
+from src.app.api.accounts.renumber.routes import router as accounts_renumber_router
 from src.app.api.accounts.reports.routes import router as accounts_reports_router
 from src.app.api.accounts.sales.routes import router as accounts_sales_router
 from src.app.api.accounts.setup.routes import router as accounts_setup_router
@@ -65,4 +66,5 @@ api_router.include_router(accounts_sales_router)
 api_router.include_router(accounts_ledger_router)
 api_router.include_router(accounts_migration_router)
 api_router.include_router(accounts_reports_router)
+api_router.include_router(accounts_renumber_router)
 api_router.include_router(branding_router)

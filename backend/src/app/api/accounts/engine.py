@@ -12,8 +12,10 @@ so a document, its journal entry, stock movements and the next number commit or 
 """
 
 import datetime as dt
+from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
+from typing import Any
 
 from src.app.api.accounts.access import Books
 from src.core.artifacts.constants.default import ACCOUNTS, COL, IDS, STATE
@@ -489,6 +491,12 @@ def _allocation_models(payment_type: str, document_type: str) -> tuple[type, str
     return source_model, source_column, document[0], document[1]
 
 
+def allocation_narrations(wanted: Sequence[Any]) -> dict[str, str]:
+    """Narration per invoice or bill from the allocations a receipt or payment was sent with; blanks are dropped.
+    Pure, runs inside the caller's try."""
+    return {a.document_id: a.narration.strip() for a in wanted if a.narration and a.narration.strip()}
+
+
 async def allocate(
     tx: query.Runner,
     books: Books,
@@ -498,6 +506,7 @@ async def allocate(
     document_type: str,
     document_id: str,
     amount: Decimal,
+    narration: str | None = None,
 ) -> None:
     """Matches `amount` of a receipt / payment / credit note / purchase return to an invoice or bill: records the
     allocation, raises the document's `paid` and (credit notes, purchase returns) the source's `allocated`."""
@@ -509,6 +518,7 @@ async def allocate(
             dict(
                 id=new_id(IDS.ACC_ALLOCATION_PREFIX), company_id=books.company_id, payment_type=payment_type,
                 payment_id=payment_id, document_type=document_type, document_id=document_id, amount=amount,
+                narration=narration,
             ),
             actor=books.actor,
             tx=tx,

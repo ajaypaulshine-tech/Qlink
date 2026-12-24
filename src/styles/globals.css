@@ -320,6 +320,11 @@
     animation: rowIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) backwards;
   }
 
+  /* Hand-built tables that use the cell classes get the same row hover as DataTable rows. */
+  tbody > tr:hover > .table-td {
+    @apply bg-surface-50;
+  }
+
   .form-label {
     @apply block text-sm font-medium text-surface-700 mb-1.5;
   }
@@ -459,6 +464,7 @@
   /* Row / menu hover should lighten on dark surfaces rather than darken. */
   .dark .hover\:bg-surface-50:hover,
   .dark .table-tr:hover,
+  .dark tbody > tr:hover > .table-td,
   .dark .sidebar-link:hover {
     background-color: rgb(var(--c-surface-100));
   }

@@ -30,12 +30,14 @@ export function DeliveryNoteFormPage() {
   const [address, setAddress] = useState('');
   const [notes, setNotes] = useState('');
   const [qty, setQty] = useState<Record<string, Qty>>({});
-  const { data: remaining = [], isLoading } = useRemainingToDeliver(invoiceId);
+  const { data, isLoading } = useRemainingToDeliver(invoiceId);
+  const remaining = data ?? [];
 
-  // Default each line to everything still left to deliver.
+  // Default each line to everything still left to deliver. Keyed on the query data, which keeps its identity
+  // between renders; a fresh `[]` default would rerun this on every render and loop.
   useEffect(() => {
-    setQty(Object.fromEntries(remaining.map((r) => [r.itemId, Math.max(0, r.invoiced - r.delivered)])));
-  }, [remaining]);
+    setQty(Object.fromEntries((data ?? []).map((r) => [r.itemId, Math.max(0, r.invoiced - r.delivered)])));
+  }, [data]);
 
   async function submit() {
     try {
@@ -71,20 +73,20 @@ export function DeliveryNoteFormPage() {
         <Card>
           <div className="overflow-x-auto">
             <table className="w-full text-sm min-w-[640px]">
-              <thead className="bg-surface-50 text-left text-xs font-semibold uppercase tracking-wider text-surface-500">
-                <tr><th className="px-4 py-2.5">Code</th><th className="px-4 py-2.5">Item (English)</th><th className="px-4 py-2.5 text-right">Item (Arabic)</th><th className="px-4 py-2.5 text-right">Invoiced</th><th className="px-4 py-2.5 text-right">Delivered</th><th className="px-4 py-2.5 w-36 text-right">Deliver now</th></tr>
+              <thead>
+                <tr><th className="table-th">Code</th><th className="table-th">Item (English)</th><th className="table-th text-right">Item (Arabic)</th><th className="table-th text-right">Invoiced</th><th className="table-th text-right">Delivered</th><th className="table-th w-36 text-right">Deliver now</th></tr>
               </thead>
-              <tbody className="divide-y divide-surface-100">
+              <tbody>
                 {isLoading && <TableRowsSkeleton columns={6} />}
                 {!isLoading && remaining.length === 0 && <tr><td colSpan={6} className="px-4 py-6 text-center text-surface-400">This invoice has no stock items to deliver.</td></tr>}
                 {remaining.map((r) => (
                   <tr key={r.itemId}>
-                    <td className="px-4 py-2 font-mono text-xs">{r.itemCode}</td>
-                    <td className="px-4 py-2">{r.nameEn}</td>
-                    <td className="px-4 py-2 text-right"><ArabicText>{r.nameAr}</ArabicText></td>
-                    <td className="px-4 py-2 text-right"><QtyText value={r.invoiced} uom={r.uom} /></td>
-                    <td className="px-4 py-2 text-right"><QtyText value={r.delivered} /></td>
-                    <td className="px-4 py-2 text-right"><DecimalInput kind="qty" value={qty[r.itemId] ?? 0} onValueChange={(v) => setQty((q) => ({ ...q, [r.itemId]: v }))} aria-label={`Deliver ${r.itemCode}`} className="text-sm" /></td>
+                    <td className="table-td font-mono text-xs">{r.itemCode}</td>
+                    <td className="table-td">{r.nameEn}</td>
+                    <td className="table-td text-right"><ArabicText>{r.nameAr}</ArabicText></td>
+                    <td className="table-td text-right"><QtyText value={r.invoiced} uom={r.uom} /></td>
+                    <td className="table-td text-right"><QtyText value={r.delivered} /></td>
+                    <td className="table-td text-right"><DecimalInput kind="qty" value={qty[r.itemId] ?? 0} onValueChange={(v) => setQty((q) => ({ ...q, [r.itemId]: v }))} aria-label={`Deliver ${r.itemCode}`} className="text-sm" /></td>
                   </tr>
                 ))}
               </tbody>
@@ -136,14 +138,14 @@ export function DeliveryNoteViewPage() {
       </Card>
       <Card>
         <table className="w-full text-sm">
-          <thead className="bg-surface-50 text-left text-xs font-semibold uppercase tracking-wider text-surface-500">
-            <tr><th className="px-4 py-2.5">Code</th><th className="px-4 py-2.5">Item (English)</th><th className="px-4 py-2.5 text-right">Item (Arabic)</th><th className="px-4 py-2.5 text-right">Qty</th></tr>
+          <thead>
+            <tr><th className="table-th">Code</th><th className="table-th">Item (English)</th><th className="table-th text-right">Item (Arabic)</th><th className="table-th text-right">Qty</th></tr>
           </thead>
-          <tbody className="divide-y divide-surface-100">
+          <tbody>
             {dn.lines.map((l) => (
               <tr key={l.id}>
-                <td className="px-4 py-2.5 font-mono text-xs">{l.itemCode}</td><td className="px-4 py-2.5">{l.nameEn}</td>
-                <td className="px-4 py-2.5 text-right"><ArabicText>{l.nameAr}</ArabicText></td><td className="px-4 py-2.5 text-right"><QtyText value={l.qty} uom={l.uom} /></td>
+                <td className="table-td font-mono text-xs">{l.itemCode}</td><td className="table-td">{l.nameEn}</td>
+                <td className="table-td text-right"><ArabicText>{l.nameAr}</ArabicText></td><td className="table-td text-right"><QtyText value={l.qty} uom={l.uom} /></td>
               </tr>
             ))}
           </tbody>

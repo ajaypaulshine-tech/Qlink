@@ -9,7 +9,7 @@ from typing import Self
 
 from pydantic import Field
 
-from src.core.artifacts.constants.default import ACC_SALES, PayMethodName, QuotationSetStatusName
+from src.core.artifacts.constants.default import ACC_SALES, ACCOUNTS, PayMethodName, QuotationSetStatusName
 from src.db.models._base import ApiModel
 from src.db.models.accounts import (
     AccCreditNote,
@@ -96,6 +96,7 @@ class CreditNoteIn(ApiModel):
 class ReceiptAllocationIn(ApiModel):
     document_id: str
     amount: Decimal = Field(**_AMOUNT)
+    narration: str | None = Field(default=None, max_length=ACCOUNTS.ALLOC_NARRATION_MAX)
 
 
 class ReceiptIn(ApiModel):
@@ -279,6 +280,7 @@ class AllocationOut(ApiModel):
     document_id: str
     document_number: str
     amount: Decimal
+    narration: str | None = None
 
 
 class CreditNoteOut(ApiModel):

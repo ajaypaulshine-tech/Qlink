@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { ImagePlus, Trash2 } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
-import { useCompany } from '@/features/companies/hooks/useCompanies';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { useToast } from '@/components/feedback/ToastContext';
 import type { AccountsSettings, PrintBranding } from '@/types/accounts';
+import { useChart, usePrintCompany } from '../hooks/useAccounts';
+import { printBank, printableBanks } from './bank';
 import { DEFAULT_ACCENT, DocumentTemplate } from './DocumentTemplate';
 import { PRINT_KINDS, sampleDoc, type PrintKind } from './sampleDocs';
 
@@ -41,14 +42,19 @@ export function PrintBrandingCard({ settings, canEdit, onSave }: {
 }) {
   const toast = useToast();
   const { user } = useAuthStore();
-  const { data: company } = useCompany(user?.companyId ?? '');
+  const { data: company } = usePrintCompany();
+  const { data: chart = [] } = useChart();
+  const bankAccounts = printableBanks(chart);
   const fileRef = useRef<HTMLInputElement>(null);
   const [form, setForm] = useState<PrintBranding>({});
   const [kind, setKind] = useState<PrintKind>('invoice');
   const [saving, setSaving] = useState(false);
 
-  const saved: PrintBranding = { printLogo: settings.printLogo, printHeader: settings.printHeader, printFooter: settings.printFooter, printAccent: settings.printAccent };
-  useEffect(() => setForm(saved), [settings.printLogo, settings.printHeader, settings.printFooter, settings.printAccent]); // eslint-disable-line react-hooks/exhaustive-deps
+  const saved: PrintBranding = {
+    printLogo: settings.printLogo, printHeader: settings.printHeader, printFooter: settings.printFooter, printAccent: settings.printAccent,
+    printBankAccountId: settings.printBankAccountId,
+  };
+  useEffect(() => setForm(saved), [settings.printLogo, settings.printHeader, settings.printFooter, settings.printAccent, settings.printBankAccountId]); // eslint-disable-line react-hooks/exhaustive-deps
   const dirty = (Object.keys(saved) as Array<keyof PrintBranding>).some((k) => (form[k] || undefined) !== (saved[k] || undefined));
   const set = (patch: PrintBranding) => setForm((f) => ({ ...f, ...patch }));
 
@@ -69,6 +75,7 @@ export function PrintBrandingCard({ settings, canEdit, onSave }: {
         printHeader: form.printHeader?.trim() || undefined,
         printFooter: form.printFooter?.trim() || undefined,
         printAccent: form.printAccent && form.printAccent !== DEFAULT_ACCENT ? form.printAccent : undefined,
+        printBankAccountId: form.printBankAccountId || undefined,
       });
     } finally {
       setSaving(false);
@@ -81,6 +88,7 @@ export function PrintBrandingCard({ settings, canEdit, onSave }: {
     address: [company?.address, company?.city, company?.state, company?.country].filter(Boolean).join(', '),
     phone: company?.phone, email: company?.email, registrationNumber: company?.registrationNumber,
   };
+  const previewBank = printBank(chart, form.printBankAccountId, printCompany.name);
 
   return (
     <Card className="lg:col-span-2">
@@ -119,6 +127,14 @@ export function PrintBrandingCard({ settings, canEdit, onSave }: {
             <p className="mt-1.5 text-xs text-surface-500">Printed at the bottom of every document, above the company contact line.</p>
           </div>
 
+          <Select label="Bank details on invoices" value={form.printBankAccountId ?? ''} disabled={!canEdit}
+            onChange={(e) => set({ printBankAccountId: e.target.value || undefined })}
+            options={[{ label: bankAccounts.length ? `Automatic (${bankAccounts[0]!.name})` : 'No bank account yet', value: '' }, ...bankAccounts.map((a) => ({
+              label: `${a.name} · ${a.bankDetails!.bankName}${a.bankDetails!.iban ? ` · ${a.bankDetails!.iban}` : ''}`, value: a.id,
+            }))]}
+            hint={bankAccounts.length ? 'Bank, account number and IBAN print on invoices and quotations, so customers know where to pay. Automatic uses your first bank account.'
+              : 'Add a bank account under Banking first; its details can then print on invoices.'} />
+
           <div>
             <p className="form-label">Brand colour</p>
             <div className="flex flex-wrap items-center gap-2">
@@ -155,7 +171,7 @@ export function PrintBrandingCard({ settings, canEdit, onSave }: {
             {/* The page is laid out at full A4 size, then scaled; the wrapper reserves the scaled height. */}
             <div className="mx-auto" style={{ width: `${210 * PREVIEW_SCALE}mm`, height: `${297 * PREVIEW_SCALE}mm` }}>
               <div className="origin-top-left" style={{ width: '210mm', transform: `scale(${PREVIEW_SCALE})` }}>
-                <DocumentTemplate doc={sampleDoc(kind)} company={printCompany} branding={form} />
+                <DocumentTemplate doc={sampleDoc(kind, previewBank)} company={printCompany} branding={form} />
               </div>
             </div>
           </div>

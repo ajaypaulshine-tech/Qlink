@@ -170,29 +170,29 @@ export function SalesDocViewPage({ kind }: { kind: SalesDocKind }) {
       <Card>
         <div className="overflow-x-auto scrollbar-thin">
           <table className="w-full text-sm min-w-[760px]">
-            <thead className="bg-surface-50 text-left text-xs font-semibold uppercase tracking-wider text-surface-500">
+            <thead>
               <tr>
-                <th className="px-4 py-2.5">Code</th>
-                <th className="px-4 py-2.5">Item (English)</th>
-                <th className="px-4 py-2.5 text-right">Item (Arabic)</th>
-                <th className="px-4 py-2.5 text-right">Qty</th>
-                <th className="px-4 py-2.5 text-right">Rate</th>
-                <th className="px-4 py-2.5 text-right">Amount</th>
-                {canSeeMargin && <th className="px-4 py-2.5 text-right">Margin</th>}
+                <th className="table-th">Code</th>
+                <th className="table-th">Item (English)</th>
+                <th className="table-th text-right">Item (Arabic)</th>
+                <th className="table-th text-right">Qty</th>
+                <th className="table-th text-right">Rate</th>
+                <th className="table-th text-right">Amount</th>
+                {canSeeMargin && <th className="table-th text-right">Margin</th>}
               </tr>
             </thead>
-            <tbody className="divide-y divide-surface-100">
+            <tbody>
               {doc.lines.map((l) => {
                 const m = l.amount - lineCost(l);
                 return (
                   <tr key={l.id}>
-                    <td className="px-4 py-2.5 font-mono text-xs text-surface-500">{l.itemCode}</td>
-                    <td className="px-4 py-2.5 text-surface-900">{l.nameEn}</td>
-                    <td className="px-4 py-2.5 text-right"><ArabicText>{l.nameAr}</ArabicText></td>
-                    <td className="px-4 py-2.5 text-right"><QtyText value={l.qty} uom={l.uom} /></td>
-                    <td className="px-4 py-2.5 text-right"><Kwd value={l.rate} /></td>
-                    <td className="px-4 py-2.5 text-right font-medium"><Kwd value={l.amount} /></td>
-                    {canSeeMargin && <td className="px-4 py-2.5 text-right"><Kwd value={m} /> <span className="text-2xs text-surface-400">{marginPercent(m, l.amount)}</span></td>}
+                    <td className="table-td font-mono text-xs text-surface-500">{l.itemCode}</td>
+                    <td className="table-td text-surface-900">{l.nameEn}</td>
+                    <td className="table-td text-right"><ArabicText>{l.nameAr}</ArabicText></td>
+                    <td className="table-td text-right"><QtyText value={l.qty} uom={l.uom} /></td>
+                    <td className="table-td text-right"><Kwd value={l.rate} /></td>
+                    <td className="table-td text-right font-medium"><Kwd value={l.amount} /></td>
+                    {canSeeMargin && <td className="table-td text-right"><Kwd value={m} /> <span className="text-2xs text-surface-400">{marginPercent(m, l.amount)}</span></td>}
                   </tr>
                 );
               })}

@@ -2,7 +2,7 @@ import type { Account } from '@/types/accounts';
 import type { Fils, Qty } from '@/lib/money';
 import { get } from '../http';
 import { nullToUndefined, optFils, toFils, toQty } from './convert';
-import type { AccountsDashboard, AgeingReport, AgeingRow, AnalysisRow, BalanceSheet, JobCostingDetail, JobCostingLine, JobCostingRow, ProfitAndLoss, ReportSection, StockReportRow } from '@/types/accounts';
+import type { AccountsDashboard, AgeingReport, AgeingRow, AnalysisRow, BalanceSheet, JobCostingDetail, JobCostingLine, JobCostingRow, ProfitAndLoss, ReportSection, StockReportRow, ItemActivity, ItemActivityRow } from '@/types/accounts';
 
 /** Reports and the dashboard over HTTP. */
 
@@ -87,6 +87,21 @@ export const reportsService = {
   async jobDetail(jobId: string): Promise<JobCostingDetail> {
     const raw = await get<{ job: ApiJobRow; lines: Array<Omit<JobCostingLine, 'amount'> & { amount: string }> }>(`${BASE}/reports/job-costing/${jobId}`);
     return { job: toJobRow(raw.job), lines: raw.lines.map((l) => nullToUndefined({ ...l, amount: toFils(l.amount) }) as JobCostingLine) };
+  },
+
+  /** One item's purchases (vendors) and sales (customers) in the period. */
+  async itemActivity(itemId: string, p: { from: string; to: string }): Promise<ItemActivity> {
+    type ApiRow = Omit<ItemActivityRow, 'qty' | 'rate' | 'amount' | 'cost'> & { qty: string; rate: string; amount: string; cost: string | null };
+    type Money = 'purchasedQty' | 'purchasedAmount' | 'avgCost' | 'soldQty' | 'soldAmount' | 'avgPrice' | 'cost' | 'margin';
+    const raw = await get<Omit<ItemActivity, 'purchases' | 'sales' | Money> & Record<Money, string | null> & { purchases: ApiRow[]; sales: ApiRow[] }>(
+      `${BASE}/reports/items/${itemId}`, p);
+    const row = (r: ApiRow): ItemActivityRow => ({ ...r, qty: toQty(r.qty), rate: toFils(r.rate), amount: toFils(r.amount), cost: optFils(r.cost) });
+    return {
+      ...raw, purchases: raw.purchases.map(row), sales: raw.sales.map(row),
+      purchasedQty: toQty(raw.purchasedQty), purchasedAmount: toFils(raw.purchasedAmount), avgCost: optFils(raw.avgCost),
+      soldQty: toQty(raw.soldQty), soldAmount: toFils(raw.soldAmount), avgPrice: optFils(raw.avgPrice),
+      cost: optFils(raw.cost), margin: optFils(raw.margin),
+    };
   },
 
   async stock(p: { from: string; to: string }): Promise<StockReportRow[]> {

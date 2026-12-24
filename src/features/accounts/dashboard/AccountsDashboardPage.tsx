@@ -47,9 +47,9 @@ export function AccountsDashboardPage() {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard title="Cash & bank" value={formatKwd(d.cashAndBank)} icon={<Landmark className="h-4 w-4" />} color="blue" subtitle="All cash and bank accounts" onClick={go(`${ACC}/banking/accounts`, 'accounts.banking')} />
           <StatCard title="Customers owe" value={formatKwd(d.receivables)} icon={<Wallet className="h-4 w-4" />} color={d.receivablesOverdue ? 'yellow' : 'green'}
-            subtitle={d.receivablesOverdue ? `${formatKwd(d.receivablesOverdue)} overdue` : 'Nothing overdue'} onClick={go(`${ACC}/reports/ageing`, 'accounts.reports')} />
+            subtitle={d.receivablesOverdue ? `${formatKwd(d.receivablesOverdue)} overdue` : 'Nothing overdue'} onClick={go(`${ACC}/sales/customers`, 'accounts.sales')} />
           <StatCard title="We owe vendors" value={formatKwd(d.payables)} icon={<Banknote className="h-4 w-4" />} color={d.payablesDueSoon ? 'red' : 'purple'}
-            subtitle={d.payablesDueSoon ? `${formatKwd(d.payablesDueSoon)} due within 7 days` : 'Nothing due this week'} onClick={go(`${ACC}/purchases/bills`, 'accounts.purchases')} />
+            subtitle={d.payablesDueSoon ? `${formatKwd(d.payablesDueSoon)} due within 7 days` : 'Nothing due this week'} onClick={go(`${ACC}/purchases/vendors`, 'accounts.purchases')} />
           <StatCard title="Stock value" value={formatKwd(d.stockValue)} icon={<Boxes className="h-4 w-4" />} color="cyan" subtitle="At average cost" onClick={go(`${ACC}/inventory`, 'accounts.inventory')} />
         </div>
       )}

@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 interface PaginationProps {
@@ -26,10 +26,10 @@ export function Pagination({
   const start = Math.min((page - 1) * pageSize + 1, total);
   const end = Math.min(page * pageSize, total);
 
-  const pages = getPageNumbers(page, totalPages);
+  const pages = getPageNumbers(page, Math.max(totalPages, 1));
 
-  // With a rows-per-page choice the bar stays while there is more than the smallest page, so the size can be changed back.
-  if (totalPages <= 1 && total <= (onPageSizeChange ? Math.min(...pageSizes) : pageSize)) return null;
+  // Every list with rows shows the same footer, even when everything fits on one page, so tables look alike.
+  if (total <= 0) return null;
 
   return (
     <div
@@ -47,14 +47,18 @@ export function Pagination({
         {onPageSizeChange && (
           <label className="flex items-center gap-2 text-sm text-surface-500">
             Rows
-            <select
-              value={pageSize}
-              onChange={(e) => onPageSizeChange(Number(e.target.value))}
-              className="h-8 rounded-lg border border-surface-200 bg-transparent px-2 text-sm text-surface-700 dark:border-surface-700"
-              aria-label="Rows per page"
-            >
-              {pageSizes.map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
+            {/* Same look as the app's Select (border, chevron, focus ring), sized to sit beside the pager. */}
+            <span className="relative">
+              <select
+                value={pageSize}
+                onChange={(e) => onPageSizeChange(Number(e.target.value))}
+                className="form-input h-8 w-auto appearance-none py-0 pl-2.5 pr-7"
+                aria-label="Rows per page"
+              >
+                {pageSizes.map((s) => <option key={s} value={s}>{s}</option>)}
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-surface-400" />
+            </span>
           </label>
         )}
       </div>
@@ -90,7 +94,7 @@ export function Pagination({
         )}
         <button
           onClick={() => onPageChange(page + 1)}
-          disabled={page === totalPages}
+          disabled={page >= totalPages}
           className="flex items-center justify-center h-8 w-8 rounded-lg border border-surface-200 text-surface-500 hover:bg-surface-50 hover:text-surface-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
           aria-label="Next page"
         >

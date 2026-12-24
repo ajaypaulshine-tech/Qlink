@@ -508,16 +508,16 @@ export function DataImportPanel() {
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[640px] text-sm">
-                    <thead className="bg-surface-50 text-left text-xs font-semibold uppercase tracking-wider text-surface-500">
+                    <thead>
                       <tr>
-                        <th className="w-14 px-4 py-2.5">Row</th>
+                        <th className="w-14 table-th">Row</th>
                         {step.preview.map((p) => (
-                          <th key={p.label} className={cn('px-4 py-2.5', p.right && 'text-right')}>{p.label}</th>
+                          <th key={p.label} className={cn('table-th', p.right && 'text-right')}>{p.label}</th>
                         ))}
-                        <th className="px-4 py-2.5">Status</th>
+                        <th className="table-th">Status</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-surface-100">
+                    <tbody>
                       {preview.pageRows.map((row, n) => {
                         // `i` is the row's place in the whole file, which the check result and row number use.
                         const i = preview.start + n;
@@ -526,13 +526,13 @@ export function DataImportPanel() {
                         return (
                           <tr key={i} className={cn('align-top', errors.length > 0 && 'bg-danger-50/40')}>
                             {/* Row 1 is the header line, so data starts at 2 to match the spreadsheet. */}
-                            <td className="px-4 py-2.5 tabular-nums text-surface-500">{i + 2}</td>
+                            <td className="table-td tabular-nums text-surface-500">{i + 2}</td>
                             {step.preview.map((p) => (
-                              <td key={p.label} className={cn('px-4 py-2.5 text-surface-800', p.right && 'text-right tabular-nums')} dir="auto">
+                              <td key={p.label} className={cn('table-td text-surface-800', p.right && 'text-right tabular-nums')} dir="auto">
                                 {p.cell(row) || <span className="text-surface-400">(blank)</span>}
                               </td>
                             ))}
-                            <td className="px-4 py-2.5">
+                            <td className="table-td">
                               {errors.length === 0 ? (
                                 <span className="inline-flex items-center gap-1 font-medium text-success-700"><CheckCircle2 className="h-4 w-4" />OK</span>
                               ) : (

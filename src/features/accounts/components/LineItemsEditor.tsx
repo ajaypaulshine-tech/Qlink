@@ -48,19 +48,19 @@ export function LineItemsEditor({ lines, onChange, items, priceField, showMargin
     <div className="space-y-3">
       <div className="overflow-x-auto scrollbar-thin rounded-xl border border-surface-100">
         <table className="w-full text-sm min-w-[880px]">
-          <thead className="bg-surface-50">
-            <tr className="text-left text-xs font-semibold uppercase tracking-wider text-surface-500">
-              <th className="px-3 py-2.5 w-8">#</th>
-              <th className="px-3 py-2.5 min-w-[220px]">Item (English)</th>
-              <th className="px-3 py-2.5 min-w-[170px] text-right">Item (Arabic)</th>
-              <th className="px-3 py-2.5 w-28 text-right">Qty</th>
-              <th className="px-3 py-2.5 w-32 text-right">Rate (KWD)</th>
-              <th className="px-3 py-2.5 w-32 text-right">Amount</th>
-              {showMargin && <th className="px-3 py-2.5 w-28 text-right">Margin</th>}
-              <th className="px-3 py-2.5 w-10 text-right" aria-label="Remove" />
+          <thead>
+            <tr>
+              <th className="table-th px-3 w-8">#</th>
+              <th className="table-th px-3 min-w-[220px]">Item (English)</th>
+              <th className="table-th px-3 min-w-[170px] text-right">Item (Arabic)</th>
+              <th className="table-th px-3 w-28 text-right">Qty</th>
+              <th className="table-th px-3 w-32 text-right">Rate (KWD)</th>
+              <th className="table-th px-3 w-32 text-right">Amount</th>
+              {showMargin && <th className="table-th px-3 w-28 text-right">Margin</th>}
+              <th className="table-th px-3 w-10 text-right" aria-label="Remove" />
             </tr>
           </thead>
-          <tbody className="divide-y divide-surface-100">
+          <tbody>
             {lines.length === 0 && (
               <tr><td colSpan={showMargin ? 8 : 7} className="px-3 py-5 text-center text-sm text-surface-400">No item lines</td></tr>
             )}
@@ -71,8 +71,8 @@ export function LineItemsEditor({ lines, onChange, items, priceField, showMargin
               const error = errors[l.key];
               return (
                 <tr key={l.key} className="align-top">
-                  <td className="px-3 py-2.5 text-surface-400 tabular-nums">{idx + 1}</td>
-                  <td className="px-3 py-2">
+                  <td className="table-td px-3 text-surface-400 tabular-nums">{idx + 1}</td>
+                  <td className="table-td px-3">
                     <select
                       className={`form-input text-sm ${error && !l.itemId ? 'form-input-error' : ''}`}
                       value={l.itemId}
@@ -92,21 +92,21 @@ export function LineItemsEditor({ lines, onChange, items, priceField, showMargin
                     )}
                     {error && <p className="form-error">{error}</p>}
                   </td>
-                  <td className="px-3 py-2.5 text-right">
+                  <td className="table-td px-3 text-right">
                     {item ? <ArabicText className="text-surface-700">{item.nameAr}</ArabicText> : <span className="text-surface-300">-</span>}
                   </td>
-                  <td className="px-3 py-2 text-right">
+                  <td className="table-td px-3 text-right">
                     <DecimalInput kind="qty" value={l.qty} onValueChange={(qty) => update(l.key, { qty })} aria-label={`Line ${idx + 1} quantity`} className="text-sm" />
                     {item && <p className="mt-1 text-right text-2xs text-surface-400">{item.uom}</p>}
                   </td>
-                  <td className="px-3 py-2 text-right">
+                  <td className="table-td px-3 text-right">
                     <DecimalInput value={l.rate} onValueChange={(rate) => update(l.key, { rate })} aria-label={`Line ${idx + 1} rate`} className="text-sm" />
                   </td>
-                  <td className="px-3 py-2.5 text-right font-medium text-surface-900">
+                  <td className="table-td px-3 text-right font-medium text-surface-900">
                     <Kwd value={amount} />
                   </td>
                   {showMargin && (
-                    <td className="px-3 py-2.5 text-right">
+                    <td className="table-td px-3 text-right">
                       <Kwd value={margin} className={margin < 0 ? '' : 'text-success-700'} />
                       <p className="text-2xs text-surface-400">{marginPercent(margin, amount)}</p>
                     </td>
@@ -128,10 +128,10 @@ export function LineItemsEditor({ lines, onChange, items, priceField, showMargin
           </tbody>
           <tfoot className="bg-surface-50 font-semibold">
             <tr>
-              <td colSpan={5} className="px-3 py-2.5 text-right text-surface-600">{totalLabel}</td>
-              <td className="px-3 py-2.5 text-right text-surface-900"><Kwd value={total} code /></td>
+              <td colSpan={5} className="table-td px-3 text-right text-surface-600">{totalLabel}</td>
+              <td className="table-td px-3 text-right text-surface-900"><Kwd value={total} code /></td>
               {showMargin && (
-                <td className="px-3 py-2.5 text-right">
+                <td className="table-td px-3 text-right">
                   <Kwd value={total - totalCost} className="text-success-700" />
                   <p className="text-2xs font-normal text-surface-400">{marginPercent(total - totalCost, total)}</p>
                 </td>

@@ -1,8 +1,8 @@
-import type { Account, AccountsSettings, Customer, Item, ItemKind, Job, NumberSeries, PartyWithBalance, Vendor } from '@/types/accounts';
+import type { Account, AccountsSettings, Customer, Item, ItemKind, Job, NumberSeries, PartyWithBalance, PrintCompany, Vendor } from '@/types/accounts';
 import type { Fils } from '@/lib/money';
 import { get, patch, post, put, del } from '../http';
 import { fromFils, fromQty, nullToUndefined, toFils, toQty, unwrap } from './convert';
-import type { AccountInput, ItemInput, PartyInput } from '@/types/accounts';
+import type { AccountInput, ItemInput, PartyInput, RenumberHistoryRow, RenumberInput, RenumberPlan } from '@/types/accounts';
 
 /** Accounts masters over HTTP. */
 
@@ -165,6 +165,22 @@ export const seriesService = {
   },
 };
 
+type ApiRenumberPlan = Omit<RenumberPlan, 'rows'> & { rows: Array<Omit<RenumberPlan['rows'][number], 'amount'> & { amount: string }> };
+
+/** Admin only: put journal vouchers, payments or receipts back in date order. */
+export const renumberService = {
+  async preview(input: RenumberInput): Promise<RenumberPlan> {
+    const plan = await post<ApiRenumberPlan>(`${BASE}/renumber/preview`, input);
+    return { ...plan, rows: plan.rows.map((r) => nullToUndefined({ ...r, amount: toFils(r.amount) })) };
+  },
+  async apply(input: RenumberInput): Promise<{ changed: number; nextNumber: number }> {
+    return post<{ changed: number; nextNumber: number }>(`${BASE}/renumber`, input);
+  },
+  async history(search?: string): Promise<RenumberHistoryRow[]> {
+    return (await get<RenumberHistoryRow[]>(`${BASE}/renumber/history`, { search })).map(nullToUndefined);
+  },
+};
+
 export const accountsSettingsService = {
   async get(): Promise<AccountsSettings> {
     return nullToUndefined(await get<AccountsSettings>(`${BASE}/settings`));
@@ -173,5 +189,9 @@ export const accountsSettingsService = {
     // An explicitly undefined field (the lock date, a print branding field) clears it: JSON would drop it, so send null.
     const body = Object.fromEntries(Object.entries(patchBody).map(([k, v]) => [k, v === undefined ? null : v]));
     return nullToUndefined(await patch<AccountsSettings>(`${BASE}/settings`, body));
+  },
+  /** The company for document headers; served under Accounts so Accountants can print it too. */
+  async company(): Promise<PrintCompany> {
+    return nullToUndefined(await get<PrintCompany>(`${BASE}/company`));
   },
 };

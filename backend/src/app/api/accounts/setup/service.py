@@ -7,8 +7,8 @@ from decimal import Decimal
 from src.app.api.accounts import engine
 from src.app.api.accounts.access import Books
 from src.app.api.accounts.setup import schemas as s
-from src.app.api.common import activity
-from src.core.artifacts.constants.default import ACC_SETUP, ACCOUNTS, ACTION, COL, IDS, MODULE_NAME, STATE
+from src.app.api.common import activity, tenancy
+from src.core.artifacts.constants.default import ACC_SETUP, ACCOUNTS, ACTION, COL, COMPANIES, IDS, MODULE_NAME, STATE
 from src.core.exceptions import BadRequestError, ConflictError, NotFoundError, UpstreamError
 from src.core.lib import db, query
 from src.core.lib.cognitive import TranslationClient, get_llm, track_usage
@@ -26,6 +26,7 @@ from src.db.models.accounts import (
     AccStockMovement,
     AccVendor,
 )
+from src.db.models.company import Company
 
 
 async def _log(books: Books, action: str, target: str, tx: query.Runner, details: str | None = None) -> None:
@@ -677,6 +678,7 @@ def _settings_out(row: AccSettings) -> s.SettingsOut:
         allow_negative_stock=row.allow_negative_stock, ageing_buckets=row.ageing_buckets, lock_date=row.lock_date,
         fiscal_year_start_month=row.fiscal_year_start_month, print_logo=row.print_logo,
         print_header=row.print_header, print_footer=row.print_footer, print_accent=row.print_accent,
+        print_bank_account_id=row.print_bank_account_id,
     )  # fmt: skip
 
 
@@ -684,6 +686,21 @@ async def get_settings(books: Books) -> s.SettingsOut:
     m = Meter(ACC_SETUP.METER_SETTINGS_GET)
     try:
         return _settings_out(await engine.get_settings(books))
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()
+
+
+async def print_company(books: Books) -> s.PrintCompanyOut:
+    """The caller's own company, for document headers. Always the books' company, never one named in the request."""
+    m = Meter(ACC_SETUP.METER_COMPANY_GET)
+    try:
+        row = await query.fetch_one(Company, [query.eq(COL.ID, books.company_id)])
+        if row is None:
+            raise tenancy.not_found(COMPANIES.LABEL)
+        return s.PrintCompanyOut.of(row)
     except Exception as exc:
         m.error(exc)
         raise
@@ -706,6 +723,9 @@ async def update_settings(books: Books, patch: s.SettingsPatch) -> s.SettingsOut
         ):
             raise BadRequestError(ACC_SETUP.MSG_BUCKETS)
         async with db.transaction() as tx:
+            bank_id = values.get(COL.PRINT_BANK_ACCOUNT_ID)
+            if bank_id and not (await _get_account(books, bank_id, tx)).is_bank:
+                raise BadRequestError(ACC_SETUP.MSG_PRINT_BANK_NOT_BANK)
             if values:
                 await query.update(
                     AccSettings, values, [query.eq(COL.COMPANY_ID, books.company_id)], actor=books.actor, tx=tx

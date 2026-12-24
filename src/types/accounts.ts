@@ -84,10 +84,24 @@ export interface AccountsSettings {
   printFooter?: string;
   /** Brand colour of the document template, #RRGGBB. */
   printAccent?: string;
+  /** Company bank account whose details print on invoices and quotations. */
+  printBankAccountId?: string;
 }
 
 /** The print branding part of the settings. */
-export type PrintBranding = Pick<AccountsSettings, 'printLogo' | 'printHeader' | 'printFooter' | 'printAccent'>;
+/** The company's name and contact details as printed on documents. */
+export interface PrintCompany {
+  name: string;
+  registrationNumber?: string;
+  email?: string;
+  phone?: string;
+  address?: string;
+  city?: string;
+  state?: string;
+  country?: string;
+}
+
+export type PrintBranding = Pick<AccountsSettings, 'printLogo' | 'printHeader' | 'printFooter' | 'printAccent' | 'printBankAccountId'>;
 
 // ── Parties & masters ───────────────────────────────────────────────────────
 
@@ -335,6 +349,8 @@ export interface Allocation {
   documentId: string;
   documentNumber: string;
   amount: Fils;
+  /** What this part of the receipt or payment is for; printed on the voucher. */
+  narration?: string;
 }
 
 export interface Receipt {
@@ -568,7 +584,7 @@ export interface ReceiptInput {
   amount: Fils;
   reference?: string;
   notes?: string;
-  allocations: Array<{ documentId: string; amount: Fils }>;
+  allocations: Array<{ documentId: string; amount: Fils; narration?: string }>;
 }
 
 export interface PurchaseBillInput {
@@ -829,6 +845,43 @@ export interface JobCostingDetail {
   lines: JobCostingLine[];
 }
 
+/** One bill, purchase return, invoice or credit note line of an item. Returns are negative. */
+export interface ItemActivityRow {
+  date: string;
+  docType: DocType;
+  documentId: string;
+  number: string;
+  partyId: string;
+  partyCode: string;
+  partyName: string;
+  qty: Qty;
+  rate: Fils;
+  amount: Fils;
+  /** Sales only, for users who may see margins. */
+  cost?: Fils;
+}
+
+/** Who supplied an item and who bought it in a period (report drill-down). */
+export interface ItemActivity {
+  itemId: string;
+  code: string;
+  nameEn: string;
+  nameAr: string;
+  uom: string;
+  from: string;
+  to: string;
+  purchases: ItemActivityRow[];
+  sales: ItemActivityRow[];
+  purchasedQty: Qty;
+  purchasedAmount: Fils;
+  avgCost?: Fils;
+  soldQty: Qty;
+  soldAmount: Fils;
+  avgPrice?: Fils;
+  cost?: Fils;
+  margin?: Fils;
+}
+
 export interface StockReportRow {
   itemId: string;
   code: string;
@@ -878,3 +931,49 @@ export type ImportRow = PartyRow | ItemRow | OpenDocRow | BalanceRow;
 export interface RowCheck { index: number; errors: string[]; note?: string }
 
 export interface ImportCheck { rows: RowCheck[]; valid: number; invalid: number; summary: string }
+
+// ── Renumbering (Admin only) ────────────────────────────────────────────────
+
+export type RenumberSeries = 'JOURNAL' | 'BANK_PAYMENT' | 'CASH_PAYMENT' | 'BANK_RECEIPT' | 'CASH_RECEIPT';
+
+export interface RenumberInput {
+  docType: RenumberSeries;
+  /** Documents dated on or after this are renumbered in date order. */
+  dateFrom: string;
+  /** First new number; empty = one more than the highest number used before `dateFrom`. */
+  startNumber?: number;
+}
+
+export interface RenumberRow {
+  id: string;
+  /** RECEIPT, VENDOR_PAYMENT, or a voucher kind (MONEY_IN, MONEY_OUT, JOURNAL). */
+  source: string;
+  description?: string;
+  docDate: string;
+  status: DocStatus;
+  amount: Fils;
+  oldNumber: string;
+  newNumber: string;
+}
+
+export interface RenumberPlan {
+  docType: RenumberSeries;
+  label: string;
+  prefix: string;
+  dateFrom: string;
+  startNumber: number;
+  nextNumber: number;
+  changed: number;
+  rows: RenumberRow[];
+}
+
+export interface RenumberHistoryRow {
+  runId: string;
+  docType: RenumberSeries;
+  sourceId: string;
+  docDate: string;
+  oldNumber: string;
+  newNumber: string;
+  createdBy?: string;
+  creationDate?: string;
+}

@@ -30,6 +30,7 @@ class AccSettings(Entity):
     print_header: str | None = None
     print_footer: str | None = None
     print_accent: str | None = None
+    print_bank_account_id: str | None = None
     created_by: str | None = None
     creation_date: dt.datetime | None = None
 
@@ -475,6 +476,7 @@ class AccAllocation(Entity):
     document_type: str
     document_id: str
     amount: Decimal
+    narration: str | None = None
     created_by: str | None = None
     creation_date: dt.datetime | None = None
 
@@ -749,5 +751,23 @@ class AccStockAdjustmentLine(Entity):
     qty: Decimal
     unit_cost: Decimal
     value: Decimal
+    created_by: str | None = None
+    creation_date: dt.datetime | None = None
+
+
+class AccRenumber(Entity):
+    """A document number changed by a renumbering run."""
+
+    has_view: ClassVar[bool] = False
+    table: ClassVar[str | None] = ACC_TABLES.RENUMBER
+
+    id: str
+    company_id: str
+    run_id: str
+    doc_type: str
+    source_id: str
+    doc_date: dt.date
+    old_number: str
+    new_number: str
     created_by: str | None = None
     creation_date: dt.datetime | None = None

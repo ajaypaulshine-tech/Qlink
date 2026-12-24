@@ -130,25 +130,25 @@ export function PurchaseDocViewPage({ kind }: { kind: PurchaseDocKind }) {
           <CardHeader title="Items" />
           <div className="overflow-x-auto scrollbar-thin">
             <table className="w-full text-sm min-w-[720px]">
-              <thead className="bg-surface-50 text-left text-xs font-semibold uppercase tracking-wider text-surface-500">
+              <thead>
                 <tr>
-                  <th className="px-4 py-2.5">Code</th>
-                  <th className="px-4 py-2.5">Item (English)</th>
-                  <th className="px-4 py-2.5 text-right">Item (Arabic)</th>
-                  <th className="px-4 py-2.5 text-right">Qty</th>
-                  <th className="px-4 py-2.5 text-right">Rate</th>
-                  <th className="px-4 py-2.5 text-right">Amount</th>
+                  <th className="table-th">Code</th>
+                  <th className="table-th">Item (English)</th>
+                  <th className="table-th text-right">Item (Arabic)</th>
+                  <th className="table-th text-right">Qty</th>
+                  <th className="table-th text-right">Rate</th>
+                  <th className="table-th text-right">Amount</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-surface-100">
+              <tbody>
                 {doc.lines.map((l) => (
                   <tr key={l.id}>
-                    <td className="px-4 py-2.5 font-mono text-xs text-surface-500">{l.itemCode}</td>
-                    <td className="px-4 py-2.5 text-surface-900">{l.nameEn}</td>
-                    <td className="px-4 py-2.5 text-right"><ArabicText>{l.nameAr}</ArabicText></td>
-                    <td className="px-4 py-2.5 text-right"><QtyText value={l.qty} uom={l.uom} /></td>
-                    <td className="px-4 py-2.5 text-right"><Kwd value={l.rate} /></td>
-                    <td className="px-4 py-2.5 text-right font-medium"><Kwd value={l.amount} /></td>
+                    <td className="table-td font-mono text-xs text-surface-500">{l.itemCode}</td>
+                    <td className="table-td text-surface-900">{l.nameEn}</td>
+                    <td className="table-td text-right"><ArabicText>{l.nameAr}</ArabicText></td>
+                    <td className="table-td text-right"><QtyText value={l.qty} uom={l.uom} /></td>
+                    <td className="table-td text-right"><Kwd value={l.rate} /></td>
+                    <td className="table-td text-right font-medium"><Kwd value={l.amount} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -162,15 +162,15 @@ export function PurchaseDocViewPage({ kind }: { kind: PurchaseDocKind }) {
           <CardHeader title="Expenses" />
           <div className="overflow-x-auto scrollbar-thin">
             <table className="w-full text-sm min-w-[560px]">
-              <thead className="bg-surface-50 text-left text-xs font-semibold uppercase tracking-wider text-surface-500">
-                <tr><th className="px-4 py-2.5">Account</th><th className="px-4 py-2.5">Description</th><th className="px-4 py-2.5 text-right">Amount</th></tr>
+              <thead>
+                <tr><th className="table-th">Account</th><th className="table-th">Description</th><th className="table-th text-right">Amount</th></tr>
               </thead>
-              <tbody className="divide-y divide-surface-100">
+              <tbody>
                 {expenseLines.map((e) => (
                   <tr key={e.id}>
-                    <td className="px-4 py-2.5"><span className="font-mono text-xs text-surface-500">{e.accountCode}</span> {e.accountName}</td>
-                    <td className="px-4 py-2.5 text-surface-700">{e.description}</td>
-                    <td className="px-4 py-2.5 text-right font-medium"><Kwd value={e.amount} /></td>
+                    <td className="table-td"><span className="font-mono text-xs text-surface-500">{e.accountCode}</span> {e.accountName}</td>
+                    <td className="table-td text-surface-700">{e.description}</td>
+                    <td className="table-td text-right font-medium"><Kwd value={e.amount} /></td>
                   </tr>
                 ))}
               </tbody>

@@ -15,6 +15,7 @@ import {
   quotationService,
   receiptService,
   seriesService,
+  renumberService,
   vendorPaymentService,
   vendorService,
   adjustmentService,
@@ -55,6 +56,7 @@ import type {
   StockAdjustmentInput,
   MaterialIssueInput,
   VoucherKind,
+  RenumberInput,
 } from '@/types/accounts';
 import type { AccountsSettings } from '@/types/accounts';
 
@@ -72,6 +74,7 @@ export const accKeys = {
   jobs: () => [...accKeys.all, 'jobs'] as const,
   series: () => [...accKeys.all, 'series'] as const,
   settings: () => [...accKeys.all, 'settings'] as const,
+  company: () => [...accKeys.all, 'company'] as const,
   quotations: (p?: object) => [...accKeys.all, 'quotations', p] as const,
   quotation: (id: string) => [...accKeys.all, 'quotation', id] as const,
   invoices: (p?: object) => [...accKeys.all, 'invoices', p] as const,
@@ -112,8 +115,9 @@ export const accKeys = {
   dashboard: () => [...accKeys.all, 'dashboard'] as const,
 };
 
-// Accounting data changes with every posting, so always show fresh numbers.
-const fresh = { staleTime: 0 };
+// Accounting data changes with every posting, so always show fresh numbers, including when the user comes back
+// to a tab left open while they posted in another one.
+const fresh = { staleTime: 0, refetchOnWindowFocus: true };
 
 // ── Setup ────────────────────────────────────────────────────────────────────
 export const useChart = () => useQuery({ queryKey: accKeys.chart(), queryFn: () => chartService.list(), ...fresh });
@@ -146,7 +150,13 @@ export const useUpdateSeries = () =>
       seriesService.update(docType, input),
   });
 
+export const useRenumberHistory = (search?: string) =>
+  useQuery({ queryKey: [...accKeys.all, 'renumber-history', search] as const, queryFn: () => renumberService.history(search), ...fresh });
+export const useRenumberPreview = () => useMutation({ mutationFn: (input: RenumberInput) => renumberService.preview(input) });
+export const useRenumber = () => useMutation({ mutationFn: (input: RenumberInput) => renumberService.apply(input) });
+
 export const useAccountsSettings = () => useQuery({ queryKey: accKeys.settings(), queryFn: () => accountsSettingsService.get(), ...fresh });
+export const usePrintCompany = () => useQuery({ queryKey: accKeys.company(), queryFn: () => accountsSettingsService.company() });
 export const useUpdateAccountsSettings = () => useMutation({ mutationFn: (patch: Partial<AccountsSettings>) => accountsSettingsService.update(patch) });
 
 // ── Sales ────────────────────────────────────────────────────────────────────
@@ -292,6 +302,8 @@ export const useAgeing = (p: { side: 'customers' | 'vendors'; asOf: string }) =>
 export const useJobCosting = () => useQuery({ queryKey: accKeys.report('jobs', {}), queryFn: () => reportsService.jobCosting(), ...fresh });
 export const useJobCostingDetail = (jobId: string) =>
   useQuery({ queryKey: accKeys.report('job', { jobId }), queryFn: () => reportsService.jobDetail(jobId), enabled: !!jobId, ...fresh });
+export const useItemActivity = (itemId: string, p: { from: string; to: string }) =>
+  useQuery({ queryKey: accKeys.report('item', { itemId, ...p }), queryFn: () => reportsService.itemActivity(itemId, p), enabled: !!itemId, ...fresh });
 export const useStockReport = (p: { from: string; to: string }) => useQuery({ queryKey: accKeys.report('stock', p), queryFn: () => reportsService.stock(p), ...fresh });
 export const useAnalysis = (p: { side: 'sales' | 'purchases'; by: 'party' | 'item'; from: string; to: string }) =>
   useQuery({ queryKey: accKeys.report('analysis', p), queryFn: () => reportsService.analysis(p), ...fresh });

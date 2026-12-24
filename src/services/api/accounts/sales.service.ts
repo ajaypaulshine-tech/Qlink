@@ -44,6 +44,7 @@ interface ApiAllocation {
   documentId: string;
   documentNumber: string;
   amount: string;
+  narration?: string | null;
 }
 
 type Wire<T extends object, Overrides> = Omit<T, keyof Overrides> & Overrides;
@@ -58,7 +59,7 @@ const toLine = (l: ApiLine): DocLine =>
     estUnitCost: l.estUnitCost == null ? undefined : toFils(l.estUnitCost),
   });
 
-const toAllocation = (a: ApiAllocation): Allocation => ({ ...a, amount: toFils(a.amount) });
+const toAllocation = (a: ApiAllocation): Allocation => ({ ...a, amount: toFils(a.amount), narration: a.narration ?? undefined });
 
 const toBody = (input: SalesDocInput) => ({
   ...input,
@@ -268,7 +269,7 @@ export const receiptService = {
     const body = {
       ...input,
       amount: fromFils(input.amount),
-      allocations: input.allocations.map((a) => ({ documentId: a.documentId, amount: fromFils(a.amount) })),
+      allocations: input.allocations.map((a) => ({ documentId: a.documentId, amount: fromFils(a.amount), narration: a.narration })),
     };
     return toReceipt(await post<ApiReceipt>(`${BASE}/receipts`, body));
   },

@@ -96,34 +96,34 @@ export function JournalVoucherFormPage() {
       <Card>
         <div className="overflow-x-auto scrollbar-thin">
           <table className="w-full text-sm min-w-[900px]">
-            <thead className="bg-surface-50 text-left text-xs font-semibold uppercase tracking-wider text-surface-500">
+            <thead>
               <tr>
-                <th className="px-3 py-2.5 min-w-[240px]">Account</th>
-                <th className="px-3 py-2.5 min-w-[180px]">Line memo</th>
-                <th className="px-3 py-2.5 w-44">Job</th>
-                <th className="px-3 py-2.5 w-36 text-right">Debit</th>
-                <th className="px-3 py-2.5 w-36 text-right">Credit</th>
-                <th className="px-3 py-2.5 w-10" aria-label="Remove" />
+                <th className="table-th px-3 min-w-[240px]">Account</th>
+                <th className="table-th px-3 min-w-[180px]">Line memo</th>
+                <th className="table-th px-3 w-44">Job</th>
+                <th className="table-th px-3 w-36 text-right">Debit</th>
+                <th className="table-th px-3 w-36 text-right">Credit</th>
+                <th className="table-th px-3 w-10" aria-label="Remove" />
               </tr>
             </thead>
-            <tbody className="divide-y divide-surface-100">
+            <tbody>
               {lines.map((l, idx) => (
                 <tr key={l.key}>
-                  <td className="px-3 py-2">
+                  <td className="table-td px-3">
                     <select className="form-input text-sm" value={l.accountId} onChange={(e) => update(l.key, { accountId: e.target.value })} aria-label={`Line ${idx + 1} account`}>
                       <option value="">Select account…</option>
                       {accounts.map((a) => <option key={a.id} value={a.id}>{a.code} · {a.name}</option>)}
                     </select>
                   </td>
-                  <td className="px-3 py-2"><input className="form-input text-sm" maxLength={80} value={l.memo} onChange={(e) => update(l.key, { memo: e.target.value })} aria-label={`Line ${idx + 1} memo`} /></td>
-                  <td className="px-3 py-2">
+                  <td className="table-td px-3"><input className="form-input text-sm" maxLength={80} value={l.memo} onChange={(e) => update(l.key, { memo: e.target.value })} aria-label={`Line ${idx + 1} memo`} /></td>
+                  <td className="table-td px-3">
                     <select className="form-input text-sm" value={l.jobId} onChange={(e) => update(l.key, { jobId: e.target.value })} aria-label={`Line ${idx + 1} job`}>
                       <option value="">No job</option>
                       {jobs.filter((j) => j.status === 'OPEN').map((j) => <option key={j.id} value={j.id}>{j.code}</option>)}
                     </select>
                   </td>
-                  <td className="px-3 py-2"><DecimalInput value={l.debit} onValueChange={(debit) => update(l.key, { debit, credit: debit ? 0 : l.credit })} aria-label={`Line ${idx + 1} debit`} className="text-sm" /></td>
-                  <td className="px-3 py-2"><DecimalInput value={l.credit} onValueChange={(credit) => update(l.key, { credit, debit: credit ? 0 : l.debit })} aria-label={`Line ${idx + 1} credit`} className="text-sm" /></td>
+                  <td className="table-td px-3"><DecimalInput value={l.debit} onValueChange={(debit) => update(l.key, { debit, credit: debit ? 0 : l.credit })} aria-label={`Line ${idx + 1} debit`} className="text-sm" /></td>
+                  <td className="table-td px-3"><DecimalInput value={l.credit} onValueChange={(credit) => update(l.key, { credit, debit: credit ? 0 : l.debit })} aria-label={`Line ${idx + 1} credit`} className="text-sm" /></td>
                   <td className="px-2 py-2">
                     <button type="button" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} disabled={lines.length <= 2}
                       className="p-1.5 rounded-lg text-surface-400 hover:text-danger-600 hover:bg-danger-50 disabled:opacity-30" aria-label={`Remove line ${idx + 1}`}>
@@ -135,11 +135,11 @@ export function JournalVoucherFormPage() {
             </tbody>
             <tfoot className="bg-surface-50 font-semibold">
               <tr>
-                <td colSpan={3} className="px-3 py-2.5 text-right text-surface-600">
+                <td colSpan={3} className="table-td px-3 text-right text-surface-600">
                   {dr === cr ? <span className="text-success-700">Balanced</span> : <span className="text-danger-600">Out by {formatKwd(Math.abs(dr - cr))}</span>}
                 </td>
-                <td className="px-3 py-2.5 text-right"><Kwd value={dr} /></td>
-                <td className="px-3 py-2.5 text-right"><Kwd value={cr} /></td>
+                <td className="table-td px-3 text-right"><Kwd value={dr} /></td>
+                <td className="table-td px-3 text-right"><Kwd value={cr} /></td>
                 <td />
               </tr>
             </tfoot>

@@ -93,27 +93,27 @@ export function CustomerStatementPage() {
         } />
         <div className="overflow-x-auto">
           <table className="w-full text-sm min-w-[720px]">
-            <thead className="bg-surface-50 text-left text-xs font-semibold uppercase tracking-wider text-surface-500">
-              <tr><th className="px-4 py-2.5">Date</th><th className="px-4 py-2.5">Number</th><th className="px-4 py-2.5">Details</th><th className="px-4 py-2.5 text-right">Debit</th><th className="px-4 py-2.5 text-right">Credit</th><th className="px-4 py-2.5 text-right">Balance</th></tr>
+            <thead>
+              <tr><th className="table-th">Date</th><th className="table-th">Number</th><th className="table-th">Details</th><th className="table-th text-right">Debit</th><th className="table-th text-right">Credit</th><th className="table-th text-right">Balance</th></tr>
             </thead>
-            <tbody className="divide-y divide-surface-100">
-              <tr className="bg-surface-50/50"><td className="px-4 py-2" colSpan={5}>{statement.start ? 'Brought forward' : `Opening balance on ${formatDate(from)}`}</td><td className="px-4 py-2 text-right font-medium"><Kwd value={broughtForward} /></td></tr>
+            <tbody>
+              <tr className="bg-surface-50/50"><td className="table-td" colSpan={5}>{statement.start ? 'Brought forward' : `Opening balance on ${formatDate(from)}`}</td><td className="table-td text-right font-medium"><Kwd value={broughtForward} /></td></tr>
               {ledger.isLoading && <TableRowsSkeleton columns={6} />}
               {statement.pageRows.map((r, i) => {
                 const to2 = sourcePath(r.docType, r.sourceId);
                 return (
                   <tr key={`${r.sourceId}-${i}`} className={to2 ? 'cursor-pointer hover:bg-surface-50' : ''} onClick={() => to2 && navigate(to2)}>
-                    <td className="px-4 py-2">{formatDate(r.date)}</td>
-                    <td className="px-4 py-2 font-medium">{r.number}</td>
-                    <td className="px-4 py-2 text-surface-600">{r.narration}</td>
-                    <td className="px-4 py-2 text-right"><Kwd value={r.debit} muted /></td>
-                    <td className="px-4 py-2 text-right"><Kwd value={r.credit} muted /></td>
-                    <td className="px-4 py-2 text-right font-medium"><Kwd value={r.balance} /></td>
+                    <td className="table-td">{formatDate(r.date)}</td>
+                    <td className="table-td font-medium">{r.number}</td>
+                    <td className="table-td text-surface-600">{r.narration}</td>
+                    <td className="table-td text-right"><Kwd value={r.debit} muted /></td>
+                    <td className="table-td text-right"><Kwd value={r.credit} muted /></td>
+                    <td className="table-td text-right font-medium"><Kwd value={r.balance} /></td>
                   </tr>
                 );
               })}
             </tbody>
-            <tfoot><tr className="bg-surface-50 font-semibold"><td className="px-4 py-2.5" colSpan={5}>Closing balance on {formatDate(to)}</td><td className="px-4 py-2.5 text-right"><Kwd value={ledger.data?.closing ?? 0} code /></td></tr></tfoot>
+            <tfoot><tr className="bg-surface-50 font-semibold"><td className="table-td" colSpan={5}>Closing balance on {formatDate(to)}</td><td className="table-td text-right"><Kwd value={ledger.data?.closing ?? 0} code /></td></tr></tfoot>
           </table>
         </div>
         {!ledger.isLoading && <Pagination {...statement.pagination} />}
