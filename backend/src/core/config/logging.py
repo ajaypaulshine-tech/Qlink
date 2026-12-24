@@ -106,13 +106,15 @@ def setup_logging() -> None:
 
         logger.remove()
         logger.configure(patcher=_patch_identity)
-        logger.add(sys.stderr, level=settings.log_level, format=LOGGING.CONSOLE_FORMAT)
+        # diagnose=False on every sink: it prints variable values inside tracebacks, passwords included (R06).
+        logger.add(sys.stderr, level=settings.log_level, format=LOGGING.CONSOLE_FORMAT, diagnose=False)
 
         common: dict[str, Any] = dict(
             format=LOGGING.FILE_FORMAT,
             retention=settings.log_retention,
             compression=LOGGING.COMPRESSION,
             enqueue=True,
+            diagnose=False,
         )
         logger.add(
             log_dir / LOGGING.APPLICATION_LOG.format(prefix=prefix),
