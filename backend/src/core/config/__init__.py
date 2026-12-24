@@ -68,6 +68,8 @@ class Settings(BaseSettings):
     log_dir: str = CONFIG.LOG_DIR
     #: Where uploaded files (logos) are stored; served read-only under /uploads.
     upload_dir: str = CONFIG.UPLOAD_DIR
+    #: Folder of the built frontend, relative to the backend folder.
+    static_dir: str = CONFIG.STATIC_DIR
     #: TTF with Arabic glyphs for PDFs; empty = look in the usual system locations (src/core/lib/arabic.py).
     arabic_font_path: str = CONFIG.ARABIC_FONT_PATH
     log_level: str = CONFIG.LOG_LEVEL

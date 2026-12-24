@@ -1,0 +1,23 @@
+# Used by the root Dockerfile. Secrets and local state never enter the image.
+**/.env
+**/.env.*
+**/*.local
+**/oracle-wallet
+**/Wallet_*.zip
+**/*.pem
+**/*.key
+**/oci-config
+**/.oci
+**/certs
+**/node_modules
+**/dist
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+**/logs
+**/temp
+**/uploads
+backend/tests
+.git
+.claude

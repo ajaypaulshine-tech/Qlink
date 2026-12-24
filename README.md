@@ -78,6 +78,30 @@ uv run python main.py   # http://localhost:8000/docs
 
 ---
 
+## Deploying to Cloud Run
+
+The root `Dockerfile` builds one image: the backend, serving the built frontend. Oracle is the only database.
+
+Set these on the Cloud Run service (keep the secret ones in Secret Manager):
+
+| Variable | Value |
+|---|---|
+| `APP_ENV` | `prod` |
+| `ORACLE_USER`, `ORACLE_PASSWORD`, `ORACLE_WALLET_PASSWORD` | database sign-in and wallet password |
+| `ORACLE_DSN` | the whole `(description=...)` text of the `_tp` entry in the wallet's `tnsnames.ora` |
+| `ORACLE_WALLET_DIR` | `/wallet` |
+| `JWT_SECRET` | a long random string |
+| `REDIS_URL` | your Redis |
+| `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` | the first Super Admin |
+| `LLM_PROVIDER`, `LLM_MODEL`, `LLM_API_KEYS`, `EMBEDDING_ENABLED=false` | Arabic item-name suggestions |
+
+Mount the wallet's `ewallet.pem` from Secret Manager at `/wallet/ewallet.pem`; no other wallet file is needed.
+Create the tables once from your machine: `cd backend && uv run python -m src.db.oracle.apply_ddl`.
+
+Uploaded logos are written to the container's disk, which Cloud Run discards when it restarts.
+
+---
+
 ## First Sign-in
 
 There are no built-in accounts. On its first start the backend creates one Super Admin from `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` in `backend/.env` (only when no Super Admin exists yet). Sign in with it, then create companies, their Admin users, and everything else from the app.

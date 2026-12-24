@@ -35,3 +35,6 @@ dump.rdb
 # Oracle wallet (database credentials)
 oracle-wallet/
 Wallet_*.zip
+
+# The built frontend (the root Dockerfile puts it here)
+static/

@@ -31,8 +31,8 @@ from loguru import logger  # noqa: E402
 from src.app.api.auth.service import bootstrap_super_admin  # noqa: E402
 from src.app.api.health.routes import router as health_router  # noqa: E402
 from src.app.api.router import api_router  # noqa: E402
-from src.core.artifacts.constants.default import APP, BRANDING, DB, LOG_CONTEXT, TEXT, VAULT  # noqa: E402
-from src.core.config import SETTING_SOURCES, get_settings  # noqa: E402
+from src.core.artifacts.constants.default import APP, BRANDING, DB, LOG_CONTEXT, SPA, TEXT, VAULT  # noqa: E402
+from src.core.config import PROJECT_ROOT, SETTING_SOURCES, get_settings  # noqa: E402
 from src.core.config.logging import setup_logging  # noqa: E402
 from src.core.exceptions import register_exception_handlers  # noqa: E402
 from src.core.lib import redis, storage  # noqa: E402
@@ -44,6 +44,7 @@ from src.core.lib.cognitive import (  # noqa: E402
     stop_usage_writer,
 )
 from src.core.lib.oci_vault import vault_status  # noqa: E402
+from src.core.lib.spa import SpaFiles  # noqa: E402
 from src.core.middleware.request_context import RequestContextMiddleware  # noqa: E402
 from src.core.utils.metering import Meter  # noqa: E402
 
@@ -172,6 +173,9 @@ def create_app() -> FastAPI:
         # Uploaded logos: public, read-only, random file names (src/core/lib/storage.py).
         app.mount(BRANDING.URL_PREFIX, StaticFiles(directory=storage.upload_root()), name=BRANDING.TAG)
         app.include_router(api_router, prefix=settings.api_prefix)
+        static = PROJECT_ROOT / settings.static_dir
+        if static.is_dir():  # mounted last: every route above wins over it
+            app.mount(SPA.MOUNT_PATH, SpaFiles(str(static), settings.api_prefix), name=SPA.NAME)
         return app
     except Exception as exc:
         m.error(exc)

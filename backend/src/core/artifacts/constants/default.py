@@ -132,6 +132,8 @@ class CONFIG:
     # ── Defaults: logging ───────────────────────────────────────────────────
     LOG_DIR: Final = "logs"
     UPLOAD_DIR: Final = "uploads"
+    #: The built frontend; served only when the folder exists (the root Dockerfile puts it there).
+    STATIC_DIR: Final = "static"
     ARABIC_FONT_PATH: Final = ""
     LOG_LEVEL: Final = "INFO"
     LOG_RETENTION: Final = "30 days"
@@ -606,6 +608,19 @@ class DDL:
     METER_MAIN: Final = "ddl.main"
     METER_APPLY: Final = "ddl.apply"
     METER_DROP: Final = "ddl.drop"
+
+
+class SPA:
+    """`src/core/lib/spa.py` -- the built React app."""
+
+    MOUNT_PATH: Final = "/"
+    NAME: Final = "web"
+    INDEX: Final = "index.html"
+    ASSETS: Final = "assets/"
+    SLASH: Final = "/"
+    SCOPE_PATH: Final = "path"
+    NOT_FOUND: Final = 404
+    METER_SERVE: Final = "spa.serve"
 
 
 class TOKEN_USAGE:
