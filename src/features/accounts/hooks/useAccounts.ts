@@ -10,6 +10,7 @@ import {
   invoiceService,
   itemService,
   jobService,
+  vehicleService,
   ledgerService,
   purchaseReturnService,
   quotationService,
@@ -40,6 +41,7 @@ import type {
   DeliveryNoteInput,
   ItemKind,
   Job,
+  VehicleInput,
   NumberSeries,
   PurchaseBillInput,
   PurchaseOrderInput,
@@ -72,6 +74,8 @@ export const accKeys = {
   customer: (id: string) => [...accKeys.all, 'customer', id] as const,
   items: (p?: object) => [...accKeys.all, 'items', p] as const,
   jobs: () => [...accKeys.all, 'jobs'] as const,
+  vehicles: () => [...accKeys.all, 'vehicles'] as const,
+  employees: () => [...accKeys.all, 'employees'] as const,
   series: () => [...accKeys.all, 'series'] as const,
   settings: () => [...accKeys.all, 'settings'] as const,
   company: () => [...accKeys.all, 'company'] as const,
@@ -139,6 +143,9 @@ export const useItems = (p?: { search?: string; kind?: ItemKind; status?: string
 export const useSaveItem = () =>
   useMutation({ mutationFn: ({ id, input }: { id?: string; input: ItemInput }) => (id ? itemService.update(id, input) : itemService.create(input)) });
 
+export const useVehicles = () => useQuery({ queryKey: accKeys.vehicles(), queryFn: () => vehicleService.list(), ...fresh });
+export const useSaveVehicle = () => useMutation({ mutationFn: (input: VehicleInput) => vehicleService.save(input) });
+export const useAccountsEmployees = () => useQuery({ queryKey: accKeys.employees(), queryFn: () => vehicleService.employees(), ...fresh });
 export const useJobs = () => useQuery({ queryKey: accKeys.jobs(), queryFn: () => jobService.list(), ...fresh });
 export const useSaveJob = () =>
   useMutation({ mutationFn: (input: { id?: string; code: string; name: string; customerId?: string; status: Job['status'] }) => jobService.save(input) });
@@ -304,6 +311,8 @@ export const useJobCostingDetail = (jobId: string) =>
   useQuery({ queryKey: accKeys.report('job', { jobId }), queryFn: () => reportsService.jobDetail(jobId), enabled: !!jobId, ...fresh });
 export const useItemActivity = (itemId: string, p: { from: string; to: string }) =>
   useQuery({ queryKey: accKeys.report('item', { itemId, ...p }), queryFn: () => reportsService.itemActivity(itemId, p), enabled: !!itemId, ...fresh });
+export const useExpenseTags = (p: { from: string; to: string }) =>
+  useQuery({ queryKey: accKeys.report('expense-tags', p), queryFn: () => reportsService.expenseTags(p), ...fresh });
 export const useStockReport = (p: { from: string; to: string }) => useQuery({ queryKey: accKeys.report('stock', p), queryFn: () => reportsService.stock(p), ...fresh });
 export const useAnalysis = (p: { side: 'sales' | 'purchases'; by: 'party' | 'item'; from: string; to: string }) =>
   useQuery({ queryKey: accKeys.report('analysis', p), queryFn: () => reportsService.analysis(p), ...fresh });

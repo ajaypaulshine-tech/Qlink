@@ -112,6 +112,27 @@ class JobCostingRowOut(ApiModel):
     profit: Decimal
 
 
+class ExpenseTagLineOut(ApiModel):
+    """One expense line tagged to an employee and / or a vehicle. `amount` is debit minus credit, so a refund
+    credited back to the expense is negative."""
+
+    date: dt.date
+    number: str
+    doc_type: str
+    source_id: str
+    account_id: str
+    account_code: str
+    account_name: str
+    employee_id: str | None = None
+    employee_code: str | None = None
+    employee_name: str | None = None
+    vehicle_id: str | None = None
+    vehicle_code: str | None = None
+    vehicle_name: str | None = None
+    detail: str | None = None
+    amount: Decimal
+
+
 class JobLineOut(ApiModel):
     """One revenue or cost line of a job. `category`: REVENUE | MATERIALS (cost of goods invoiced) |
     ISSUED (accessories issued from the store) | OTHER (bills, expenses, journals)."""

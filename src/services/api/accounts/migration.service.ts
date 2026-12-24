@@ -6,8 +6,8 @@ import type { ImportCheck, ImportKind, ImportRow } from '@/types/accounts';
 
 const BASE = '/accounts/import';
 
-const MONEY_FIELDS = new Set(['purchasePrice', 'sellingPrice', 'openingRate', 'amount', 'debit', 'credit']);
-const QTY_FIELDS = new Set(['openingQty']);
+const MONEY_FIELDS = new Set(['purchasePrice', 'sellingPrice', 'openingRate', 'amount', 'debit', 'credit', 'rate', 'openingBalance']);
+const QTY_FIELDS = new Set(['openingQty', 'qty']);
 
 /** Frontend rows hold integer fils / thousandths; the API takes decimal strings. */
 function toBody(rows: ImportRow[]) {

@@ -330,6 +330,23 @@ async def job_detail(books: Books, job_id: str) -> s.JobDetailOut:
         m.done()
 
 
+async def expense_tags(books: Books, date_from: dt.date, date_to: dt.date) -> list[s.ExpenseTagLineOut]:
+    """Expense lines tagged to an employee or a vehicle in the period; the page groups them either way."""
+    m = Meter(ACC_REPORTS.METER_EXPENSE_TAGS)
+    try:
+        return await db.fetch_all_as(
+            s.ExpenseTagLineOut,
+            ACC_REPORTS.SQL_EXPENSE_TAGS,
+            dict(company_id=books.company_id, date_from=date_from, date_to=date_to),
+            name=ACC_REPORTS.METER_EXPENSE_TAGS_SQL,
+        )
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()
+
+
 # ── Dashboard ────────────────────────────────────────────────────────────────
 
 

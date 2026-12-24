@@ -36,6 +36,8 @@ class JournalLineIn(ApiModel):
     debit: Decimal = Field(default=ZERO_AMOUNT, max_digits=ACC_BANKING.MAX_DIGITS, decimal_places=ACC_BANKING.PLACES)
     credit: Decimal = Field(default=ZERO_AMOUNT, max_digits=ACC_BANKING.MAX_DIGITS, decimal_places=ACC_BANKING.PLACES)
     job_id: str | None = None
+    employee_id: str | None = None
+    vehicle_id: str | None = None
     memo: str | None = Field(default=None, max_length=ACC_BANKING.NARRATION_MAX)
 
 
@@ -46,6 +48,8 @@ class JournalLineOut(ApiModel):
     customer_id: str | None = None
     vendor_id: str | None = None
     job_id: str | None = None
+    employee_id: str | None = None
+    vehicle_id: str | None = None
     memo: str | None = None
 
 
@@ -74,6 +78,9 @@ class MoneyInOutIn(ApiModel):
     narration: str = Field(max_length=ACC_BANKING.NARRATION_MAX)
     reference: str | None = Field(default=None, max_length=ACC_BANKING.REF_MAX)
     job_id: str | None = None
+    #: Who and which vehicle the money was for (travel, fuel, maintenance). Tags the non-cash line.
+    employee_id: str | None = None
+    vehicle_id: str | None = None
 
 
 class CancelIn(ApiModel):

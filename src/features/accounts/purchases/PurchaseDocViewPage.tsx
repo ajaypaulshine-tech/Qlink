@@ -87,7 +87,7 @@ export function PurchaseDocViewPage({ kind }: { kind: PurchaseDocKind }) {
           )}
           {canManage && bill?.status === 'POSTED' && (
             <>
-              {bill.lines.length > 0 && (
+              {bill.lines.length > 0 && !bill.opening && (
                 <Button variant="outline" size="sm" leftIcon={<Undo2 className="h-4 w-4" />} onClick={() => navigate(`${ACC}/purchases/returns/new?bill=${bill.id}`)}>Return to vendor</Button>
               )}
               {bill.balance > 0 && (

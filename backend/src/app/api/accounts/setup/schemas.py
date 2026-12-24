@@ -11,14 +11,17 @@ from src.core.artifacts.constants.default import (
     ACC_SETUP,
     ACCOUNTS,
     LIMITS,
+    STATE,
     TEXT,
     AccountTypeName,
     ActiveStateName,
     ItemKindName,
     JobStateName,
+    VehicleStateName,
 )
 from src.db.models._base import ApiModel
-from src.db.models.accounts import AccAccount, AccCustomer, AccItem, AccJob, AccVendor
+from src.db.models.accounts import AccAccount, AccCustomer, AccItem, AccJob, AccVehicle, AccVendor
+from src.db.models.attendance import Employee
 from src.db.models.company import Company
 
 
@@ -199,6 +202,49 @@ class JobOut(ApiModel):
             customer_id=row.customer_id,
             status=row.status,
             created_at=row.creation_date,
+        )
+
+
+class VehicleIn(ApiModel):
+    code: str = Field(min_length=1, max_length=ACC_SETUP.CODE_MAX)
+    name: str = Field(min_length=1, max_length=LIMITS.NAME_MAX)
+    employee_id: str | None = None
+    status: VehicleStateName = STATE.ACTIVE
+
+
+class VehicleOut(ApiModel):
+    id: str
+    code: str
+    name: str
+    employee_id: str | None = None
+    status: str
+    created_at: dt.datetime | None = None
+
+    @classmethod
+    def of(cls, row: AccVehicle) -> Self:
+        return cls(
+            id=row.id,
+            code=row.code,
+            name=row.name,
+            employee_id=row.employee_id,
+            status=row.status,
+            created_at=row.creation_date,
+        )
+
+
+class EmployeeOut(ApiModel):
+    """An employee as the expense pickers and reports show them."""
+
+    id: str
+    code: str
+    name: str
+    designation: str | None = None
+    status: str
+
+    @classmethod
+    def of(cls, row: Employee) -> Self:
+        return cls(
+            id=row.id, code=row.employee_code, name=row.full_name, designation=row.designation, status=row.status
         )
 
 

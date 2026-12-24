@@ -17,6 +17,9 @@ class ImportRowIn(ApiModel):
     phone: Any = None
     email: Any = None
     payment_terms_days: Any = None
+    address: Any = None
+    registration_no: Any = None
+    opening_balance: Any = None
     name_en: Any = None
     name_ar: Any = None
     kind: Any = None
@@ -31,6 +34,9 @@ class ImportRowIn(ApiModel):
     due_date: Any = None
     amount: Any = None
     reference: Any = None
+    item_code: Any = None
+    qty: Any = None
+    rate: Any = None
     debit: Any = None
     credit: Any = None
 

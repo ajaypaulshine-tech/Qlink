@@ -14,6 +14,7 @@ import { useChart, useJobs, useJournalVoucher, useVouchers } from '../hooks/useA
 import { DecimalInput, DocStatus, Kwd } from '../components/Money';
 import { ACC } from '../components/shared';
 import { newLineKey } from '../components/lines';
+import { ExpenseTagFields } from '../components/ExpenseTagFields';
 
 /** Journal vouchers (shown as a tab on the Accounting page). */
 export function JournalVoucherList() {
@@ -32,8 +33,8 @@ export function JournalVoucherList() {
     emptyState={{ title: 'No journal vouchers yet', description: 'Use a journal for accruals, depreciation, corrections and other entries that are not a document.' }} />;
 }
 
-interface JLine { key: string; accountId: string; debit: Fils; credit: Fils; memo: string; jobId: string }
-const blank = (): JLine => ({ key: newLineKey(), accountId: '', debit: 0, credit: 0, memo: '', jobId: '' });
+interface JLine { key: string; accountId: string; debit: Fils; credit: Fils; memo: string; jobId: string; employeeId: string; vehicleId: string }
+const blank = (): JLine => ({ key: newLineKey(), accountId: '', debit: 0, credit: 0, memo: '', jobId: '', employeeId: '', vehicleId: '' });
 
 /** Enter a balanced journal voucher. Receivables, payables and inventory move only through their documents. */
 export function JournalVoucherFormPage() {
@@ -52,6 +53,8 @@ export function JournalVoucherFormPage() {
     () => chart.filter((a) => !a.isGroup && a.status === 'ACTIVE' && !['RECEIVABLES', 'PAYABLES', 'INVENTORY'].includes(a.systemKey ?? '')).sort((a, b) => a.code.localeCompare(b.code)),
     [chart]
   );
+  // Employee and vehicle tags feed the expense report, so only expense lines take them.
+  const isExpense = (accountId: string) => chart.find((a) => a.id === accountId)?.type === 'EXPENSE';
   const update = (key: string, patch: Partial<JLine>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   const dr = sumFils(lines.map((l) => l.debit));
   const cr = sumFils(lines.map((l) => l.credit));
@@ -71,7 +74,8 @@ export function JournalVoucherFormPage() {
     try {
       const v = await save.mutateAsync({
         date, narration: narration.trim(), reference: reference.trim() || undefined,
-        lines: used.map((l) => ({ accountId: l.accountId, debit: l.debit, credit: l.credit, memo: l.memo, jobId: l.jobId || undefined })),
+        lines: used.map((l) => ({ accountId: l.accountId, debit: l.debit, credit: l.credit, memo: l.memo, jobId: l.jobId || undefined,
+          ...(isExpense(l.accountId) ? { employeeId: l.employeeId || undefined, vehicleId: l.vehicleId || undefined } : {}) })),
       });
       toast.success(`Journal ${v.number} posted`);
       navigate(`${ACC}/accounting/vouchers/${v.id}`, { replace: true });
@@ -95,12 +99,13 @@ export function JournalVoucherFormPage() {
       </Card>
       <Card>
         <div className="overflow-x-auto scrollbar-thin">
-          <table className="w-full text-sm min-w-[900px]">
+          <table className="w-full text-sm min-w-[1160px]">
             <thead>
               <tr>
                 <th className="table-th px-3 min-w-[240px]">Account</th>
                 <th className="table-th px-3 min-w-[180px]">Line memo</th>
                 <th className="table-th px-3 w-44">Job</th>
+                <th className="table-th px-3 w-72" title="For travel, fuel and maintenance reports">Employee / vehicle</th>
                 <th className="table-th px-3 w-36 text-right">Debit</th>
                 <th className="table-th px-3 w-36 text-right">Credit</th>
                 <th className="table-th px-3 w-10" aria-label="Remove" />
@@ -122,6 +127,11 @@ export function JournalVoucherFormPage() {
                       {jobs.filter((j) => j.status === 'OPEN').map((j) => <option key={j.id} value={j.id}>{j.code}</option>)}
                     </select>
                   </td>
+                  <td className="table-td px-3">
+                    {isExpense(l.accountId)
+                      ? <ExpenseTagFields compact label={`Line ${idx + 1}`} value={{ employeeId: l.employeeId, vehicleId: l.vehicleId }} onChange={(t) => update(l.key, t)} />
+                      : <span className="text-xs text-surface-400">Expense lines only</span>}
+                  </td>
                   <td className="table-td px-3"><DecimalInput value={l.debit} onValueChange={(debit) => update(l.key, { debit, credit: debit ? 0 : l.credit })} aria-label={`Line ${idx + 1} debit`} className="text-sm" /></td>
                   <td className="table-td px-3"><DecimalInput value={l.credit} onValueChange={(credit) => update(l.key, { credit, debit: credit ? 0 : l.debit })} aria-label={`Line ${idx + 1} credit`} className="text-sm" /></td>
                   <td className="px-2 py-2">
@@ -135,7 +145,7 @@ export function JournalVoucherFormPage() {
             </tbody>
             <tfoot className="bg-surface-50 font-semibold">
               <tr>
-                <td colSpan={3} className="table-td px-3 text-right text-surface-600">
+                <td colSpan={4} className="table-td px-3 text-right text-surface-600">
                   {dr === cr ? <span className="text-success-700">Balanced</span> : <span className="text-danger-600">Out by {formatKwd(Math.abs(dr - cr))}</span>}
                 </td>
                 <td className="table-td px-3 text-right"><Kwd value={dr} /></td>

@@ -160,6 +160,34 @@ export interface Job {
   createdAt: string;
 }
 
+/** A company vehicle that fuel, travel and maintenance expenses are tagged to. `code` is the plate number. */
+export interface Vehicle {
+  id: string;
+  code: string;
+  name: string;
+  /** Usual driver: filled in when the vehicle is picked on an expense. */
+  employeeId?: string;
+  status: 'ACTIVE' | 'INACTIVE';
+  createdAt: string;
+}
+
+export interface VehicleInput {
+  id?: string;
+  code: string;
+  name: string;
+  employeeId?: string;
+  status: Vehicle['status'];
+}
+
+/** An employee as the Accounts expense pickers show them. */
+export interface AccountsEmployee {
+  id: string;
+  code: string;
+  name: string;
+  designation?: string;
+  status: 'ACTIVE' | 'INACTIVE';
+}
+
 // ── Ledger ───────────────────────────────────────────────────────────────────
 
 export interface JournalLine {
@@ -169,6 +197,8 @@ export interface JournalLine {
   customerId?: string;
   vendorId?: string;
   jobId?: string;
+  employeeId?: string;
+  vehicleId?: string;
   memo?: string;
 }
 
@@ -466,7 +496,7 @@ export interface JournalVoucherInput {
   date: string;
   narration: string;
   reference?: string;
-  lines: Array<{ accountId: string; debit: Fils; credit: Fils; jobId?: string; memo?: string }>;
+  lines: Array<{ accountId: string; debit: Fils; credit: Fils; jobId?: string; employeeId?: string; vehicleId?: string; memo?: string }>;
 }
 
 export interface ContraInput {
@@ -489,6 +519,9 @@ export interface MoneyInOutInput {
   narration: string;
   reference?: string;
   jobId?: string;
+  /** Who and which vehicle the money was for (travel, fuel, maintenance). */
+  employeeId?: string;
+  vehicleId?: string;
 }
 
 export interface StockAdjustmentInput {
@@ -826,6 +859,25 @@ export interface JobCostingRow {
   profit: Fils;
 }
 
+/** One expense line tagged to an employee and / or a vehicle. A refund back to the expense is negative. */
+export interface ExpenseTagLine {
+  date: string;
+  number: string;
+  docType: string;
+  sourceId: string;
+  accountId: string;
+  accountCode: string;
+  accountName: string;
+  employeeId?: string;
+  employeeCode?: string;
+  employeeName?: string;
+  vehicleId?: string;
+  vehicleCode?: string;
+  vehicleName?: string;
+  detail?: string;
+  amount: Fils;
+}
+
 export type JobLineCategory = 'REVENUE' | 'MATERIALS' | 'ISSUED' | 'OTHER';
 
 export interface JobCostingLine {
@@ -918,11 +970,18 @@ export interface AccountsDashboard {
 
 export type ImportKind = 'customers' | 'vendors' | 'items' | 'open-invoices' | 'open-bills' | 'account-balances';
 
-export interface PartyRow { code: string; name: string; contactPerson?: string; phone?: string; email?: string; paymentTermsDays: number }
+export interface PartyRow {
+  code: string; name: string; contactPerson?: string; phone?: string; email?: string; paymentTermsDays: number;
+  address?: string; registrationNo?: string; openingBalance: Fils;
+}
 
 export interface ItemRow { code: string; nameEn: string; nameAr: string; kind: ItemKind; uom: string; purchasePrice: Fils; sellingPrice: Fils; openingQty: Qty; openingRate: Fils }
 
-export interface OpenDocRow { partyCode: string; number: string; date: string; dueDate: string; amount: Fils; reference?: string }
+/** An open invoice or bill. Invoices may also carry one item line per row; rows sharing a number are one invoice. */
+export interface OpenDocRow {
+  partyCode: string; number: string; date: string; dueDate: string; amount?: Fils; reference?: string;
+  itemCode?: string; qty?: Qty; rate?: Fils;
+}
 
 export interface BalanceRow { code: string; debit: Fils; credit: Fils }
 

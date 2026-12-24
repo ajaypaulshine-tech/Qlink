@@ -171,6 +171,18 @@ async def job_detail(job_id: str, books: ReportBooks) -> s.JobDetailOut:
         m.done()
 
 
+@router.get(ACC_REPORTS.EXPENSE_TAGS_PATH)
+async def expense_tags(books: ReportBooks, date_from: DateFrom, date_to: DateTo) -> list[s.ExpenseTagLineOut]:
+    m = Meter(ACC_REPORTS.METER_ROUTE_EXPENSE_TAGS)
+    try:
+        return await service.expense_tags(books, date_from, date_to)
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()
+
+
 @router.get(ACC_REPORTS.ITEM_ACTIVITY_PATH)
 async def item_activity(item_id: str, books: ReportBooks, date_from: DateFrom, date_to: DateTo) -> s.ItemActivityOut:
     m = Meter(ACC_REPORTS.METER_ROUTE_ITEM_ACTIVITY)

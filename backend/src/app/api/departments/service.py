@@ -52,7 +52,7 @@ async def get_department(caller: Caller, department_id: str) -> Department:
 async def create_department(caller: Caller, body: DepartmentIn) -> Department:
     m = Meter(DEPARTMENTS.METER_CREATE)
     try:
-        await modules.assert_feature(caller, MODULES.TIME)
+        await modules.assert_any_feature(caller, MODULES.ORGANISATION)
         check_status(body.status)
         company_id = await setup.company_for(caller, body.company_id)
         await tenancy.assert_unique(
@@ -90,7 +90,7 @@ async def create_department(caller: Caller, body: DepartmentIn) -> Department:
 async def update_department(caller: Caller, department_id: str, body: DepartmentPatch) -> Department:
     m = Meter(DEPARTMENTS.METER_UPDATE)
     try:
-        await modules.assert_feature(caller, MODULES.TIME)
+        await modules.assert_any_feature(caller, MODULES.ORGANISATION)
         row = await get_department(caller, department_id)
         values = body.model_dump(exclude_unset=True, exclude_none=True)
         if COL.STATUS in values:
@@ -130,7 +130,7 @@ async def update_department(caller: Caller, department_id: str, body: Department
 async def set_status(caller: Caller, department_id: str, status: str) -> Department:
     m = Meter(DEPARTMENTS.METER_SET_STATUS)
     try:
-        await modules.assert_feature(caller, MODULES.TIME)
+        await modules.assert_any_feature(caller, MODULES.ORGANISATION)
         check_status(status)
         row = await get_department(caller, department_id)
         if row.status != status:
@@ -158,7 +158,7 @@ async def set_status(caller: Caller, department_id: str, status: str) -> Departm
 async def delete_department(caller: Caller, department_id: str) -> None:
     m = Meter(DEPARTMENTS.METER_DELETE)
     try:
-        await modules.assert_feature(caller, MODULES.TIME)
+        await modules.assert_any_feature(caller, MODULES.ORGANISATION)
         row = await get_department(caller, department_id)
         members = await query.count(Employee, [query.eq(COL.DEPARTMENT_ID, department_id)])
         if members:

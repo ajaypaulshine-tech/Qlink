@@ -314,6 +314,7 @@ class IDS:
     ACC_VENDOR_PREFIX: Final = "ven"
     ACC_ITEM_PREFIX: Final = "itm"
     ACC_JOB_PREFIX: Final = "job"
+    ACC_VEHICLE_PREFIX: Final = "veh"
     ACC_ENTRY_PREFIX: Final = "jen"
     ACC_ENTRY_LINE_PREFIX: Final = "jln"
     ACC_MOVEMENT_PREFIX: Final = "mov"
@@ -746,6 +747,7 @@ ItemKindName = Literal["STOCK", "SERVICE"]
 #: ACC_REPORTS.LAYOUT_VERTICAL / LAYOUT_HORIZONTAL.
 PnlLayoutName = Literal["vertical", "horizontal"]
 JobStateName = Literal["OPEN", "CLOSED"]
+VehicleStateName = Literal["ACTIVE", "INACTIVE"]
 
 
 class DOCINTELLIGENCE:
@@ -1117,6 +1119,8 @@ class TENANCY:
     MSG_FEATURE_DISABLED: Final = "{feature} is not enabled for your organisation. Contact your administrator."
     MSG_NO_COMPANY: Final = "Select a company"
     LABEL_FEATURE_FALLBACK: Final = "This feature"
+    LABEL_JOIN_OR: Final = " or "
+    METER_ASSERT_ANY_FEATURE: Final = "tenancy.assert_any_feature"
     METER_ASSERT_FEATURE: Final = "tenancy.assert_feature"
     METER_FEATURE_ENABLED: Final = "tenancy.feature_enabled"
     METER_ASSERT_UNIQUE: Final = "tenancy.assert_unique"
@@ -1195,6 +1199,9 @@ class MODULES:
             ACCOUNTS_REPORTS,
         ),
     }
+    #: Employees and departments are organisation data that both modules use (Accounts tags expenses to employees),
+    #: so either one being on is enough to manage them.
+    ORGANISATION: Final = (TIME, ACCOUNTS)
     #: Display names for the FEATURE_DISABLED message.
     LABELS: Final = {
         TIME: "Time Management",
@@ -1229,6 +1236,7 @@ class ACC_TABLES:
     VENDOR: Final = "ACC_VENDOR"
     ITEM: Final = "ACC_ITEM"
     JOB: Final = "ACC_JOB"
+    VEHICLE: Final = "ACC_VEHICLE"
     JOURNAL_ENTRY: Final = "ACC_JOURNAL_ENTRY"
     JOURNAL_LINE: Final = "ACC_JOURNAL_LINE"
     STOCK_MOVEMENT: Final = "ACC_STOCK_MOVEMENT"
@@ -1461,12 +1469,20 @@ class ACCOUNTS:
     MSG_LINE_RATE: Final = "Line {n}: rate cannot be negative"
     MSG_JOB_NOT_FOUND: Final = "Job not found"
     MSG_JOB_CLOSED: Final = "Job {code} is closed"
+    MSG_TAG_EMPLOYEE: Final = "{label}: employee not found"
+    MSG_TAG_VEHICLE: Final = "{label}: vehicle not found"
+    MSG_TAG_VEHICLE_INACTIVE: Final = "{label}: vehicle {code} is inactive"
+    MSG_TAG_NOT_EXPENSE: Final = (
+        "{label}: {name} is not an expense account, so it cannot be tagged to an employee or vehicle"
+    )
+    LABEL_EXPENSE: Final = "Expense"
     MSG_NOT_PERMITTED: Final = "You do not have permission to do this"
 
     # Metering
     METER_NEXT_NUMBER: Final = "accounts.next_number"
     METER_POST: Final = "accounts.post"
     METER_REVERSE: Final = "accounts.reverse"
+    METER_EXPENSE_TAGS: Final = "accounts.expense_tags"
     METER_STOCK_IN: Final = "accounts.stock_in"
     METER_STOCK_OUT: Final = "accounts.stock_out"
     METER_STOCK_OUT_AT_COST: Final = "accounts.stock_out_at_cost"
@@ -1526,6 +1542,10 @@ class ACC_SETUP:
     ITEMS_TRANSLATE_PATH: Final = "/items/translate"
     JOBS_PATH: Final = "/jobs"
     JOB_PATH: Final = "/jobs/{job_id}"
+    VEHICLES_PATH: Final = "/vehicles"
+    VEHICLE_PATH: Final = "/vehicles/{vehicle_id}"
+    #: Employees of the books' company, for the employee picker on expenses (Accountants cannot read /employees).
+    EMPLOYEES_PATH: Final = "/employees"
     SERIES_PATH: Final = "/series"
     SERIES_ITEM_PATH: Final = "/series/{doc_type}"
     SETTINGS_PATH: Final = "/settings"
@@ -1602,11 +1622,14 @@ class ACC_SETUP:
     LABEL_VENDOR: Final = "Vendor"
     LABEL_ITEM: Final = "Item"
     LABEL_JOB: Final = "Job"
+    LABEL_VEHICLE: Final = "Vehicle"
+    LABEL_EMPLOYEE: Final = "Employee"
     LABEL_SERIES: Final = "Series"
     TARGET_ACCOUNT: Final = "Account {code} {name}"
     TARGET_PARTY: Final = "{label} {code} {name}"
     TARGET_ITEM: Final = "Item {code} {name}"
     TARGET_JOB: Final = "Job {code}"
+    TARGET_VEHICLE: Final = "Vehicle {code}"
     TARGET_SERIES: Final = "Number series {label}"
     TARGET_SETTINGS: Final = "Accounts settings"
     DETAIL_SERIES: Final = "{prefix} next {next}"
@@ -1649,6 +1672,9 @@ class ACC_SETUP:
     METER_ITEM_TRANSLATE_LLM: Final = "accounts.item.translate_llm"
     METER_JOB_LIST: Final = "accounts.job.list"
     METER_JOB_SAVE: Final = "accounts.job.save"
+    METER_VEHICLE_LIST: Final = "accounts.vehicle.list"
+    METER_VEHICLE_SAVE: Final = "accounts.vehicle.save"
+    METER_EMPLOYEE_LIST: Final = "accounts.employee.list"
     METER_SERIES_LIST: Final = "accounts.series.list"
     METER_SERIES_UPDATE: Final = "accounts.series.update"
     METER_SETTINGS_GET: Final = "accounts.settings.get"
@@ -2421,6 +2447,7 @@ class ACC_REPORTS:
     JOB_PATH: Final = "/reports/job-costing/{job_id}"
     ITEM_ACTIVITY_PATH: Final = "/reports/items/{item_id}"
     DAY_BOOK_PATH: Final = "/reports/day-book"
+    EXPENSE_TAGS_PATH: Final = "/reports/employee-vehicle-expenses"
     PRINT_PATH: Final = "/print/{doc_type}/{doc_id}"
     KEY_FROM: Final = "from"
     KEY_TO: Final = "to"
@@ -2689,6 +2716,29 @@ class ACC_REPORTS:
     METER_JOB_DETAIL: Final = "accounts.reports.job_costing_detail"
     METER_JOB_LINES_SQL: Final = "accounts.reports.job_costing_lines_sql"
     METER_ROUTE_JOB_DETAIL: Final = "accounts.reports.route.job_costing_detail"
+    METER_EXPENSE_TAGS: Final = "accounts.reports.employee_vehicle_expenses"
+    METER_EXPENSE_TAGS_SQL: Final = "accounts.reports.employee_vehicle_expenses_sql"
+    METER_ROUTE_EXPENSE_TAGS: Final = "accounts.reports.route.employee_vehicle_expenses"
+    #: Every expense line tagged to an employee or a vehicle in the period. A cancelled document's entry and its
+    #: reversal are both left out, so a cancelled fuel payment shows nowhere instead of as a plus and a minus.
+    SQL_EXPENSE_TAGS: Final = (
+        "SELECT E.ENTRY_DATE AS DATE, E.NUMBER AS NUMBER, E.DOC_TYPE AS DOC_TYPE, E.SOURCE_ID AS SOURCE_ID, "
+        "A.ID AS ACCOUNT_ID, A.CODE AS ACCOUNT_CODE, A.NAME AS ACCOUNT_NAME, "
+        "L.EMPLOYEE_ID AS EMPLOYEE_ID, P.EMPLOYEE_CODE AS EMPLOYEE_CODE, "
+        "CASE WHEN P.ID IS NOT NULL THEN CONCAT_WS(' ', P.FIRST_NAME, P.LAST_NAME) END AS EMPLOYEE_NAME, "
+        "L.VEHICLE_ID AS VEHICLE_ID, V.CODE AS VEHICLE_CODE, V.NAME AS VEHICLE_NAME, "
+        "COALESCE(L.MEMO, E.NARRATION) AS DETAIL, L.DEBIT - L.CREDIT AS AMOUNT "
+        "FROM ACC_JOURNAL_LINE L JOIN ACC_JOURNAL_ENTRY E ON E.ID = L.ENTRY_ID "
+        "JOIN ACC_ACCOUNT A ON A.ID = L.ACCOUNT_ID "
+        "LEFT JOIN ATT_EMPLOYEE P ON P.ID = L.EMPLOYEE_ID "
+        "LEFT JOIN ACC_VEHICLE V ON V.ID = L.VEHICLE_ID "
+        "WHERE L.COMPANY_ID = :company_id AND (L.EMPLOYEE_ID IS NOT NULL OR L.VEHICLE_ID IS NOT NULL) "
+        "AND A.TYPE = 'EXPENSE' AND E.REVERSAL_OF IS NULL "
+        "AND NOT EXISTS (SELECT 1 FROM ACC_JOURNAL_ENTRY R WHERE R.REVERSAL_OF = E.ID "
+        "AND R.EFFECTIVE_END_DATE IS NULL) "
+        "AND E.ENTRY_DATE BETWEEN CAST(:date_from AS DATE) AND CAST(:date_to AS DATE) "
+        "AND L.EFFECTIVE_END_DATE IS NULL ORDER BY E.ENTRY_DATE, E.NUMBER, L.LINE_NO"
+    )
     MSG_JOB_NOT_FOUND: Final = "Job not found"
     METER_ITEM_ACTIVITY: Final = "accounts.reports.item_activity"
     METER_ITEM_ACTIVITY_SQL: Final = "accounts.reports.item_activity_sql"
@@ -2876,6 +2926,15 @@ class ACC_MIGRATION:
     ERR_DUE: Final = "Due date must be YYYY-MM-DD"
     ERR_DUE_BEFORE: Final = "Due date is before the date"
     ERR_AMOUNT: Final = "Amount must be more than zero"
+    ERR_AMOUNT_OVER: Final = "Amount due {due} is more than the item total {total}"
+    ERR_LINE_ITEM_MISSING: Final = "This document has more than one row, so every row needs an item_code"
+    ERR_DIFFERS: Final = "{field} differs from row {row} of the same document"
+    ERR_ADDRESS: Final = "Address is longer than {max} characters"
+    ERR_REGISTRATION: Final = "Civil ID / CR number is longer than {max} characters"
+    ERR_OPENING: Final = "Opening balance must be a number"
+    ERR_ITEM_NOT_FOUND: Final = "Item {code} not found; import it first"
+    ERR_LINE_QTY: Final = "Quantity must be more than zero"
+    ERR_LINE_RATE: Final = "Rate must be a number, zero or more"
     ERR_ACCOUNT: Final = "Account {code} not found"
     ERR_GROUP: Final = "{code} is a group"
     ERR_CONTROL: Final = "{code} {name} comes from customers, vendors or items; import those instead"
@@ -2886,6 +2945,27 @@ class ACC_MIGRATION:
     ERR_NEITHER: Final = "Give a debit or a credit"
     NOTE_STOCK_VALUE: Final = "Opening stock value {value}"
     NOTE_REPLACES: Final = "Replaces {code}'s opening balance of {amount}"
+    NOTE_OPENING: Final = "Opening balance {amount} posted against Opening Balance Equity"
+    NOTE_LINES: Final = "{count} item line(s), total {total}"
+    NOTE_PAID_BEFORE: Final = "{paid} was paid in the old system"
+    NOTE_JOIN: Final = "; "
+    #: Spreadsheet row of the first data row (row 1 is the header), so messages match what the user sees.
+    FIRST_DATA_ROW: Final = 2
+    #: Header columns that later rows of the same document may leave blank or repeat, never change.
+    #: A bill's rows are grouped by vendor and number, so its vendor never differs.
+    HEADER_FIELDS_INVOICE: Final = (
+        ("party_code", "customer_code"),
+        ("date", "date"),
+        ("due_date", "due_date"),
+        ("amount", "amount"),
+        ("reference", "reference"),
+    )
+    HEADER_FIELDS_BILL: Final = (
+        ("date", "date"),
+        ("due_date", "due_date"),
+        ("amount", "amount"),
+        ("reference", "reference"),
+    )
     SUMMARY_DOCS: Final = "{count} documents, {total}"
     SUMMARY_BALANCES: Final = "Debits {debit}, credits {credit}"
     SUMMARY_DIFFERENCE: Final = "; the difference of {diff} goes to Opening Balance Equity"
@@ -3228,6 +3308,7 @@ class COL:
     VALID_UNTIL: Final = "valid_until"
     VALUE: Final = "value"
     VENDOR_ID: Final = "vendor_id"
+    VEHICLE_ID: Final = "vehicle_id"
     VENDOR_REF: Final = "vendor_ref"
     VERIFY_MODE: Final = "verify_mode"
     WEEKLY_OFF: Final = "weekly_off"

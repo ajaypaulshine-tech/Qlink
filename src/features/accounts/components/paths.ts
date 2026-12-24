@@ -1,7 +1,8 @@
 import type { DocType } from '@/types/accounts';
 import { ACC } from './shared';
 
-/** Screen that shows the document behind a ledger line (undefined when there is none, e.g. opening balances). */
+/** Screen that shows the document behind a ledger line (undefined when there is none, e.g. opening balances).
+ * The id prefixes are the backend's (IDS in default.py): vch- voucher, rct- receipt, pay- vendor payment, bil- bill. */
 export function sourcePath(docType: DocType, sourceId: string): string | undefined {
   switch (docType) {
     case 'SALES_INVOICE':
@@ -9,7 +10,7 @@ export function sourcePath(docType: DocType, sourceId: string): string | undefin
     case 'OPENING':
       // Imported open documents post as opening entries; other opening lines have no document.
       if (sourceId.startsWith('inv-')) return `${ACC}/sales/invoices/${sourceId}`;
-      if (sourceId.startsWith('pb-')) return `${ACC}/purchases/bills/${sourceId}`;
+      if (sourceId.startsWith('bil-')) return `${ACC}/purchases/bills/${sourceId}`;
       return undefined;
     case 'JOURNAL':
       return `${ACC}/accounting/vouchers/${sourceId}`;
@@ -23,16 +24,16 @@ export function sourcePath(docType: DocType, sourceId: string): string | undefin
       return `${ACC}/sales/credit-notes/${sourceId}`;
     case 'CASH_RECEIPT':
     case 'BANK_RECEIPT':
-      if (sourceId.startsWith('vc-')) return `${ACC}/banking/vouchers/${sourceId}`;
-      return sourceId.startsWith('rc-') ? `${ACC}/sales/receipts/${sourceId}` : undefined;
+      if (sourceId.startsWith('vch-')) return `${ACC}/banking/vouchers/${sourceId}`;
+      return sourceId.startsWith('rct-') ? `${ACC}/sales/receipts/${sourceId}` : undefined;
     case 'PURCHASE_BILL':
       return `${ACC}/purchases/bills/${sourceId}`;
     case 'PURCHASE_RETURN':
       return `${ACC}/purchases/returns/${sourceId}`;
     case 'CASH_PAYMENT':
     case 'BANK_PAYMENT':
-      if (sourceId.startsWith('vc-')) return `${ACC}/banking/vouchers/${sourceId}`;
-      return sourceId.startsWith('vp-') ? `${ACC}/purchases/payments/${sourceId}` : undefined;
+      if (sourceId.startsWith('vch-')) return `${ACC}/banking/vouchers/${sourceId}`;
+      return sourceId.startsWith('pay-') ? `${ACC}/purchases/payments/${sourceId}` : undefined;
     default:
       return undefined;
   }

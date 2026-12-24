@@ -10,7 +10,7 @@ import { formatDate, formatDateTime } from '@/utils/date';
 import { sumFils } from '@/lib/money';
 import type { VoucherKind } from '@/types/accounts';
 import { useCancelVoucher, useChart, useVoucher } from '../hooks/useAccounts';
-import { useAccountsAccess, useLookups } from '../hooks/useAccountsAccess';
+import { useAccountsAccess, useExpenseTagLookups, useLookups } from '../hooks/useAccountsAccess';
 import { DocStatus, Kwd } from '../components/Money';
 import { ACC, CancelDialog, Field } from '../components/shared';
 
@@ -28,6 +28,7 @@ export function VoucherViewPage() {
   const toast = useToast();
   const { canManage } = useAccountsAccess();
   const { jobCode } = useLookups();
+  const { employeeName, vehicleName } = useExpenseTagLookups();
   const { data: v, isLoading, error, refetch } = useVoucher(id);
   const { data: chart = [] } = useChart();
   const cancel = useCancelVoucher();
@@ -41,6 +42,7 @@ export function VoucherViewPage() {
     return a ? `${a.code} · ${a.name}` : '';
   };
   const back = v.kind === 'JOURNAL' ? `${ACC}/accounting/vouchers` : `${ACC}/banking/${v.kind === 'CONTRA' ? 'transfers' : 'transactions'}`;
+  const tagged = v.lines.some((l) => l.employeeId || l.vehicleId);
   const debit = sumFils(v.lines.map((l) => l.debit));
   const credit = sumFils(v.lines.map((l) => l.credit));
 
@@ -84,6 +86,7 @@ export function VoucherViewPage() {
             <thead>
               <tr>
                 <th className="table-th">Account</th><th className="table-th">Memo</th><th className="table-th">Job</th>
+                {tagged && <><th className="table-th">Employee</th><th className="table-th">Vehicle</th></>}
                 <th className="table-th text-right">Debit</th><th className="table-th text-right">Credit</th>
               </tr>
             </thead>
@@ -93,6 +96,7 @@ export function VoucherViewPage() {
                   <td className="table-td font-medium text-surface-900">{account(l.accountId)}</td>
                   <td className="table-td text-surface-600">{l.memo || '-'}</td>
                   <td className="table-td">{jobCode(l.jobId) || '-'}</td>
+                  {tagged && <><td className="table-td">{employeeName(l.employeeId) || '-'}</td><td className="table-td">{vehicleName(l.vehicleId) || '-'}</td></>}
                   <td className="table-td text-right">{l.debit ? <Kwd value={l.debit} /> : ''}</td>
                   <td className="table-td text-right">{l.credit ? <Kwd value={l.credit} /> : ''}</td>
                 </tr>
@@ -100,7 +104,7 @@ export function VoucherViewPage() {
             </tbody>
             <tfoot className="border-t border-surface-200 font-semibold">
               <tr>
-                <td className="table-td" colSpan={3}>Total</td>
+                <td className="table-td" colSpan={tagged ? 5 : 3}>Total</td>
                 <td className="table-td text-right"><Kwd value={debit} /></td>
                 <td className="table-td text-right"><Kwd value={credit} /></td>
               </tr>

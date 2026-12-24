@@ -43,20 +43,27 @@ export function InventoryPage() {
   const { canManage } = useAccountsAccess();
   const [search, setSearch] = useState('');
   const [kind, setKind] = useState('');
+  const [level, setLevel] = useState<'' | 'in' | 'out'>('');
   const [dialog, setDialog] = useState<{ open: boolean; item?: Item }>({ open: false });
   const { data = [], isLoading, error, refetch } = useItems({ search: search || undefined, kind: (kind || undefined) as Item['kind'] | undefined });
   const stock = data.filter((i) => i.kind === 'STOCK');
   const totalValue = sumFils(stock.map((i) => valueOf(i.stockQty, i.avgCost)));
+  const outOfStock = stock.filter((i) => i.stockQty <= 0);
+  // The stock level filter narrows the table only (stock items; services hold no stock), so the cards keep the totals.
+  const rows = level === 'out' ? outOfStock : level === 'in' ? stock.filter((i) => i.stockQty > 0) : data;
 
+  // Services hold no stock (shown as "-"): no sort value, so they go after every stock item in both directions
+  // instead of mixing in with the items at zero.
+  const stockSort = (r: Item, v: number) => (r.kind === 'STOCK' ? v : null);
   const columns: Column<Item>[] = [
     { key: 'code', header: 'Code', sortable: true, sortValue: (r) => r.code, accessor: (r) => <span className="font-mono text-xs font-medium text-surface-900">{r.code}</span> },
     { key: 'nameEn', header: 'Name (English)', sortable: true, sortValue: (r) => r.nameEn, accessor: (r) => r.nameEn },
     { key: 'nameAr', header: 'Name (Arabic)', headerClassName: 'text-right', accessor: (r) => <ArabicText>{r.nameAr}</ArabicText> },
     { key: 'kind', header: 'Type', accessor: (r) => (r.kind === 'STOCK' ? 'Stock' : 'Service') },
     { key: 'selling', header: 'Selling', className: 'text-right', headerClassName: 'text-right', sortable: true, sortValue: (r) => r.sellingPrice, accessor: (r) => <Kwd value={r.sellingPrice} /> },
-    { key: 'stock', header: 'In stock', className: 'text-right', headerClassName: 'text-right', sortable: true, sortValue: (r) => r.stockQty, accessor: (r) => (r.kind === 'STOCK' ? <QtyText value={r.stockQty} uom={r.uom} /> : '-') },
+    { key: 'stock', header: 'In stock', className: 'text-right', headerClassName: 'text-right', sortable: true, sortValue: (r) => stockSort(r, r.stockQty), accessor: (r) => (r.kind === 'STOCK' ? <QtyText value={r.stockQty} uom={r.uom} /> : '-') },
     { key: 'avg', header: 'Avg cost', className: 'text-right', headerClassName: 'text-right', accessor: (r) => (r.kind === 'STOCK' ? <Kwd value={r.avgCost} /> : '-') },
-    { key: 'value', header: 'Stock value', className: 'text-right', headerClassName: 'text-right', sortable: true, sortValue: (r) => valueOf(r.stockQty, r.avgCost), accessor: (r) => (r.kind === 'STOCK' ? <Kwd value={valueOf(r.stockQty, r.avgCost)} /> : '-') },
+    { key: 'value', header: 'Stock value', className: 'text-right', headerClassName: 'text-right', sortable: true, sortValue: (r) => stockSort(r, valueOf(r.stockQty, r.avgCost)), accessor: (r) => (r.kind === 'STOCK' ? <Kwd value={valueOf(r.stockQty, r.avgCost)} /> : '-') },
     { key: 'status', header: 'Status', accessor: (r) => <DocStatus status={r.status} /> },
     ...(canManage ? [{ key: 'edit', header: '', accessor: (r: Item) => <Button size="xs" variant="ghost" onClick={(e) => { e.stopPropagation(); setDialog({ open: true, item: r }); }}>Edit</Button> }] : []),
   ];
@@ -74,15 +81,19 @@ export function InventoryPage() {
       {tab === 'adjustments' ? <AdjustmentList /> : tab === 'issues' ? <MaterialIssueList /> : <>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatCard title="Stock items" value={stock.length} />
-        <StatCard title="Items out of stock" value={stock.filter((i) => i.stockQty <= 0).length} />
+        <StatCard title="Items out of stock" value={outOfStock.length} subtitle={level === 'out' ? 'Showing these below' : 'Select to list them'}
+          onClick={() => setLevel(level === 'out' ? '' : 'out')} />
         <StatCard title="Stock value" value={formatKwd(totalValue)} subtitle="At weighted average cost" />
       </div>
       <div className="flex flex-wrap gap-3">
         <div className="w-64"><Input placeholder="Search code or name (EN / AR)" value={search} maxLength={50} onChange={(e) => setSearch(e.target.value)} aria-label="Search items" /></div>
         <div className="w-40"><Select value={kind} onChange={(e) => setKind(e.target.value)} options={[{ label: 'All types', value: '' }, { label: 'Stock', value: 'STOCK' }, { label: 'Service', value: 'SERVICE' }]} aria-label="Type" /></div>
+        <div className="w-44"><Select value={level} onChange={(e) => setLevel(e.target.value as '' | 'in' | 'out')} aria-label="Stock level"
+          options={[{ label: 'All stock levels', value: '' }, { label: 'In stock', value: 'in' }, { label: 'Out of stock', value: 'out' }]} /></div>
       </div>
-      <DataTable data={data} columns={columns} keyExtractor={(r) => r.id} loading={isLoading} error={error ? (error as Error).message : null} onRetry={refetch}
-        onRowClick={(r) => navigate(`${ACC}/inventory/items/${r.id}`)} emptyState={{ title: 'No items yet' }} />
+      <DataTable data={rows} columns={columns} keyExtractor={(r) => r.id} loading={isLoading} error={error ? (error as Error).message : null} onRetry={refetch}
+        onRowClick={(r) => navigate(`${ACC}/inventory/items/${r.id}`)}
+        emptyState={level === 'out' ? { title: 'Nothing out of stock', description: 'Every stock item has quantity on hand.' } : level === 'in' ? { title: 'No stock items in stock' } : { title: 'No items yet' }} />
       </>}
       <ItemFormDialog open={dialog.open} item={dialog.item} onClose={() => setDialog({ open: false })} />
     </div>

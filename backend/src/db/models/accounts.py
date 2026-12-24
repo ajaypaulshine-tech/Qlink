@@ -161,6 +161,22 @@ class AccJob(Entity):
     creation_date: dt.datetime | None = None
 
 
+class AccVehicle(Entity):
+    """Company vehicles that fuel, travel and maintenance expenses are tagged to."""
+
+    has_view: ClassVar[bool] = False
+    table: ClassVar[str | None] = ACC_TABLES.VEHICLE
+
+    id: str
+    company_id: str
+    code: str
+    name: str
+    employee_id: str | None = None
+    status: str = STATE.ACTIVE
+    created_by: str | None = None
+    creation_date: dt.datetime | None = None
+
+
 class AccJournalEntry(Entity):
     """Journal entries (immutable once posted)."""
 
@@ -195,6 +211,8 @@ class AccJournalLine(Entity):
     customer_id: str | None = None
     vendor_id: str | None = None
     job_id: str | None = None
+    employee_id: str | None = None
+    vehicle_id: str | None = None
     memo: str | None = None
     cleared_on: dt.date | None = None
     created_by: str | None = None

@@ -362,7 +362,8 @@ async def cancel_invoice(books: Books, invoice_id: str, reason: str) -> s.Invoic
                 common.today(), ACCOUNTS.SALES_INVOICE, inv.id,
                 ACC_SALES.NUMBER_CANCELLED.format(number=inv.number), customer.name,
             )  # fmt: skip
-            for line in lines:
+            # An imported invoice's goods left stock in the old system, so cancelling it returns none.
+            for line in lines if not inv.is_opening else []:
                 items[line.item_id] = await engine.stock_in(
                     tx, books, items[line.item_id], line.qty, line.unit_cost or ZERO, meta
                 )

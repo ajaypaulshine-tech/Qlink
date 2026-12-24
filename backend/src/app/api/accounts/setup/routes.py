@@ -284,6 +284,57 @@ async def update_job(job_id: str, body: s.JobIn, books: AnyBooks) -> s.JobOut:
         m.done()
 
 
+# ── Vehicles and employees (expense tags) ───────────────────────────────────
+
+
+@router.get(ACC_SETUP.VEHICLES_PATH)
+async def list_vehicles(books: AnyBooks) -> list[s.VehicleOut]:
+    m = Meter(ACC_SETUP.METER_VEHICLE_LIST)
+    try:
+        return await service.list_vehicles(books)
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()
+
+
+@router.post(ACC_SETUP.VEHICLES_PATH, status_code=status.HTTP_201_CREATED)
+async def create_vehicle(body: s.VehicleIn, books: AnyBooks) -> s.VehicleOut:
+    m = Meter(ACC_SETUP.METER_VEHICLE_SAVE)
+    try:
+        return await service.save_vehicle(books, body, None)
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()
+
+
+@router.put(ACC_SETUP.VEHICLE_PATH)
+async def update_vehicle(vehicle_id: str, body: s.VehicleIn, books: AnyBooks) -> s.VehicleOut:
+    m = Meter(ACC_SETUP.METER_VEHICLE_SAVE)
+    try:
+        return await service.save_vehicle(books, body, vehicle_id)
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()
+
+
+@router.get(ACC_SETUP.EMPLOYEES_PATH)
+async def list_employees(books: AnyBooks) -> list[s.EmployeeOut]:
+    m = Meter(ACC_SETUP.METER_EMPLOYEE_LIST)
+    try:
+        return await service.list_employees(books)
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()
+
+
 # ── Number series and settings ───────────────────────────────────────────────
 
 

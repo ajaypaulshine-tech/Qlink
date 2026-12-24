@@ -17,8 +17,8 @@ import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/store/authStore';
 import { formatDate, todayISO } from '@/utils/date';
 import type { ReportSection } from '@/services/accounts';
-import type { DocType, ItemActivity, ItemActivityRow, JobLineCategory, ProfitAndLoss } from '@/types/accounts';
-import { useAgeing, useAnalysis, useBalanceSheet, useItemActivity, useJobCosting, useJobCostingDetail, useProfitAndLoss, useStockReport } from '../hooks/useAccounts';
+import type { DocType, ExpenseTagLine, ItemActivity, ItemActivityRow, JobLineCategory, ProfitAndLoss } from '@/types/accounts';
+import { useAgeing, useAnalysis, useBalanceSheet, useExpenseTags, useItemActivity, useJobCosting, useJobCostingDetail, useProfitAndLoss, useStockReport } from '../hooks/useAccounts';
 import { sourcePath } from '../components/paths';
 import { useAccountsAccess } from '../hooks/useAccountsAccess';
 import { ArabicText, DocStatus, Kwd, QtyText } from '../components/Money';
@@ -30,6 +30,7 @@ const TABS = [
   { id: 'balance-sheet', label: 'Balance Sheet' },
   { id: 'ageing', label: 'Ageing' },
   { id: 'jobs', label: 'Job Costing' },
+  { id: 'expenses', label: 'Employee & Vehicle Expenses' },
   { id: 'stock', label: 'Stock' },
   { id: 'analysis', label: 'Sales & Purchase Analysis' },
 ];
@@ -60,6 +61,7 @@ export function AccountsReportsPage() {
       {tab === 'balance-sheet' && <BalanceSheetReport />}
       {tab === 'ageing' && <AgeingReportView />}
       {tab === 'jobs' && <JobCostingReport />}
+      {tab === 'expenses' && <ExpenseTagsReport />}
       {tab === 'stock' && <StockReportView />}
       {tab === 'analysis' && <AnalysisReport />}
     </div>
@@ -641,6 +643,212 @@ function JobCostingDetailView({ jobId, onBack }: { jobId: string; onBack: () => 
               </section>
             );
           })}
+        </div>
+      )}
+    </ReportCard>
+  );
+}
+
+// ── Employee & vehicle expenses ──────────────────────────────────────────────
+
+type TagSide = 'employee' | 'vehicle';
+
+const TAG_SIDES = [
+  { id: 'employee', label: 'By employee' },
+  { id: 'vehicle', label: 'By vehicle' },
+];
+
+interface TagGroup {
+  id: string;
+  code: string;
+  name: string;
+  byAccount: Record<string, Fils>;
+  total: Fils;
+  lines: ExpenseTagLine[];
+}
+
+/** The tag of a line on one side: its employee or its vehicle. Lines without that tag are left out of that view. */
+const tagOf = (l: ExpenseTagLine, side: TagSide) =>
+  side === 'employee'
+    ? l.employeeId && { id: l.employeeId, code: l.employeeCode ?? '', name: l.employeeName ?? '' }
+    : l.vehicleId && { id: l.vehicleId, code: l.vehicleCode ?? '', name: l.vehicleName ?? '' };
+
+function groupTagLines(lines: ExpenseTagLine[], side: TagSide): { groups: TagGroup[]; accounts: Array<{ id: string; code: string; name: string }> } {
+  const groups = new Map<string, TagGroup>();
+  const accounts = new Map<string, { id: string; code: string; name: string }>();
+  for (const l of lines) {
+    const tag = tagOf(l, side);
+    if (!tag) continue;
+    accounts.set(l.accountId, { id: l.accountId, code: l.accountCode, name: l.accountName });
+    const g = groups.get(tag.id) ?? { ...tag, byAccount: {}, total: 0, lines: [] };
+    g.byAccount[l.accountId] = sumFils([g.byAccount[l.accountId] ?? 0, l.amount]);
+    g.total = sumFils([g.total, l.amount]);
+    g.lines.push(l);
+    groups.set(tag.id, g);
+  }
+  return {
+    groups: [...groups.values()].sort((a, b) => b.total - a.total || a.code.localeCompare(b.code)),
+    accounts: [...accounts.values()].sort((a, b) => a.code.localeCompare(b.code)),
+  };
+}
+
+/** Travel, fuel, maintenance and other expenses per employee or per vehicle, one column per expense account. */
+function ExpenseTagsReport() {
+  const [params, setParams] = useSearchParams();
+  const side: TagSide = params.get('by') === 'vehicle' ? 'vehicle' : 'employee';
+  const selected = params.get('id') ?? '';
+  const [from, setFrom] = useState(yearStart);
+  const [to, setTo] = useState(todayISO);
+  const { data, isLoading, error, refetch } = useExpenseTags({ from, to });
+  const { groups, accounts } = groupTagLines(data ?? [], side);
+  const paged = usePagedRows(groups);
+  const sideLabel = side === 'employee' ? 'Employee' : 'Vehicle';
+  const period = `${formatDate(from)} to ${formatDate(to)}`;
+  const accountTotal = (id: string) => sumFils(groups.map((g) => g.byAccount[id] ?? 0));
+  const grandTotal = sumFils(groups.map((g) => g.total));
+  const group = groups.find((g) => g.id === selected);
+
+  if (selected) {
+    return <ExpenseTagDetail side={side} group={group} loading={isLoading} error={error} onRetry={refetch} period={period}
+      dates={<DateRange from={from} to={to} setFrom={setFrom} setTo={setTo} />} onBack={() => setParams({ by: side }, { replace: true })} />;
+  }
+
+  const onExport = data && (() =>
+    downloadCsv(`expenses-by-${side}`, [
+      [sideLabel, 'Name', ...accounts.map((a) => `${a.code} ${a.name}`), 'Total'],
+      ...groups.map((g) => [g.code, g.name, ...accounts.map((a) => toKwdString(g.byAccount[a.id] ?? 0)), toKwdString(g.total)]),
+      ['Total', '', ...accounts.map((a) => toKwdString(accountTotal(a.id))), toKwdString(grandTotal)],
+    ]));
+
+  return (
+    <ReportCard
+      title={`Expenses by ${side}`}
+      subtitle="Travel, fuel, maintenance and other expenses tagged to an employee or a vehicle on Money out and journal lines. Select a row to see every payment."
+      printSubtitle={period}
+      onExport={onExport}
+      controls={
+        <>
+          <Tabs variant="pill" tabs={TAG_SIDES} activeTab={side} onChange={(t) => setParams({ by: t }, { replace: true })} />
+          <DateRange from={from} to={to} setFrom={setFrom} setTo={setTo} />
+        </>
+      }>
+      {isLoading ? <Loading /> : error || !data ? <Failed error={error} onRetry={refetch} /> : groups.length === 0 ? (
+        <Empty>
+          No expenses tagged to {side === 'employee' ? 'an employee' : 'a vehicle'} in this period. Pick the {side} when you record Money out
+          under Banking{side === 'vehicle' ? ', after adding your cars under Banking > Vehicles' : ''}.
+        </Empty>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm tabular-nums" style={{ minWidth: `${360 + accounts.length * 130}px` }}>
+            <thead>
+              <tr>
+                <th className={TH}>{sideLabel}</th>
+                {accounts.map((a) => <th key={a.id} className={cn(TH, 'text-right')} title={`${a.code} ${a.name}`}>{a.name}</th>)}
+                <th className={cn(TH, 'text-right')}>Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {groups.map((g, i) => (
+                <tr key={g.id} className={cn('cursor-pointer hover:bg-surface-50', paged.rowClass(i))} onClick={() => setParams({ by: side, id: g.id })}>
+                  <td className={cn(TD, 'min-w-[200px]')}>
+                    <p className="font-medium text-brand-600">{side === 'employee' ? g.name : g.code}</p>
+                    <p className="text-xs text-surface-500">{side === 'employee' ? g.code : g.name}</p>
+                  </td>
+                  {accounts.map((a) => <td key={a.id} className={cn(TD, 'text-right')}>{g.byAccount[a.id] ? <Kwd value={g.byAccount[a.id]!} muted /> : <span className="text-surface-300">-</span>}</td>)}
+                  <td className={cn(TD, 'text-right font-semibold')}><Kwd value={g.total} /></td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr className="bg-surface-50 font-semibold">
+                <td className={TH}>Total ({groups.length})</td>
+                {accounts.map((a) => <td key={a.id} className={cn(TH, 'text-right')}><Kwd value={accountTotal(a.id)} /></td>)}
+                <td className={cn(TH, 'text-right')}><Kwd value={grandTotal} code /></td>
+              </tr>
+            </tfoot>
+          </table>
+          <Pagination {...paged.pagination} />
+        </div>
+      )}
+    </ReportCard>
+  );
+}
+
+/** One employee or vehicle: a total per expense account, then every payment behind it. */
+function ExpenseTagDetail({ side, group, loading, error, onRetry, period, dates, onBack }: {
+  side: TagSide;
+  group?: TagGroup;
+  loading: boolean;
+  error: unknown;
+  onRetry: () => void;
+  period: string;
+  dates: React.ReactNode;
+  onBack: () => void;
+}) {
+  const navigate = useNavigate();
+  const other = side === 'employee' ? 'Vehicle' : 'Employee';
+  const otherOf = (l: ExpenseTagLine) => (side === 'employee' ? [l.vehicleCode, l.vehicleName] : [l.employeeName, l.employeeCode]).filter(Boolean).join(' · ');
+  const lines = group?.lines ?? [];
+  const byAccount = groupTagLines(lines, side).accounts;
+
+  const onExport = group && (() =>
+    downloadCsv(`expenses-${side}-${group.code}`, [
+      ['Date', 'Document', 'Account', other, 'Detail', 'Amount'],
+      ...lines.map((l) => [l.date, l.number, `${l.accountCode} ${l.accountName}`, otherOf(l), l.detail ?? '', toKwdString(l.amount)]),
+      ['Total', '', '', '', '', toKwdString(group.total)],
+    ]));
+
+  return (
+    <ReportCard
+      title={group ? (side === 'employee' ? `${group.name} (${group.code})` : `${group.code} · ${group.name}`) : `Expenses by ${side}`}
+      subtitle={`${side === 'employee' ? 'Employee' : 'Vehicle'} expenses · ${period}`}
+      printSubtitle={period}
+      onExport={onExport}
+      controls={<><Button variant="outline" size="sm" onClick={onBack}>{side === 'employee' ? 'All employees' : 'All vehicles'}</Button>{dates}</>}>
+      {loading ? <Loading /> : error ? <Failed error={error} onRetry={onRetry} /> : !group ? (
+        <Empty>No expenses for this {side} in the period.</Empty>
+      ) : (
+        <div className="space-y-6 px-4 pb-5 pt-1">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5 print:grid-cols-5">
+            {byAccount.map((a) => (
+              <div key={a.id} className="min-w-0 rounded-lg border border-surface-200 px-3 py-2.5">
+                <p className="truncate text-xs text-surface-500" title={`${a.code} ${a.name}`}>{a.name}</p>
+                <p className="mt-0.5 whitespace-nowrap font-semibold tabular-nums text-surface-900"><Kwd value={group.byAccount[a.id] ?? 0} /></p>
+              </div>
+            ))}
+            <div className="min-w-0 rounded-lg border border-brand-200 bg-brand-50 px-3 py-2.5">
+              <p className="text-xs text-brand-700">Total · {lines.length} {lines.length === 1 ? 'payment' : 'payments'}</p>
+              <p className="mt-0.5 whitespace-nowrap font-bold tabular-nums text-surface-900"><Kwd value={group.total} /></p>
+            </div>
+          </div>
+          <div className="overflow-x-auto rounded-lg border border-surface-200">
+            <table className="w-full min-w-[760px] text-sm tabular-nums">
+              <thead>
+                <tr><th className={TH}>Date</th><th className={TH}>Document</th><th className={TH}>Account</th><th className={TH}>{other}</th><th className={TH}>Detail</th><th className={cn(TH, 'text-right')}>Amount</th></tr>
+              </thead>
+              <tbody>
+                {lines.map((l, i) => {
+                  const to = sourcePath(l.docType as DocType, l.sourceId);
+                  return (
+                    <tr key={i} className={to ? 'cursor-pointer hover:bg-surface-50' : undefined} onClick={to ? () => navigate(to) : undefined}>
+                      <td className={cn(TD, 'whitespace-nowrap')}>{formatDate(l.date)}</td>
+                      <td className={cn(TD, 'whitespace-nowrap font-medium', to && 'text-brand-600')}>{l.number}</td>
+                      <td className={cn(TD, 'text-surface-500')}>{l.accountName}</td>
+                      <td className={TD}>{otherOf(l) || '-'}</td>
+                      <td className={TD}>{l.detail}</td>
+                      <td className={cn(TD, 'text-right')}><Kwd value={l.amount} /></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+              <tfoot>
+                <tr className="bg-surface-50 font-semibold">
+                  <td className={TH} colSpan={5}>Total</td>
+                  <td className={cn(TH, 'text-right')}><Kwd value={group.total} /></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
         </div>
       )}
     </ReportCard>

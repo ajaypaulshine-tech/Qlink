@@ -39,8 +39,10 @@ from src.db.models.accounts import (
     AccSalesInvoice,
     AccSettings,
     AccStockMovement,
+    AccVehicle,
     AccVendorPayment,
 )
+from src.db.models.attendance import Employee
 
 
 @dataclass(frozen=True)
@@ -53,7 +55,17 @@ class EntryLine:
     customer_id: str | None = None
     vendor_id: str | None = None
     job_id: str | None = None
+    employee_id: str | None = None
+    vehicle_id: str | None = None
     memo: str | None = None
+
+
+@dataclass(frozen=True)
+class ExpenseTags:
+    """The employee and vehicle an expense line is for (travel, fuel, maintenance). Either, both or neither."""
+
+    employee_id: str | None = None
+    vehicle_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -215,7 +227,8 @@ async def post(
                     id=new_id(IDS.ACC_ENTRY_LINE_PREFIX), company_id=books.company_id, entry_id=entry_id,
                     line_no=position,
                     account_id=line.account_id, debit=line.debit, credit=line.credit, customer_id=line.customer_id,
-                    vendor_id=line.vendor_id, job_id=line.job_id, memo=line.memo,
+                    vendor_id=line.vendor_id, job_id=line.job_id, employee_id=line.employee_id,
+                    vehicle_id=line.vehicle_id, memo=line.memo,
                 ),
                 actor=books.actor,
                 tx=tx,
@@ -261,7 +274,8 @@ async def reverse_entries(tx: query.Runner, books: Books, source_id: str, number
                 lines=[
                     EntryLine(
                         account_id=r.account_id, debit=r.credit, credit=r.debit, customer_id=r.customer_id,
-                        vendor_id=r.vendor_id, job_id=r.job_id, memo=r.memo,
+                        vendor_id=r.vendor_id, job_id=r.job_id, employee_id=r.employee_id,
+                        vehicle_id=r.vehicle_id, memo=r.memo,
                     )
                     for r in rows
                 ],
@@ -442,6 +456,40 @@ async def open_job(tx: query.Runner, books: Books, job_id: str | None) -> AccJob
         if job.status != ACCOUNTS.OPEN:
             raise ConflictError(ACCOUNTS.MSG_JOB_CLOSED.format(code=job.code), code=ACCOUNTS.CODE_JOB_CLOSED)
         return job
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()
+
+
+async def expense_tags(
+    tx: query.Runner,
+    books: Books,
+    account: AccAccount,
+    employee_id: str | None,
+    vehicle_id: str | None,
+    label: str,
+) -> ExpenseTags:
+    """Checks the employee and vehicle of a new line: only an expense account takes them (the report reads expenses
+    only, so a tag elsewhere would never show), both must belong to this company, and the vehicle must be active.
+    Empty values mean no tag."""
+    m = Meter(ACCOUNTS.METER_EXPENSE_TAGS)
+    try:
+        employee_id = employee_id or None
+        vehicle_id = vehicle_id or None
+        if (employee_id or vehicle_id) and account.type != ACCOUNTS.EXPENSE:
+            raise BadRequestError(ACCOUNTS.MSG_TAG_NOT_EXPENSE.format(label=label, name=account.name))
+        mine = [query.eq(COL.COMPANY_ID, books.company_id)]
+        if employee_id and not await query.exists(Employee, [query.eq(COL.ID, employee_id), *mine], tx=tx):
+            raise BadRequestError(ACCOUNTS.MSG_TAG_EMPLOYEE.format(label=label))
+        if vehicle_id:
+            vehicle = await query.fetch_one(AccVehicle, [query.eq(COL.ID, vehicle_id), *mine], tx=tx)
+            if vehicle is None:
+                raise BadRequestError(ACCOUNTS.MSG_TAG_VEHICLE.format(label=label))
+            if vehicle.status != STATE.ACTIVE:
+                raise BadRequestError(ACCOUNTS.MSG_TAG_VEHICLE_INACTIVE.format(label=label, code=vehicle.code))
+        return ExpenseTags(employee_id=employee_id, vehicle_id=vehicle_id)
     except Exception as exc:
         m.error(exc)
         raise

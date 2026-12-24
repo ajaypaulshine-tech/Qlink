@@ -82,3 +82,21 @@ async def assert_feature(caller: Caller, key: str, *, company_id: str | None = N
         raise
     finally:
         m.done()
+
+
+async def assert_any_feature(caller: Caller, keys: tuple[str, ...]) -> None:
+    """403 FEATURE_DISABLED unless the caller's company has at least one of `keys` on."""
+    m = Meter(TENANCY.METER_ASSERT_ANY_FEATURE)
+    try:
+        if caller.is_platform:
+            return
+        for key in keys:
+            if await feature_enabled(caller.company_id, key):
+                return
+        labels = TENANCY.LABEL_JOIN_OR.join(MODULES.LABELS.get(k, TENANCY.LABEL_FEATURE_FALLBACK) for k in keys)
+        raise FeatureDisabledError(TENANCY.MSG_FEATURE_DISABLED.format(feature=labels))
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()

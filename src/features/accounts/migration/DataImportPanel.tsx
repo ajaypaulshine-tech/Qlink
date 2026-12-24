@@ -51,6 +51,8 @@ function qty(value: string): number {
 
 const kwd = (fils: number) => (Number.isFinite(fils) ? formatKwd(fils) : 'Not a number');
 const optional = (value: string) => value || undefined;
+/** Blank stays blank (the server reads it as "not given"), otherwise as `money`. */
+const optionalMoney = (value: string) => (value.trim() ? money(value) : undefined);
 
 const partyColumns = (who: string): Column[] => [
   { name: 'code', required: true, hint: `Unique ${who} code, e.g. from the old system` },
@@ -59,6 +61,14 @@ const partyColumns = (who: string): Column[] => [
   { name: 'phone', hint: 'Phone number' },
   { name: 'email', hint: 'Email address' },
   { name: 'payment_terms_days', hint: 'Days to pay, 0 to 365 (blank = 30)' },
+  { name: 'registration_no', hint: 'Civil ID / CR number' },
+  { name: 'address', hint: 'Address' },
+  {
+    name: 'opening_balance',
+    hint: who === 'customer'
+      ? 'KWD they owe you at cut-over, negative for an advance (blank = 0)'
+      : 'KWD you owe them at cut-over, negative for an advance (blank = 0)',
+  },
 ];
 
 const toParty = (get: Getter): PartyRow => {
@@ -70,6 +80,9 @@ const toParty = (get: Getter): PartyRow => {
     phone: optional(get('phone')),
     email: optional(get('email')),
     paymentTermsDays: !terms ? 30 : /^\d+$/.test(terms) ? Number(terms) : NaN,
+    registrationNo: optional(get('registration_no')),
+    address: optional(get('address')),
+    openingBalance: money(get('opening_balance')),
   };
 };
 
@@ -77,6 +90,7 @@ const partyPreview: StepDef['preview'] = [
   { label: 'Code', cell: (r) => (r as PartyRow).code },
   { label: 'Name', cell: (r) => (r as PartyRow).name },
   { label: 'Terms', cell: (r) => (Number.isFinite((r as PartyRow).paymentTermsDays) ? `${(r as PartyRow).paymentTermsDays} days` : 'Not a number') },
+  { label: 'Opening balance', cell: (r) => kwd((r as PartyRow).openingBalance), right: true },
 ];
 
 const OPEN_DOC_WARNING =
@@ -87,7 +101,26 @@ const docPreview = (party: string, number: string): StepDef['preview'] => [
   { label: number, cell: (r) => (r as OpenDocRow).number },
   { label: 'Date', cell: (r) => (r as OpenDocRow).date },
   { label: 'Due', cell: (r) => (r as OpenDocRow).dueDate },
-  { label: 'Amount', cell: (r) => kwd((r as OpenDocRow).amount), right: true },
+  { label: 'Amount', cell: (r) => ((r as OpenDocRow).amount === undefined ? '' : kwd((r as OpenDocRow).amount!)), right: true },
+];
+
+/** Optional item line columns of open invoices and bills: one item per row, rows sharing a number are one document. */
+const lineColumns = (verb: string, price: string): Column[] => [
+  { name: 'item_code', hint: 'Item from step 3, one per row (optional)' },
+  { name: 'qty', hint: `Quantity ${verb}` },
+  { name: 'rate', hint: `Price per unit in KWD (blank = item ${price} price)` },
+];
+
+const toLine = (get: Getter): Pick<OpenDocRow, 'itemCode' | 'qty' | 'rate'> => ({
+  itemCode: optional(get('item_code')),
+  qty: get('qty') ? qty(get('qty')) : undefined,
+  rate: optionalMoney(get('rate')),
+});
+
+const linePreview: StepDef['preview'] = [
+  { label: 'Item', cell: (r) => (r as OpenDocRow).itemCode ?? '' },
+  { label: 'Qty', cell: (r) => { const q = (r as OpenDocRow).qty; return q === undefined ? '' : Number.isFinite(q) ? formatQty(q) : 'Not a number'; }, right: true },
+  { label: 'Rate', cell: (r) => { const v = (r as OpenDocRow).rate; return v === undefined ? '' : kwd(v); }, right: true },
 ];
 
 const STEPS: StepDef[] = [
@@ -95,12 +128,14 @@ const STEPS: StepDef[] = [
     kind: 'customers',
     title: 'Customers',
     short: 'Everyone you sell to, so invoices and receipts can refer to them.',
-    description: 'Creates customer records. Opening balances are brought in later as open invoices (step 4).',
+    description:
+      'Creates customer records with every field of the customer form. Give each customer a single opening balance here, ' +
+      'or bring in their unpaid invoices in step 4, which then replace that balance.',
     noun: 'customers',
     columns: partyColumns('customer'),
     example: [
-      ['C-1001', 'Al Shaya Trading Co', 'Fahad Al Shaya', '+965 2224 5500', 'accounts@alshaya-trading.com.kw', '30'],
-      ['C-1002', 'Gulf Star Contracting WLL', 'Ahmed Hassan', '+965 9988 7766', '', '45'],
+      ['C-1001', 'Al Shaya Trading Co', 'Fahad Al Shaya', '+965 2224 5500', 'accounts@alshaya-trading.com.kw', '30', 'CR 123456', 'Shuwaikh Industrial, Block 2, Street 15', ''],
+      ['C-1002', 'Gulf Star Contracting WLL', 'Ahmed Hassan', '+965 9988 7766', '', '45', '', 'Farwaniya, Block 4', '1,250.500'],
     ],
     toRow: toParty,
     preview: partyPreview,
@@ -109,12 +144,14 @@ const STEPS: StepDef[] = [
     kind: 'vendors',
     title: 'Vendors',
     short: 'Everyone you buy from, so bills and payments can refer to them.',
-    description: 'Creates vendor records. Amounts you still owe are brought in later as open bills (step 5).',
+    description:
+      'Creates vendor records with every field of the vendor form. Give each vendor a single opening balance here, ' +
+      'or bring in their unpaid bills in step 5, which then replace that balance.',
     noun: 'vendors',
     columns: partyColumns('vendor'),
     example: [
-      ['V-2001', 'Boodai Trading Co', 'Yousef Boodai', '+965 2243 1100', 'purchasing@boodai.com.kw', '30'],
-      ['V-2002', 'Kuwait Security Systems', 'Rajesh Kumar', '+965 6655 4433', '', '60'],
+      ['V-2001', 'Boodai Trading Co', 'Yousef Boodai', '+965 2243 1100', 'purchasing@boodai.com.kw', '30', 'CR 778899', 'Al Rai, Block 1', ''],
+      ['V-2002', 'Kuwait Security Systems', 'Rajesh Kumar', '+965 6655 4433', '', '60', '', 'Kuwait City, Sharq', '920.000'],
     ],
     toRow: toParty,
     preview: partyPreview,
@@ -166,7 +203,9 @@ const STEPS: StepDef[] = [
     kind: 'open-invoices',
     title: 'Open invoices',
     short: 'Unpaid customer invoices, so receipts can be matched to them.',
-    description: 'Creates each unpaid (or part paid) customer invoice with the amount still due. They make up receivables at cut-over.',
+    description:
+      'Creates each unpaid (or part paid) customer invoice with the amount still due. They make up receivables at cut-over. ' +
+      'To show what was sold, add item lines: one row per item, repeating the invoice number. Lines are for reference only and do not move stock.',
     warning: OPEN_DOC_WARNING,
     noun: 'open invoices',
     columns: [
@@ -174,28 +213,33 @@ const STEPS: StepDef[] = [
       { name: 'invoice_number', required: true, hint: 'Original invoice number' },
       { name: 'date', required: true, hint: 'Invoice date, YYYY-MM-DD' },
       { name: 'due_date', required: true, hint: 'Due date, YYYY-MM-DD' },
-      { name: 'amount', required: true, hint: 'Amount still due in KWD' },
+      { name: 'amount', hint: 'Amount still due in KWD (with item lines, blank = the item total)' },
       { name: 'reference', hint: 'PO or other reference' },
+      ...lineColumns('sold', 'selling'),
     ],
     example: [
-      ['C-1001', 'INV-2025-0412', '2025-11-20', '2025-12-20', '1,250.500', 'PO 7781'],
-      ['C-1002', 'INV-2025-0430', '2025-11-28', '2026-01-12', '640.000', ''],
+      ['C-1001', 'INV-2025-0412', '2025-11-20', '2025-12-20', '', 'PO 7781', 'CAM-DOME-4MP', '20', '18.750'],
+      ['C-1001', 'INV-2025-0412', '', '', '', '', 'SRV-INSTALL', '2', '15.000'],
+      ['C-1002', 'INV-2025-0430', '2025-11-28', '2026-01-12', '640.000', '', '', '', ''],
     ],
     toRow: (get): OpenDocRow => ({
       partyCode: get('customer_code'),
       number: get('invoice_number'),
       date: get('date'),
       dueDate: get('due_date'),
-      amount: money(get('amount')),
+      amount: optionalMoney(get('amount')),
       reference: optional(get('reference')),
+      ...toLine(get),
     }),
-    preview: docPreview('Customer', 'Invoice'),
+    preview: [...docPreview('Customer', 'Invoice'), ...linePreview],
   },
   {
     kind: 'open-bills',
     title: 'Open bills',
     short: 'Unpaid vendor bills, so payments can be matched to them.',
-    description: 'Creates each unpaid (or part paid) vendor bill with the amount still owed. They make up payables at cut-over.',
+    description:
+      'Creates each unpaid (or part paid) vendor bill with the amount still owed. They make up payables at cut-over. ' +
+      'To show what was bought, add item lines: one row per item, repeating the vendor and invoice number. Lines are for reference only and do not move stock.',
     warning: OPEN_DOC_WARNING,
     noun: 'open bills',
     columns: [
@@ -203,22 +247,25 @@ const STEPS: StepDef[] = [
       { name: 'vendor_invoice_number', required: true, hint: "The vendor's invoice number" },
       { name: 'date', required: true, hint: 'Bill date, YYYY-MM-DD' },
       { name: 'due_date', required: true, hint: 'Due date, YYYY-MM-DD' },
-      { name: 'amount', required: true, hint: 'Amount still owed in KWD' },
+      { name: 'amount', hint: 'Amount still owed in KWD (with item lines, blank = the item total)' },
       { name: 'reference', hint: 'Your PO or other reference' },
+      ...lineColumns('bought', 'purchase'),
     ],
     example: [
-      ['V-2001', 'BT/88213', '2025-11-15', '2025-12-15', '3,480.750', 'PO-0098'],
-      ['V-2002', 'KSS-5521', '2025-12-01', '2026-01-30', '920.000', ''],
+      ['V-2001', 'BT/88213', '2025-11-15', '2025-12-15', '', 'PO-0098', 'CAM-DOME-4MP', '100', '12.500'],
+      ['V-2001', 'BT/88213', '', '', '', '', 'SRV-INSTALL', '1', '45.000'],
+      ['V-2002', 'KSS-5521', '2025-12-01', '2026-01-30', '920.000', '', '', '', ''],
     ],
     toRow: (get): OpenDocRow => ({
       partyCode: get('vendor_code'),
       number: get('vendor_invoice_number'),
       date: get('date'),
       dueDate: get('due_date'),
-      amount: money(get('amount')),
+      amount: optionalMoney(get('amount')),
       reference: optional(get('reference')),
+      ...toLine(get),
     }),
-    preview: docPreview('Vendor', 'Vendor invoice'),
+    preview: [...docPreview('Vendor', 'Vendor invoice'), ...linePreview],
   },
   {
     kind: 'account-balances',

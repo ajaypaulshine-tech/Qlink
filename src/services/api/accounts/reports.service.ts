@@ -2,7 +2,7 @@ import type { Account } from '@/types/accounts';
 import type { Fils, Qty } from '@/lib/money';
 import { get } from '../http';
 import { nullToUndefined, optFils, toFils, toQty } from './convert';
-import type { AccountsDashboard, AgeingReport, AgeingRow, AnalysisRow, BalanceSheet, JobCostingDetail, JobCostingLine, JobCostingRow, ProfitAndLoss, ReportSection, StockReportRow, ItemActivity, ItemActivityRow } from '@/types/accounts';
+import type { AccountsDashboard, AgeingReport, AgeingRow, AnalysisRow, BalanceSheet, ExpenseTagLine, JobCostingDetail, JobCostingLine, JobCostingRow, ProfitAndLoss, ReportSection, StockReportRow, ItemActivity, ItemActivityRow } from '@/types/accounts';
 
 /** Reports and the dashboard over HTTP. */
 
@@ -87,6 +87,12 @@ export const reportsService = {
   async jobDetail(jobId: string): Promise<JobCostingDetail> {
     const raw = await get<{ job: ApiJobRow; lines: Array<Omit<JobCostingLine, 'amount'> & { amount: string }> }>(`${BASE}/reports/job-costing/${jobId}`);
     return { job: toJobRow(raw.job), lines: raw.lines.map((l) => nullToUndefined({ ...l, amount: toFils(l.amount) }) as JobCostingLine) };
+  },
+
+  /** Expense lines tagged to an employee or a vehicle in the period. */
+  async expenseTags(p: { from: string; to: string }): Promise<ExpenseTagLine[]> {
+    const rows = await get<Array<Omit<ExpenseTagLine, 'amount'> & { amount: string }>>(`${BASE}/reports/employee-vehicle-expenses`, p);
+    return rows.map((r) => nullToUndefined({ ...r, amount: toFils(r.amount) }) as ExpenseTagLine);
   },
 
   /** One item's purchases (vendors) and sales (customers) in the period. */

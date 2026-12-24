@@ -21,7 +21,7 @@ import { DataTable, type Column } from '@/components/tables/DataTable';
 import { codeField, optionalText, requiredText, LIMITS } from '@/lib/validation';
 import { formatKwd, sumFils, type Fils } from '@/lib/money';
 import { formatDate, todayISO } from '@/utils/date';
-import type { Account, Voucher } from '@/types/accounts';
+import type { Account, Vehicle, Voucher } from '@/types/accounts';
 import type { BankLine, MoneyAccountView } from '@/services/accounts';
 import {
   useBankAccounts,
@@ -32,7 +32,8 @@ import {
   useSetCleared,
   useVouchers,
 } from '../hooks/useAccounts';
-import { useAccountsAccess } from '../hooks/useAccountsAccess';
+import { useAccountsAccess, useExpenseTagLookups } from '../hooks/useAccountsAccess';
+import { VehicleFormDialog, VehicleList } from './VehiclesTab';
 import { DecimalInput, DocStatus, Kwd } from '../components/Money';
 import { ACC } from '../components/shared';
 
@@ -41,6 +42,7 @@ const TABS = [
   { id: 'transactions', label: 'Money In / Out' },
   { id: 'transfers', label: 'Transfers' },
   { id: 'reconciliation', label: 'Reconciliation' },
+  { id: 'vehicles', label: 'Vehicles' },
 ];
 
 /** Cash and bank accounts that can take a posting. */
@@ -58,6 +60,7 @@ export function BankingPage() {
   const { canManage, canSetup } = useAccountsAccess();
   const [bankDialog, setBankDialog] = useState(false);
   const [transferDialog, setTransferDialog] = useState(false);
+  const [vehicleDialog, setVehicleDialog] = useState<{ open: boolean; vehicle?: Vehicle }>({ open: false });
 
   let action: React.ReactNode = null;
   if (tab === 'accounts' && canSetup) {
@@ -71,13 +74,15 @@ export function BankingPage() {
     );
   } else if (tab === 'transfers' && canManage) {
     action = <Button leftIcon={<ArrowLeftRight className="h-4 w-4" />} onClick={() => setTransferDialog(true)}>New transfer</Button>;
+  } else if (tab === 'vehicles' && canManage) {
+    action = <Button leftIcon={<Plus className="h-4 w-4" />} onClick={() => setVehicleDialog({ open: true })}>Add vehicle</Button>;
   }
 
   return (
     <div className="page-container">
       <PageHeader
         title="Banking"
-        subtitle="Bank and cash balances, money in and out, transfers and reconciliation in KWD"
+        subtitle="Bank and cash balances, money in and out, transfers, reconciliation and vehicles in KWD"
         breadcrumbs={[{ label: 'Accounts' }, { label: 'Banking' }]}
         action={action}
       />
@@ -87,9 +92,11 @@ export function BankingPage() {
       {tab === 'transactions' && <MoneyInOutList />}
       {tab === 'transfers' && <TransferList />}
       {tab === 'reconciliation' && <Reconciliation />}
+      {tab === 'vehicles' && <VehicleList onEdit={(vehicle) => setVehicleDialog({ open: true, vehicle })} />}
 
       <BankAccountDialog open={bankDialog} onClose={() => setBankDialog(false)} />
       <TransferDialog open={transferDialog} onClose={() => setTransferDialog(false)} />
+      <VehicleFormDialog open={vehicleDialog.open} vehicle={vehicleDialog.vehicle} onClose={() => setVehicleDialog({ open: false })} />
     </div>
   );
 }
@@ -256,6 +263,22 @@ function MoneyInOutList() {
   const { data = [], isLoading, error, refetch } = useVouchers();
   const rows = useMemo(() => data.filter((v) => v.kind === 'MONEY_IN' || v.kind === 'MONEY_OUT'), [data]);
   const name = (id?: string) => chart.find((a) => a.id === id)?.name ?? '';
+  const { tagText, employees, vehicles } = useExpenseTagLookups();
+  // The employee and vehicle sit on the other account's line (the expense), not on the bank line.
+  const expenseLine = (r: Voucher) => r.lines.find((l) => l.accountId === r.counterAccountId);
+  const spentFor = (r: Voucher) => tagText(expenseLine(r));
+  const spentForCell = (r: Voucher) => {
+    const l = expenseLine(r);
+    const vehicle = vehicles.find((v) => v.id === l?.vehicleId)?.code;
+    const employee = employees.find((e) => e.id === l?.employeeId)?.name;
+    if (!vehicle && !employee) return <span className="text-surface-400">-</span>;
+    return (
+      <div className="max-w-[12rem] leading-tight">
+        {vehicle && <p className="truncate font-medium text-surface-800">{vehicle}</p>}
+        {employee && <p className={vehicle ? 'truncate text-xs text-surface-500' : 'truncate'}>{employee}</p>}
+      </div>
+    );
+  };
 
   const columns: Column<Voucher>[] = [
     { key: 'number', header: 'Number', sortable: true, sortValue: (r) => r.number, accessor: (r) => <span className="font-medium text-surface-900">{r.number}</span> },
@@ -263,6 +286,7 @@ function MoneyInOutList() {
     { key: 'account', header: 'Account', sortable: true, sortValue: (r) => name(r.accountId), accessor: (r) => name(r.accountId) },
     { key: 'other', header: 'Other account', sortable: true, sortValue: (r) => name(r.counterAccountId), accessor: (r) => name(r.counterAccountId) },
     { key: 'narration', header: 'Narration', accessor: (r) => <span className="line-clamp-1 max-w-xs">{r.narration}</span> },
+    { key: 'for', header: 'Spent for', sortable: true, sortValue: (r) => spentFor(r), accessor: spentForCell },
     { key: 'in', header: 'In', sortable: true, sortValue: (r) => (r.kind === 'MONEY_IN' ? r.total : 0), className: 'text-right', headerClassName: 'text-right', accessor: (r) => (r.kind === 'MONEY_IN' ? <Kwd value={r.total} /> : '') },
     { key: 'out', header: 'Out', sortable: true, sortValue: (r) => (r.kind === 'MONEY_OUT' ? r.total : 0), className: 'text-right', headerClassName: 'text-right', accessor: (r) => (r.kind === 'MONEY_OUT' ? <Kwd value={r.total} /> : '') },
     { key: 'status', header: 'Status', accessor: (r) => <DocStatus status={r.status} /> },

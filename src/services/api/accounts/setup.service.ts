@@ -1,4 +1,4 @@
-import type { Account, AccountsSettings, Customer, Item, ItemKind, Job, NumberSeries, PartyWithBalance, PrintCompany, Vendor } from '@/types/accounts';
+import type { Account, AccountsEmployee, AccountsSettings, Customer, Item, ItemKind, Job, NumberSeries, PartyWithBalance, PrintCompany, Vehicle, VehicleInput, Vendor } from '@/types/accounts';
 import type { Fils } from '@/lib/money';
 import { get, patch, post, put, del } from '../http';
 import { fromFils, fromQty, nullToUndefined, toFils, toQty, unwrap } from './convert';
@@ -151,6 +151,23 @@ export const jobService = {
     const { id, ...body } = input;
     const row = id ? await put<Job>(`${BASE}/jobs/${id}`, body) : await post<Job>(`${BASE}/jobs`, body);
     return nullToUndefined(row);
+  },
+};
+
+// ── Vehicles and employees (expense tags) ────────────────────────────────────
+
+export const vehicleService = {
+  async list(): Promise<Vehicle[]> {
+    return unwrap(await get<Vehicle[]>(`${BASE}/vehicles`)).map(nullToUndefined);
+  },
+  async save(input: VehicleInput): Promise<Vehicle> {
+    const { id, ...body } = input;
+    const row = id ? await put<Vehicle>(`${BASE}/vehicles/${id}`, body) : await post<Vehicle>(`${BASE}/vehicles`, body);
+    return nullToUndefined(row);
+  },
+  /** Employees of the company, for the employee picker on expenses. */
+  async employees(): Promise<AccountsEmployee[]> {
+    return unwrap(await get<AccountsEmployee[]>(`${BASE}/employees`)).map(nullToUndefined);
   },
 };
 

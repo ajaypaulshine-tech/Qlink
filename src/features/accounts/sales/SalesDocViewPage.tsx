@@ -78,6 +78,8 @@ export function SalesDocViewPage({ kind }: { kind: SalesDocKind }) {
   const lineCost = (l: DocLine) => valueOf(l.qty, l.unitCost ?? l.estUnitCost ?? 0);
   const cost = sumFils(doc.lines.map(lineCost));
   const margin = doc.total - cost;
+  // Imported lines carry no cost (the goods left stock in the old system), so a margin there would be meaningless.
+  const lineMargin = canSeeMargin && !inv?.opening;
   const invoiceReceipts = inv ? receipts.filter((r) => r.status === 'POSTED' && r.allocations.some((a) => a.documentId === inv.id)) : [];
   const creditNotes = inv ? customerCredits.filter((c) => c.invoiceId === inv.id) : [];
   // Credit from another credit note that settled this invoice (applied on posting or later): no money moved.
@@ -178,10 +180,17 @@ export function SalesDocViewPage({ kind }: { kind: SalesDocKind }) {
                 <th className="table-th text-right">Qty</th>
                 <th className="table-th text-right">Rate</th>
                 <th className="table-th text-right">Amount</th>
-                {canSeeMargin && <th className="table-th text-right">Margin</th>}
+                {lineMargin && <th className="table-th text-right">Margin</th>}
               </tr>
             </thead>
             <tbody>
+              {doc.lines.length === 0 && inv?.opening && (
+                <tr>
+                  <td colSpan={lineMargin ? 7 : 6} className="table-td text-center text-surface-500">
+                    Imported from the old system with the amount due only, no item lines.
+                  </td>
+                </tr>
+              )}
               {doc.lines.map((l) => {
                 const m = l.amount - lineCost(l);
                 return (
@@ -192,7 +201,7 @@ export function SalesDocViewPage({ kind }: { kind: SalesDocKind }) {
                     <td className="table-td text-right"><QtyText value={l.qty} uom={l.uom} /></td>
                     <td className="table-td text-right"><Kwd value={l.rate} /></td>
                     <td className="table-td text-right font-medium"><Kwd value={l.amount} /></td>
-                    {canSeeMargin && <td className="table-td text-right"><Kwd value={m} /> <span className="text-2xs text-surface-400">{marginPercent(m, l.amount)}</span></td>}
+                    {lineMargin && <td className="table-td text-right"><Kwd value={m} /> <span className="text-2xs text-surface-400">{marginPercent(m, l.amount)}</span></td>}
                   </tr>
                 );
               })}

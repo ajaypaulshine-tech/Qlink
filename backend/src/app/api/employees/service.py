@@ -130,7 +130,7 @@ def _check_type(value: str) -> None:
 async def create_employee(caller: Caller, body: EmployeeIn) -> Employee:
     m = Meter(EMPLOYEES.METER_CREATE)
     try:
-        await modules.assert_feature(caller, MODULES.TIME)
+        await modules.assert_any_feature(caller, MODULES.ORGANISATION)
         check_status(body.status)
         _check_type(body.employee_type)
         sub = await setup.sub_company_in_scope(caller, body.sub_company_id)
@@ -179,7 +179,7 @@ async def create_employee(caller: Caller, body: EmployeeIn) -> Employee:
 async def update_employee(caller: Caller, employee_id: str, body: EmployeePatch) -> Employee:
     m = Meter(EMPLOYEES.METER_UPDATE)
     try:
-        await modules.assert_feature(caller, MODULES.TIME)
+        await modules.assert_any_feature(caller, MODULES.ORGANISATION)
         row = await get_employee(caller, employee_id)
         sent = body.model_dump(exclude_unset=True)
         values = {k: v for k, v in sent.items() if v is not None or k in EMPLOYEES.CLEARABLE}
@@ -244,7 +244,7 @@ async def update_employee(caller: Caller, employee_id: str, body: EmployeePatch)
 async def set_status(caller: Caller, employee_id: str, status: str) -> Employee:
     m = Meter(EMPLOYEES.METER_SET_STATUS)
     try:
-        await modules.assert_feature(caller, MODULES.TIME)
+        await modules.assert_any_feature(caller, MODULES.ORGANISATION)
         check_status(status)
         row = await get_employee(caller, employee_id)
         if row.status != status:
@@ -272,7 +272,7 @@ async def set_status(caller: Caller, employee_id: str, status: str) -> Employee:
 async def set_shift(caller: Caller, employee_id: str, shift_id: str) -> Employee:
     m = Meter(EMPLOYEES.METER_SET_SHIFT)
     try:
-        await modules.assert_feature(caller, MODULES.TIME)
+        await modules.assert_any_feature(caller, MODULES.ORGANISATION)
         row = await get_employee(caller, employee_id)
         shift = await _resolve_shift(caller, shift_id, row.sub_company_id)
         if shift.id != row.shift_id:

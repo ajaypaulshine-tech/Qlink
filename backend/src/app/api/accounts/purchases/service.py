@@ -583,7 +583,8 @@ async def cancel_bill(books: Books, bill_id: str, reason: str) -> s.BillOut:
                 date=today, doc_type=ACCOUNTS.PURCHASE_BILL, source_id=bill.id,
                 number=P.NUMBER_CANCELLED.format(number=number), party_name=vendor.name,
             )  # fmt: skip
-            for line in lines[bill_id]:
+            # An imported bill's goods came in under the old system, so cancelling it takes none out.
+            for line in lines[bill_id] if not bill.is_opening else []:
                 item = await engine.lock_item(tx, books, line.item_id)
                 await engine.stock_out_at_cost(tx, books, item, line.qty, line.unit_cost or line.rate, meta)
             await engine.reverse_entries(tx, books, bill.id, number)

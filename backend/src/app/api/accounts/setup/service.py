@@ -24,8 +24,10 @@ from src.db.models.accounts import (
     AccNumberSeries,
     AccSettings,
     AccStockMovement,
+    AccVehicle,
     AccVendor,
 )
+from src.db.models.attendance import Employee
 from src.db.models.company import Company
 
 
@@ -312,7 +314,7 @@ async def get_party(books: Books, kind: str, party_id: str) -> s.PartyWithBalanc
         m.done()
 
 
-async def _sync_opening(
+async def sync_opening(
     tx: query.Runner, books: Books, kind: str, party: AccCustomer | AccVendor, previous: Decimal
 ) -> None:
     """The opening balance is a posting against Opening Balance Equity; a change posts only the difference."""
@@ -376,7 +378,7 @@ async def create_party(books: Books, kind: str, body: s.PartyIn) -> s.PartyOut:
                 tx=tx,
             )
             party = await get_party_row(books, kind, party_id, tx)
-            await _sync_opening(tx, books, kind, party, ZERO)
+            await sync_opening(tx, books, kind, party, ZERO)
             await _log(
                 books, ACTION.CREATED, ACC_SETUP.TARGET_PARTY.format(label=label, code=code, name=party.name), tx
             )
@@ -399,7 +401,7 @@ async def update_party(books: Books, kind: str, party_id: str, body: s.PartyIn) 
             values = {**_party_values(body, code), COL.STATUS: body.status or before.status}
             await query.update(model, values, [query.eq(COL.ID, party_id)], actor=books.actor, tx=tx)
             party = await get_party_row(books, kind, party_id, tx)
-            await _sync_opening(tx, books, kind, party, before.opening_balance)
+            await sync_opening(tx, books, kind, party, before.opening_balance)
             await _log(
                 books, ACTION.UPDATED, ACC_SETUP.TARGET_PARTY.format(label=label, code=code, name=party.name), tx
             )
@@ -603,6 +605,70 @@ async def save_job(books: Books, body: s.JobIn, job_id: str | None) -> s.JobOut:
                 action = ACTION.CREATED
             await _log(books, action, ACC_SETUP.TARGET_JOB.format(code=code), tx)
             return s.JobOut.of(await query.fetch_one(AccJob, [query.eq(COL.ID, job_id)], tx=tx))
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()
+
+
+# ── Vehicles and employees (expense tags) ───────────────────────────────────
+
+
+async def list_vehicles(books: Books) -> list[s.VehicleOut]:
+    m = Meter(ACC_SETUP.METER_VEHICLE_LIST)
+    try:
+        rows = await query.fetch_all(AccVehicle, _company(books), order_by=[(COL.CODE, False)])
+        return [s.VehicleOut.of(r) for r in rows]
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()
+
+
+async def save_vehicle(books: Books, body: s.VehicleIn, vehicle_id: str | None) -> s.VehicleOut:
+    """A vehicle (plate number, make and model, usual driver). Inactive vehicles take no new expenses."""
+    m = Meter(ACC_SETUP.METER_VEHICLE_SAVE)
+    try:
+        async with db.transaction() as tx:
+            code = await _assert_unique_code(AccVehicle, books, body.code, ACC_SETUP.LABEL_VEHICLE, tx, vehicle_id)
+            if not body.name.strip():
+                raise BadRequestError(ACC_SETUP.MSG_NAME_REQUIRED.format(label=ACC_SETUP.LABEL_VEHICLE))
+            employee_id = body.employee_id or None
+            if employee_id and not await query.exists(Employee, _company(books, query.eq(COL.ID, employee_id)), tx=tx):
+                raise NotFoundError(ACC_SETUP.MSG_NOT_FOUND.format(label=ACC_SETUP.LABEL_EMPLOYEE))
+            values = {
+                COL.CODE: code,
+                COL.NAME: body.name.strip(),
+                COL.EMPLOYEE_ID: employee_id,
+                COL.STATUS: body.status,
+            }
+            if vehicle_id:
+                if not await query.exists(AccVehicle, _company(books, query.eq(COL.ID, vehicle_id)), tx=tx):
+                    raise NotFoundError(ACC_SETUP.MSG_NOT_FOUND.format(label=ACC_SETUP.LABEL_VEHICLE))
+                await query.update(AccVehicle, values, [query.eq(COL.ID, vehicle_id)], actor=books.actor, tx=tx)
+                action = ACTION.UPDATED
+            else:
+                vehicle_id = new_id(IDS.ACC_VEHICLE_PREFIX)
+                new_row = {COL.ID: vehicle_id, COL.COMPANY_ID: books.company_id, **values}
+                await query.insert(AccVehicle, new_row, actor=books.actor, tx=tx)
+                action = ACTION.CREATED
+            await _log(books, action, ACC_SETUP.TARGET_VEHICLE.format(code=code), tx)
+            return s.VehicleOut.of(await query.fetch_one(AccVehicle, [query.eq(COL.ID, vehicle_id)], tx=tx))
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()
+
+
+async def list_employees(books: Books) -> list[s.EmployeeOut]:
+    """Every employee of the books' company, active or not, so old expenses still show who they were for."""
+    m = Meter(ACC_SETUP.METER_EMPLOYEE_LIST)
+    try:
+        rows = await query.fetch_all(Employee, _company(books), order_by=[(COL.EMPLOYEE_CODE, False)])
+        return [s.EmployeeOut.of(r) for r in rows]
     except Exception as exc:
         m.error(exc)
         raise

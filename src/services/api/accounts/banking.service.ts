@@ -24,6 +24,8 @@ interface ApiJournalLine {
   customerId?: string | null;
   vendorId?: string | null;
   jobId?: string | null;
+  employeeId?: string | null;
+  vehicleId?: string | null;
   memo?: string | null;
 }
 

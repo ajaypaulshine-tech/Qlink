@@ -13,6 +13,7 @@ import { todayISO } from '@/utils/date';
 import type { AccountType } from '@/types/accounts';
 import { useAccountBalances, useChart, useJobs, useMoneyInOut } from '../hooks/useAccounts';
 import { DecimalInput } from '../components/Money';
+import { ExpenseTagFields, type ExpenseTags } from '../components/ExpenseTagFields';
 import { ACC } from '../components/shared';
 
 type Kind = 'in' | 'out';
@@ -54,6 +55,7 @@ export function MoneyVoucherFormPage() {
   const [narration, setNarration] = useState('');
   const [reference, setReference] = useState('');
   const [jobId, setJobId] = useState('');
+  const [tags, setTags] = useState<ExpenseTags>({ employeeId: '', vehicleId: '' });
   const [submitted, setSubmitted] = useState(false);
 
   const moneyAccounts = useMemo(() => chart.filter((a) => (a.isBank || a.isCash) && !a.isGroup && a.status === 'ACTIVE'), [chart]);
@@ -64,6 +66,8 @@ export function MoneyVoucherFormPage() {
         .sort((a, b) => a.code.localeCompare(b.code)),
     [chart]
   );
+  // Employee and vehicle tags feed the expense report, so they are offered on expense accounts only.
+  const taggable = chart.find((a) => a.id === counterId)?.type === 'EXPENSE';
   const openJobs = useMemo(() => jobs.filter((j) => j.status === 'OPEN'), [jobs]);
 
   useEffect(() => {
@@ -88,6 +92,8 @@ export function MoneyVoucherFormPage() {
         narration: narration.trim(),
         reference: reference.trim() || undefined,
         jobId: jobId || undefined,
+        employeeId: (taggable && tags.employeeId) || undefined,
+        vehicleId: (taggable && tags.vehicleId) || undefined,
       });
       toast.success(`Voucher ${v.number} posted`);
       navigate(`${ACC}/banking/vouchers/${v.id}`, { replace: true });
@@ -129,6 +135,7 @@ export function MoneyVoucherFormPage() {
           <Input label="Reference" value={reference} maxLength={60} onChange={(e) => setReference(e.target.value)} placeholder="Cheque, transfer or receipt number" />
           <Select id="mv-job" label="Job" value={jobId} onChange={(e) => setJobId(e.target.value)}
             options={[{ label: 'No job', value: '' }, ...openJobs.map((j) => ({ label: `${j.code} · ${j.name}`, value: j.id }))]} />
+          {taggable && <ExpenseTagFields value={tags} onChange={setTags} />}
         </CardBody>
       </Card>
       {submitted && problems.length > 0 && (

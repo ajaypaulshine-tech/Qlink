@@ -246,6 +246,8 @@ async def _views(tx: query.Runner, books: Books, rows: list[AccVoucher]) -> list
                     customer_id=x.customer_id,
                     vendor_id=x.vendor_id,
                     job_id=x.job_id,
+                    employee_id=x.employee_id,
+                    vehicle_id=x.vehicle_id,
                     memo=x.memo,
                 )
                 for x in lines
@@ -411,6 +413,9 @@ async def money_in_out(books: Books, body: s.MoneyInOutIn) -> s.VoucherOut:
             if len(narration) < ACC_BANKING.NARRATION_MIN:
                 raise BadRequestError(ACC_BANKING.MSG_MONEY_NARRATION)
             job = await engine.open_job(tx, books, body.job_id or None)
+            tags = await engine.expense_tags(
+                tx, books, counter, body.employee_id, body.vehicle_id, ACC_BANKING.LABEL_OTHER
+            )
             incoming = body.kind == ACC_BANKING.KIND_MONEY_IN
             money_line = engine.EntryLine(
                 account_id=money.id, debit=body.amount if incoming else ZERO, credit=ZERO if incoming else body.amount
@@ -420,6 +425,8 @@ async def money_in_out(books: Books, body: s.MoneyInOutIn) -> s.VoucherOut:
                 debit=ZERO if incoming else body.amount,
                 credit=body.amount if incoming else ZERO,
                 job_id=job.id if job else None,
+                employee_id=tags.employee_id,
+                vehicle_id=tags.vehicle_id,
             )
             return await _save_voucher(
                 tx,
@@ -495,12 +502,15 @@ async def _journal_lines(tx: query.Runner, books: Books, body: s.JournalVoucherI
             _assert_not_document_only(account, label)
             if line.job_id and not await query.exists(AccJob, _company(books, query.eq(COL.ID, line.job_id)), tx=tx):
                 raise BadRequestError(ACC_BANKING.MSG_LINE_JOB.format(label=label))
+            tags = await engine.expense_tags(tx, books, account, line.employee_id, line.vehicle_id, label)
             out.append(
                 engine.EntryLine(
                     account_id=account.id,
                     debit=line.debit,
                     credit=line.credit,
                     job_id=line.job_id or None,
+                    employee_id=tags.employee_id,
+                    vehicle_id=tags.vehicle_id,
                     memo=(line.memo or TEXT.EMPTY).strip() or None,
                 )
             )
