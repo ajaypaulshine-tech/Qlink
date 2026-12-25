@@ -11,7 +11,7 @@ COPY public ./public
 COPY src ./src
 # The API is on the same origin, so the browser uses a relative address.
 ENV VITE_API_BASE_URL=/api/v1 \
-    VITE_APP_NAME=AttendanceIQ \
+    VITE_APP_NAME=Strata \
     VITE_APP_VERSION=1.0.0
 RUN npm run build
 
