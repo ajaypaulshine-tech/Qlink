@@ -139,7 +139,7 @@ async def get_invoice(invoice_id: str, books: SalesBooks) -> s.InvoiceOut:
 
 
 @router.post(ACC_SALES.INVOICES_PATH, status_code=status.HTTP_201_CREATED, **NO_NULLS)
-async def create_invoice(body: s.SalesDocIn, books: SalesBooks, post: PostQ = False) -> s.InvoiceOut:
+async def create_invoice(body: s.InvoiceIn, books: SalesBooks, post: PostQ = False) -> s.InvoiceOut:
     m = Meter(ACC_SALES.METER_INV_CREATE)
     try:
         return await invoice_service.create_invoice(books, body, post)
@@ -151,7 +151,7 @@ async def create_invoice(body: s.SalesDocIn, books: SalesBooks, post: PostQ = Fa
 
 
 @router.put(ACC_SALES.INVOICE_PATH, **NO_NULLS)
-async def update_invoice(invoice_id: str, body: s.SalesDocIn, books: SalesBooks, post: PostQ = False) -> s.InvoiceOut:
+async def update_invoice(invoice_id: str, body: s.InvoiceIn, books: SalesBooks, post: PostQ = False) -> s.InvoiceOut:
     m = Meter(ACC_SALES.METER_INV_UPDATE)
     try:
         return await invoice_service.update_invoice(books, invoice_id, body, post)

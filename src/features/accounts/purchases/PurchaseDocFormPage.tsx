@@ -12,7 +12,8 @@ import { useToast } from '@/components/feedback/ToastContext';
 import { todayISO, addDaysToDate } from '@/utils/date';
 import { formatKwd, lineAmount, sumFils } from '@/lib/money';
 import type { DocLineInput } from '@/types/accounts';
-import { useBill, useBills, useChart, useCreatePurchaseReturn, useItems, useJobs, useSaveBill, useVendors } from '../hooks/useAccounts';
+import { useAttachPicked, useBill, useBills, useChart, useCreatePurchaseReturn, useItems, useJobs, useSaveBill, useVendors } from '../hooks/useAccounts';
+import { AttachmentPicker } from '../components/Attachments';
 import { LineItemsEditor } from '../components/LineItemsEditor';
 import { ExpenseLinesEditor } from '../components/ExpenseLinesEditor';
 import { expenseErrors, isExpenseTarget, type EditableExpense } from '../components/expenses';
@@ -28,6 +29,8 @@ export function PurchaseDocFormPage({ kind }: { kind: PurchaseDocKind }) {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const toast = useToast();
+  const attach = useAttachPicked();
+  const [files, setFiles] = useState<File[]>([]);
   const isBill = kind === 'bill';
   const sourceBillId = isBill ? id : params.get('bill') ?? '';
 
@@ -124,6 +127,7 @@ export function PurchaseDocFormPage({ kind }: { kind: PurchaseDocKind }) {
             expenseLines: expenses.map((e) => ({ accountId: e.accountId, description: e.description, amount: e.amount })),
           },
         });
+        warnFailed(toast, await attach('bills', bill.id, files));
         toast.success(post ? `Bill ${bill.number} posted` : 'Draft saved');
         navigate(`${ACC}/purchases/bills/${bill.id}`, { replace: true });
       } else {
@@ -221,6 +225,7 @@ export function PurchaseDocFormPage({ kind }: { kind: PurchaseDocKind }) {
         <textarea id="doc-notes" rows={3} maxLength={500} className="form-input" value={notes} onChange={(e) => setNotes(e.target.value)}
           placeholder={isBill ? 'Internal notes about this bill' : 'Reason for the return'} />
       </div>
+      {isBill && <AttachmentPicker files={files} onChange={setFiles} />}
 
       {emptyError && <p className="rounded-lg bg-danger-50 px-4 py-3 text-sm text-danger-700">Add at least one item or expense line.</p>}
 
@@ -231,4 +236,8 @@ export function PurchaseDocFormPage({ kind }: { kind: PurchaseDocKind }) {
       </div>
     </div>
   );
+}
+
+function warnFailed(toast: ReturnType<typeof useToast>, failed: string[]) {
+  if (failed.length) toast.warning('Saved, but some files were not attached', `${failed.join('; ')}. Add them from the detail page.`);
 }

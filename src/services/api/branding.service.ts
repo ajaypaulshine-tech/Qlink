@@ -1,22 +1,22 @@
 import { apiClient } from '@/lib/axios';
-import { env } from '@/config/environment';
 import { get } from './http';
 
 export interface Branding {
   name: string;
-  /** Absolute URL ready for an <img>; undefined when no logo is set. */
+  /** The tenant's own logo as a data URL (the sub company's for HR); undefined when none is set. */
   logoUrl?: string;
+  /** The company's logo, which an HR user's sub company falls back to. */
+  companyLogoUrl?: string;
 }
 
 interface ApiBranding {
   name: string;
   logoUrl?: string | null;
+  companyLogoUrl?: string | null;
 }
 
-/** The server stores a path such as /uploads/logos/x.png; the image is served by the API host. */
 function toBranding(row: ApiBranding): Branding {
-  const origin = new URL(env.apiBaseUrl, window.location.origin).origin;
-  return { name: row.name, logoUrl: row.logoUrl ? `${origin}${row.logoUrl}` : undefined };
+  return { name: row.name, logoUrl: row.logoUrl ?? undefined, companyLogoUrl: row.companyLogoUrl ?? undefined };
 }
 
 /** The signed-in company's (Admin) or sub company's (HR) logo: docs/PLATFORM_TIME_API.md `logoUrl`. */

@@ -46,6 +46,7 @@ export interface Account {
 export type DocType =
   | 'QUOTATION'
   | 'SALES_INVOICE'
+  | 'PROFORMA_INVOICE'
   | 'DELIVERY_NOTE'
   | 'SALES_RETURN'
   | 'PURCHASE_BILL'
@@ -311,6 +312,10 @@ export interface SalesInvoice extends DocBase {
   paid: Fils;
   /** Imported from the old system at cut-over: no lines, posted against Opening Balance Equity. */
   opening?: boolean;
+  /** A proforma not yet converted: numbered and printable, nothing posted. Its status stays DRAFT. */
+  proforma?: boolean;
+  /** The PI- number; kept after conversion, when `number` is the INV- number. */
+  proformaNumber?: string;
 }
 
 export interface CreditNote extends DocBase {
@@ -594,6 +599,8 @@ export interface SalesDocInput {
   /** Quotations and invoices only. */
   discount?: Fils;
   lines: DocLineInput[];
+  /** New invoices only: save as a proforma (PI- number, no postings). */
+  proforma?: boolean;
 }
 
 export type QuotationInput = SalesDocInput & QuotationTerms;
@@ -723,7 +730,7 @@ export interface ItemInput {
 }
 
 export interface InvoiceView extends SalesInvoice {
-  paymentStatus: PaymentStatus | 'DRAFT' | 'CANCELLED';
+  paymentStatus: PaymentStatus | 'DRAFT' | 'PROFORMA' | 'CANCELLED';
   balance: Fils;
   /** Selling amount minus cost, per the costs captured at posting (estimated for drafts). */
   margin: Fils;
@@ -1035,4 +1042,17 @@ export interface RenumberHistoryRow {
   newNumber: string;
   createdBy?: string;
   creationDate?: string;
+}
+
+/** Documents files can be attached to, as in the attachment URLs. */
+export type AttachKind = 'invoices' | 'bills' | 'vouchers';
+
+/** A file kept with an invoice, bill or voucher (a fuel receipt, the supplier's invoice, a photo). */
+export interface Attachment {
+  id: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  createdBy?: string;
+  createdAt?: string;
 }

@@ -25,6 +25,7 @@ import {
   useSetQuotationStatus,
 } from '../hooks/useAccounts';
 import { useAccountsAccess, useLookups } from '../hooks/useAccountsAccess';
+import { AttachmentsCard } from '../components/Attachments';
 import { ArabicText, DocStatus, Kwd, QtyText } from '../components/Money';
 import { ACC, CancelDialog, Field } from '../components/shared';
 import type { SalesDocKind } from './SalesDocFormPage';
@@ -70,7 +71,7 @@ export function SalesDocViewPage({ kind }: { kind: SalesDocKind }) {
   if (query.isLoading) return <PageLoader />;
   if (query.error || !doc) return <div className="page-container"><ErrorState title="Document not found" message={(query.error as Error | null)?.message} onRetry={query.refetch} /></div>;
 
-  const title = kind === 'quotation' ? 'Quotation' : kind === 'invoice' ? 'Sales invoice' : 'Credit note';
+  const title = kind === 'quotation' ? 'Quotation' : kind === 'invoice' ? (invoice.data?.proforma ? 'Proforma invoice' : 'Sales invoice') : 'Credit note';
   const inv = kind === 'invoice' ? invoice.data : undefined;
   const q = kind === 'quotation' ? quotation.data : undefined;
   const cn = kind === 'credit-note' ? credit.data : undefined;
@@ -93,7 +94,7 @@ export function SalesDocViewPage({ kind }: { kind: SalesDocKind }) {
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="ghost" size="sm" leftIcon={<ArrowLeft className="h-4 w-4" />} onClick={() => navigate(`${ACC}/sales/${kind === 'quotation' ? 'quotations' : kind === 'invoice' ? 'invoices' : 'credit-notes'}`)}>Back</Button>
         <div className="ml-auto flex flex-wrap gap-2">
-          {doc.number && (
+          {(doc.number || inv?.proforma) && (
             <Button variant="outline" size="sm" leftIcon={<Printer className="h-4 w-4" />} onClick={() => window.open(printPath, '_blank')}>Print</Button>
           )}
           {canManage && q && q.status !== 'CONVERTED' && (
@@ -111,9 +112,16 @@ export function SalesDocViewPage({ kind }: { kind: SalesDocKind }) {
           )}
           {canManage && inv?.status === 'DRAFT' && (
             <>
-              <Button variant="outline" size="sm" onClick={() => setDeleteOpen(true)}>Delete draft</Button>
+              <Button variant="outline" size="sm" onClick={() => setDeleteOpen(true)}>{inv.proforma ? 'Delete' : 'Delete draft'}</Button>
               <Button variant="outline" size="sm" leftIcon={<Pencil className="h-4 w-4" />} onClick={() => navigate(`${ACC}/sales/invoices/${inv.id}/edit`)}>Edit</Button>
-              <Button size="sm" loading={postInvoice.isPending} onClick={() => run(() => postInvoice.mutateAsync(inv.id), 'Invoice posted')}>Post invoice</Button>
+              {inv.proforma ? (
+                <Button size="sm" leftIcon={<FileText className="h-4 w-4" />} loading={postInvoice.isPending}
+                  onClick={() => run(() => postInvoice.mutateAsync(inv.id), 'Converted to invoice')}>
+                  Convert to invoice
+                </Button>
+              ) : (
+                <Button size="sm" loading={postInvoice.isPending} onClick={() => run(() => postInvoice.mutateAsync(inv.id), 'Invoice posted')}>Post invoice</Button>
+              )}
             </>
           )}
           {canManage && inv?.status === 'POSTED' && (
@@ -139,7 +147,7 @@ export function SalesDocViewPage({ kind }: { kind: SalesDocKind }) {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-surface-400">{title}</p>
-              <h1 className="text-2xl font-bold text-surface-900">{doc.number || 'Draft'}</h1>
+              <h1 className="text-2xl font-bold text-surface-900">{doc.number || inv?.proformaNumber || 'Draft'}</h1>
             </div>
             <DocStatus status={status} />
           </div>
@@ -161,6 +169,7 @@ export function SalesDocViewPage({ kind }: { kind: SalesDocKind }) {
             {cn && <Field label="Stock">{cn.restock ? 'Returned to stock' : 'No stock movement'}</Field>}
             {q?.invoiceId && <Field label="Invoice"><Link className="text-brand-600 hover:underline" to={`${ACC}/sales/invoices/${q.invoiceId}`}>Open invoice</Link></Field>}
             {inv?.opening && <Field label="Source">Imported from the old system</Field>}
+            {inv && !inv.proforma && inv.proformaNumber && <Field label="From proforma">{inv.proformaNumber}</Field>}
             {inv?.quotationId && <Field label="From quotation"><Link className="text-brand-600 hover:underline" to={`${ACC}/sales/quotations/${inv.quotationId}`}>Open quotation</Link></Field>}
           </div>
           {'cancelReason' in doc && doc.cancelReason && (
@@ -244,6 +253,8 @@ export function SalesDocViewPage({ kind }: { kind: SalesDocKind }) {
         </div>
       )}
 
+      {kind === 'invoice' && <AttachmentsCard kind="invoices" docId={doc.id} canManage={canManage} />}
+
       <p className="text-xs text-surface-400">Created by {doc.createdBy} on {formatDateTime(doc.createdAt)}</p>
 
       <CancelDialog
@@ -263,8 +274,8 @@ export function SalesDocViewPage({ kind }: { kind: SalesDocKind }) {
       <ConfirmDialog
         open={deleteOpen}
         onClose={() => setDeleteOpen(false)}
-        title="Delete this draft?"
-        description="The draft has no number and no postings, so nothing else changes."
+        title={inv?.proforma ? `Delete ${inv.proformaNumber}?` : 'Delete this draft?'}
+        description={inv?.proforma ? 'Nothing was posted for this proforma, so nothing else changes. Its number is not reused.' : 'The draft has no number and no postings, so nothing else changes.'}
         confirmLabel="Delete draft"
         loading={deleteDraft.isPending}
         onConfirm={() => run(() => deleteDraft.mutateAsync(doc.id), 'Draft deleted', () => navigate(`${ACC}/sales/invoices`))}

@@ -11,7 +11,8 @@ import { useToast } from '@/components/feedback/ToastContext';
 import { formatKwd, type Fils } from '@/lib/money';
 import { todayISO } from '@/utils/date';
 import type { AccountType } from '@/types/accounts';
-import { useAccountBalances, useChart, useJobs, useMoneyInOut } from '../hooks/useAccounts';
+import { useAccountBalances, useAttachPicked, useChart, useJobs, useMoneyInOut } from '../hooks/useAccounts';
+import { AttachmentPicker } from '../components/Attachments';
 import { DecimalInput } from '../components/Money';
 import { ExpenseTagFields, type ExpenseTags } from '../components/ExpenseTagFields';
 import { ACC } from '../components/shared';
@@ -43,6 +44,8 @@ export function MoneyVoucherFormPage() {
   const navigate = useNavigate();
   const toast = useToast();
   const save = useMoneyInOut();
+  const attach = useAttachPicked();
+  const [files, setFiles] = useState<File[]>([]);
   const { data: chart = [] } = useChart();
   const { data: jobs = [] } = useJobs();
   const { data: balances = {} } = useAccountBalances();
@@ -95,6 +98,7 @@ export function MoneyVoucherFormPage() {
         employeeId: (taggable && tags.employeeId) || undefined,
         vehicleId: (taggable && tags.vehicleId) || undefined,
       });
+      warnFailed(toast, await attach('vouchers', v.id, files));
       toast.success(`Voucher ${v.number} posted`);
       navigate(`${ACC}/banking/vouchers/${v.id}`, { replace: true });
     } catch (err) {
@@ -136,6 +140,7 @@ export function MoneyVoucherFormPage() {
           <Select id="mv-job" label="Job" value={jobId} onChange={(e) => setJobId(e.target.value)}
             options={[{ label: 'No job', value: '' }, ...openJobs.map((j) => ({ label: `${j.code} · ${j.name}`, value: j.id }))]} />
           {taggable && <ExpenseTagFields value={tags} onChange={setTags} />}
+          <div className="md:col-span-2"><AttachmentPicker files={files} onChange={setFiles} /></div>
         </CardBody>
       </Card>
       {submitted && problems.length > 0 && (
@@ -147,4 +152,8 @@ export function MoneyVoucherFormPage() {
       </div>
     </div>
   );
+}
+
+function warnFailed(toast: ReturnType<typeof useToast>, failed: string[]) {
+  if (failed.length) toast.warning('Saved, but some files were not attached', `${failed.join('; ')}. Add them from the detail page.`);
 }

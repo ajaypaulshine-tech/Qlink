@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils';
 import type { NavItem } from '@/config/navigation';
 import { NAV_ICONS } from '@/config/navIcons';
 import { useUIStore } from '@/store/uiStore';
+import { useTenantLogo } from '@/hooks/useBranding';
 
 interface SidebarProps {
   navItems: NavItem[];
@@ -89,7 +90,15 @@ function NavItemComponent({ item, collapsed }: { item: NavItem; collapsed: boole
  * The Strata mark: a ledger margin whose lines grow upward like a chart, ending in a sky-blue dot for "now".
  * Fixed brand colours (slate tile, white lines, sky dot) so the logo stays the same whatever accent is chosen.
  */
-export function BrandLogo({ className }: { className?: string }) {
+export function BrandLogo({ className, src }: { className?: string; src?: string }) {
+  const [failed, setFailed] = useState<string>();
+  if (src && src !== failed) {
+    return (
+      <div className={cn('flex-shrink-0 h-9 w-9 rounded-xl bg-white p-0.5 shadow-md shadow-slate-900/10 ring-1 ring-inset ring-surface-200 flex items-center justify-center overflow-hidden', className)}>
+        <img src={src} alt="" className="max-h-full max-w-full object-contain" onError={() => setFailed(src)} />
+      </div>
+    );
+  }
   return (
     <div className={cn('flex-shrink-0 h-9 w-9 rounded-xl bg-[#0F172A] shadow-md shadow-slate-900/20 ring-1 ring-inset ring-white/10 flex items-center justify-center', className)}>
       <svg viewBox="0 0 48 48" className="h-[70%] w-[70%]" aria-hidden="true">
@@ -106,6 +115,8 @@ export function BrandLogo({ className }: { className?: string }) {
 export function Sidebar({ navItems, brandName = env.appName, roleName }: SidebarProps) {
   const { sidebarCollapsed, mobileSidebarOpen, setMobileSidebarOpen, toggleSidebar } = useUIStore();
   const { pathname } = useLocation();
+  // The company's own logo replaces the Strata mark; the Strata name stays.
+  const logo = useTenantLogo();
 
   // Close the mobile drawer once a link has been followed.
   useEffect(() => {
@@ -123,7 +134,7 @@ export function Sidebar({ navItems, brandName = env.appName, roleName }: Sidebar
     <div className="flex flex-col h-full">
       {/* Brand */}
       <div className={cn('flex items-center gap-3 h-16 px-4 flex-shrink-0', collapsed && 'justify-center px-2')}>
-        <BrandLogo />
+        <BrandLogo src={logo} />
         {!collapsed && (
           <div className="min-w-0 animate-fade-in">
             <p className="font-brand text-[17px] font-bold leading-tight tracking-tight text-surface-900 truncate">{brandName}</p>

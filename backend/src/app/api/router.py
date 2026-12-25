@@ -6,6 +6,7 @@ service.py), then include its router here.
 
 from fastapi import APIRouter
 
+from src.app.api.accounts.attachments.routes import router as accounts_attachments_router
 from src.app.api.accounts.banking.routes import router as accounts_banking_router
 from src.app.api.accounts.credits.routes import router as accounts_credits_router
 from src.app.api.accounts.inventory.routes import router as accounts_inventory_router
@@ -58,6 +59,7 @@ api_router.include_router(gateway_router)
 api_router.include_router(dashboard_router)
 api_router.include_router(reports_router)
 api_router.include_router(accounts_setup_router)
+api_router.include_router(accounts_attachments_router)
 api_router.include_router(accounts_banking_router)
 api_router.include_router(accounts_credits_router)
 api_router.include_router(accounts_inventory_router)

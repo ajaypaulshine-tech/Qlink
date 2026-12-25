@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import type { PrintBranding } from '@/types/accounts';
 import { formatDate } from '@/utils/date';
+import { useBranding } from '@/hooks/useBranding';
 
 /** Navy, used until the company picks its own colour. */
 export const DEFAULT_ACCENT = '#1e3a5f';
@@ -110,6 +111,9 @@ function Label({ children }: { children: ReactNode }) {
  */
 export function DocumentTemplate({ doc, company, branding }: { doc: PrintDoc; company: PrintCompany; branding?: PrintBranding }) {
   const accent = branding?.printAccent || DEFAULT_ACCENT;
+  // Without a print logo of its own, a document carries the company logo from Configuration > Branding.
+  const companyLogo = useBranding().data?.companyLogoUrl;
+  const logo = branding?.printLogo || companyLogo;
   const ink = inkOn(accent);
   const tint = `${accent}12`;
   const soft = `${accent}33`;
@@ -143,7 +147,7 @@ export function DocumentTemplate({ doc, company, branding }: { doc: PrintDoc; co
         {/* Letterhead */}
         <header className="flex items-start justify-between gap-8">
           <div className="flex min-w-0 flex-1 items-start gap-4">
-            {branding?.printLogo && <img src={branding.printLogo} alt="" className="max-h-[18mm] max-w-[38mm] shrink-0 object-contain" />}
+            {logo && <img src={logo} alt="" className="max-h-[18mm] max-w-[38mm] shrink-0 object-contain" />}
             <div className="min-w-0">
               <h1 className="text-[14pt] font-bold leading-tight text-slate-900">{company.name}</h1>
               {branding?.printHeader && <p className="mt-0.5 text-[8.5pt] font-medium" style={{ color: accent }}>{branding.printHeader}</p>}

@@ -152,7 +152,7 @@ All tables have `id` (UUID or prefixed string), `company_id` (FK, indexed, part 
 | `acc_journal_lines` | `entry_id`, `account_id`, `debit`, `credit`, `customer_id`, `vendor_id`, `job_id`, `memo`, `cleared_on date null` (bank reconciliation) |
 | `acc_stock_movements` | `item_id`, `date`, `doc_type`, `source_id`, `number`, `qty` (signed), `unit_cost`, `party_name` |
 | `acc_quotations` + `acc_quotation_lines` | header: `number`, `customer_id`, `date`, `valid_until`, `job_id`, `reference`, `notes`, `attention`, `contact`, `doc_title`, `rfq_date`, `quote_by`, `delivery_lead_time`, `payment_terms`, `general_note`, `discount`, `total` (net), `status`, `invoice_id` |
-| `acc_sales_invoices` + lines | `number` (null while draft), `customer_id`, `date`, `due_date`, `job_id`, `reference`, `notes`, `discount`, `total` (net), `paid`, `status`, `quotation_id`, `posted_at`, `cancelled_at`, `cancel_reason` |
+| `acc_sales_invoices` + lines | `number` (null while draft), `customer_id`, `date`, `due_date`, `job_id`, `reference`, `notes`, `discount`, `total` (net), `paid`, `status`, `quotation_id`, `is_proforma`, `proforma_number`, `posted_at`, `cancelled_at`, `cancel_reason` |
 | `acc_delivery_notes` + lines | `number`, `invoice_id`, `customer_id`, `date`, `delivery_address`, `notes` |
 | `acc_credit_notes` + lines | `number`, `customer_id`, `invoice_id`, `date`, `restock`, `job_id`, `total`, `allocated`, `status` |
 | `acc_receipts` | `number`, `customer_id`, `date`, `method` (CASH, BANK), `account_id`, `amount`, `reference`, `notes`, `status` |
@@ -291,6 +291,8 @@ Convert: copies customer, job, notes, discount and lines (re-snapshotting names)
 | GET | `/customers/{id}/open-invoices` | Posted, unpaid, oldest first: `{ id, number, date, dueDate, total, paid, balance, daysOverdue }` |
 
 Read model adds: `paymentStatus`, `balance` (= total − paid, posted only), and for `accounts:viewMargin` users only: `cost`, `margin` and per-line `unitCost`.
+
+**Proforma invoices.** The create body takes `"proforma": true` (ignored on update: the type is fixed once saved). A proforma takes its number from the PROFORMA_INVOICE series (`PI-`) at once, prints as "Proforma Invoice" and posts nothing: no receivable, income, stock movement or customer credit. It stays `status: DRAFT` with `proforma: true`, `proformaNumber` and `paymentStatus: PROFORMA` (also a list filter; `status=DRAFT` lists plain drafts only). It can be edited or deleted like a draft. `POST /invoices/{id}/post` (or `PUT ...?post=true`) converts it: it posts as below with an `INV-` number, `proforma` becomes false and `proformaNumber` is kept for reference. `POST /invoices?post=true` with `"proforma": true` is refused (400).
 
 Validation: customer active; job open; `dueDate >= date`; at least one line; qty > 0; rate ≥ 0; total > 0 to post.
 

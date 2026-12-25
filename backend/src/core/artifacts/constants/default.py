@@ -52,6 +52,7 @@ class TEXT:
     COMMA_SPACE: Final = ", "
     UNDERSCORE: Final = "_"
     SLASH: Final = "/"
+    BACKSLASH: Final = "\\"
     DOT: Final = "."
     DASH: Final = "-"
     QUOTE: Final = "'"
@@ -315,6 +316,7 @@ class IDS:
     ACC_ITEM_PREFIX: Final = "itm"
     ACC_JOB_PREFIX: Final = "job"
     ACC_VEHICLE_PREFIX: Final = "veh"
+    ACC_ATTACHMENT_PREFIX: Final = "att"
     ACC_ENTRY_PREFIX: Final = "jen"
     ACC_ENTRY_LINE_PREFIX: Final = "jln"
     ACC_MOVEMENT_PREFIX: Final = "mov"
@@ -811,6 +813,8 @@ DocIntelligenceOutputFormat = Literal["markdown", "text"]
 AccountTypeName = Literal["ASSET", "LIABILITY", "EQUITY", "INCOME", "EXPENSE"]
 ActiveStateName = Literal["ACTIVE", "INACTIVE"]
 ItemKindName = Literal["STOCK", "SERVICE"]
+#: The documents files can be attached to, as they appear in the attachment URLs.
+AttachKindName = Literal["invoices", "bills", "vouchers"]
 #: ACC_REPORTS.LAYOUT_VERTICAL / LAYOUT_HORIZONTAL.
 PnlLayoutName = Literal["vertical", "horizontal"]
 JobStateName = Literal["OPEN", "CLOSED"]
@@ -995,6 +999,8 @@ class QUERY:
 
     TABLE_PREFIX: Final = "ATT_"
     PUNCH_TABLE: Final = "ATT_PUNCH"
+    COMPANY_TABLE: Final = "ATT_COMPANY"
+    SUB_COMPANY_TABLE: Final = "ATT_SUB_COMPANY"
     VIEW_SUFFIX: Final = "_V"
     #: CamelCase class name -> snake_case table name (`SubCompany` -> `SUB_COMPANY`).
     CAMEL_BOUNDARY: Final = r"(?<!^)(?=[A-Z])"
@@ -1310,6 +1316,7 @@ class ACC_TABLES:
     ITEM: Final = "ACC_ITEM"
     JOB: Final = "ACC_JOB"
     VEHICLE: Final = "ACC_VEHICLE"
+    ATTACHMENT: Final = "ACC_ATTACHMENT"
     JOURNAL_ENTRY: Final = "ACC_JOURNAL_ENTRY"
     JOURNAL_LINE: Final = "ACC_JOURNAL_LINE"
     STOCK_MOVEMENT: Final = "ACC_STOCK_MOVEMENT"
@@ -1370,6 +1377,7 @@ class ACCOUNTS:
     # Document types (number series and journal entries)
     QUOTATION: Final = "QUOTATION"
     SALES_INVOICE: Final = "SALES_INVOICE"
+    PROFORMA_INVOICE: Final = "PROFORMA_INVOICE"
     DELIVERY_NOTE: Final = "DELIVERY_NOTE"
     SALES_RETURN: Final = "SALES_RETURN"
     PURCHASE_ORDER: Final = "PURCHASE_ORDER"
@@ -1388,6 +1396,7 @@ class ACCOUNTS:
     DEFAULT_SERIES: Final = (
         (QUOTATION, "Quotations", "QT-"),
         (SALES_INVOICE, "Sales Invoices", "INV-"),
+        (PROFORMA_INVOICE, "Proforma Invoices", "PI-"),
         (DELIVERY_NOTE, "Delivery Notes", "DN-"),
         (SALES_RETURN, "Sales Returns / Credit Notes", "SR-"),
         (PURCHASE_ORDER, "Purchase Orders", "PO-"),
@@ -1596,6 +1605,57 @@ class ACCOUNTS:
         "AND (CAST(:as_of AS DATE) IS NULL OR E.ENTRY_DATE <= CAST(:as_of AS DATE)) AND L.EFFECTIVE_END_DATE IS NULL"
     )
     ID_PREFIX: Final = "acc"
+
+
+class ACC_ATTACH:
+    """`src/app/api/accounts/attachments/` -- files kept with invoices, bills and vouchers (receipts, quotes,
+    photos). Stored in the database as base64, so a server restart cannot lose them."""
+
+    TAG: Final = "accounts-attachments"
+    LIST_PATH: Final = "/attachments/{kind}/{doc_id}"
+    ITEM_PATH: Final = "/attachments/{kind}/{doc_id}/{attachment_id}"
+    KIND_INVOICE: Final = "invoices"
+    KIND_BILL: Final = "bills"
+    KIND_VOUCHER: Final = "vouchers"
+    #: DOC_TYPE stored on the row, per URL kind.
+    DOC_TYPES: Final = {KIND_INVOICE: "SALES_INVOICE", KIND_BILL: "PURCHASE_BILL", KIND_VOUCHER: "VOUCHER"}
+    LABELS: Final = {KIND_INVOICE: "Invoice", KIND_BILL: "Bill", KIND_VOUCHER: "Voucher"}
+    LABEL_DRAFT: Final = "draft"
+    MAX_BYTES: Final = 5 * 1024 * 1024
+    MAX_FILES: Final = 10
+    NAME_MAX: Final = 200
+    NAME_FALLBACK: Final = "file"
+    #: File signatures (magic numbers): a file is accepted by what its bytes are, not by its name.
+    PDF_SIGNATURE: Final = b"%PDF-"
+    PNG_SIGNATURE: Final = b"\x89PNG\r\n\x1a\n"
+    JPEG_SIGNATURE: Final = b"\xff\xd8\xff"
+    RIFF_SIGNATURE: Final = b"RIFF"
+    WEBP_MARK: Final = b"WEBP"
+    WEBP_MARK_AT: Final = slice(8, 12)
+    MIME_PDF: Final = "application/pdf"
+    MIME_PNG: Final = "image/png"
+    MIME_JPEG: Final = "image/jpeg"
+    MIME_WEBP: Final = "image/webp"
+    #: RFC 6266 / 5987, so names in Arabic or with spaces survive the download.
+    DISPOSITION: Final = "inline; filename*=UTF-8''{name}"
+    HEADER_DISPOSITION: Final = "Content-Disposition"
+    HEADER_CACHE: Final = "Cache-Control"
+    CACHE_PRIVATE: Final = "private, max-age=3600"
+    MSG_EMPTY: Final = "Choose a file to attach"
+    MSG_TOO_BIG: Final = "Each file must be 5 MB or smaller"
+    MSG_TYPE: Final = "Attach a PDF, JPG, PNG or WebP file"
+    MSG_TOO_MANY: Final = "A document can have at most 10 files"
+    MSG_DOC_NOT_FOUND: Final = "{label} not found"
+    MSG_NOT_FOUND: Final = "File not found"
+    TARGET: Final = "{label} {number}"
+    DETAIL_ADDED: Final = "Attached {name}"
+    DETAIL_REMOVED: Final = "Removed attachment {name}"
+    METER_PARENT: Final = "accounts.attachments.parent"
+    METER_DETECT: Final = "accounts.attachments.detect"
+    METER_LIST: Final = "accounts.attachments.list"
+    METER_ADD: Final = "accounts.attachments.add"
+    METER_READ: Final = "accounts.attachments.read"
+    METER_REMOVE: Final = "accounts.attachments.remove"
 
 
 class ACC_SETUP:
@@ -1828,6 +1888,7 @@ class ACC_SALES:
     MSG_QT_REJECTED: Final = "A rejected quotation cannot be invoiced"
     MSG_INV_EDIT: Final = "Only draft invoices can be edited. Cancel a posted invoice and create a new one."
     MSG_INV_POST: Final = "Only draft invoices can be posted"
+    MSG_PROFORMA_POST: Final = "A proforma invoice is not posted. Save it, then convert it to an invoice."
     MSG_INV_DELETE: Final = "Only drafts can be deleted. Cancel a posted invoice instead."
     MSG_INV_CANCEL: Final = "Only posted invoices can be cancelled"
     MSG_HAS_PAYMENTS: Final = "This invoice has payments or credit notes against it. Cancel those first."
@@ -1859,6 +1920,10 @@ class ACC_SALES:
     TARGET_QUOTATION: Final = "Quotation {number}"
     TARGET_INVOICE: Final = "Invoice {number}"
     TARGET_DRAFT_INVOICE: Final = "Draft sales invoice"
+    TARGET_PROFORMA: Final = "Proforma invoice {number}"
+    DETAIL_FROM_PROFORMA: Final = "{details}, from proforma {number}"
+    #: Payment status shown for an unconverted proforma (also accepted as a list filter).
+    PROFORMA_STATUS: Final = "PROFORMA"
     TARGET_DRAFT_FROM: Final = "Draft invoice from {number}"
     TARGET_DELIVERY: Final = "Delivery note {number}"
     TARGET_CREDIT_NOTE: Final = "Credit note {number}"
@@ -2894,6 +2959,7 @@ class ACC_PRINT:
     MSG_BAD_FORMAT: Final = "Only format=pdf is available for printing"
     TITLE_QUOTATION: Final = "Quotation"
     TITLE_INVOICE: Final = "Sales Invoice"
+    TITLE_PROFORMA: Final = "Proforma Invoice"
     TITLE_DELIVERY_NOTE: Final = "Delivery Note"
     TITLE_CREDIT_NOTE: Final = "Credit Note"
     TITLE_RECEIPT: Final = "Receipt"
@@ -3085,19 +3151,19 @@ class BRANDING:
     PATH: Final = ""
     LOGO_PATH: Final = "/logo"
     FORM_FILE: Final = "file"
-    MAX_BYTES: Final = 2 * 1024 * 1024
+    #: The logo is sent with every page load and stored in the database, so it is kept small.
+    MAX_BYTES: Final = 300 * 1024
+    #: Where logos used to be written on the server's disk; old files there are deleted on change.
     URL_PREFIX: Final = "/uploads"
     LOGO_DIR: Final = "logos"
-    TOKEN_LENGTH: Final = 12
-    URL_FORMAT: Final = "{prefix}/{dir}/{name}"
-    NAME_FORMAT: Final = "{owner}-{token}{ext}"
+    DATA_URL_FORMAT: Final = "data:{mime};base64,{data}"
     #: File signatures (magic numbers): the upload is accepted by what the bytes are, not by the name or content type.
     PNG_SIGNATURE: Final = b"\x89PNG\r\n\x1a\n"
     JPEG_SIGNATURE: Final = b"\xff\xd8\xff"
-    EXT_PNG: Final = ".png"
-    EXT_JPEG: Final = ".jpg"
+    MIME_PNG: Final = "image/png"
+    MIME_JPEG: Final = "image/jpeg"
     MSG_EMPTY: Final = "Choose a logo file"
-    MSG_TOO_BIG: Final = "Logo must be 2 MB or smaller"
+    MSG_TOO_BIG: Final = "Logo must be 300 KB or smaller"
     MSG_TYPE: Final = "Logo must be a PNG or JPG image"
     MSG_NO_TENANT: Final = "Only a company Admin or HR user has a logo to manage"
     TARGET: Final = "{name} logo"
@@ -3108,9 +3174,9 @@ class BRANDING:
     METER_UPLOAD: Final = "branding.upload"
     METER_REMOVE: Final = "branding.remove"
     METER_DETECT: Final = "branding.detect_type"
-    METER_STORE: Final = "storage.save_logo"
     METER_DELETE_FILE: Final = "storage.delete_file"
     METER_ROW: Final = "branding.tenant_row"
+    METER_COMPANY_LOGO: Final = "branding.company_logo"
 
 
 # ── COL begin (generated by rules/build_columns.py) ──
@@ -3155,6 +3221,7 @@ class COL:
     CONFIG: Final = "config"
     CONTACT: Final = "contact"
     CONTACT_PERSON: Final = "contact_person"
+    CONTENT: Final = "content"
     COST_ACCOUNT_ID: Final = "cost_account_id"
     COUNTER_ACCOUNT_ID: Final = "counter_account_id"
     COUNTRY: Final = "country"
@@ -3186,6 +3253,7 @@ class COL:
     DIRECTION_FIXED: Final = "direction_fixed"
     DISCOUNT: Final = "discount"
     DOC_DATE: Final = "doc_date"
+    DOC_ID: Final = "doc_id"
     DOC_TITLE: Final = "doc_title"
     DOC_TYPE: Final = "doc_type"
     DOCUMENT_ID: Final = "document_id"
@@ -3209,6 +3277,7 @@ class COL:
     ENTRY_ID: Final = "entry_id"
     EST_UNIT_COST: Final = "est_unit_cost"
     EXPECTED_DATE: Final = "expected_date"
+    FILE_NAME: Final = "file_name"
     FIRMWARE_VERSION: Final = "firmware_version"
     FIRST_NAME: Final = "first_name"
     FISCAL_YEAR_START_MONTH: Final = "fiscal_year_start_month"
@@ -3228,6 +3297,7 @@ class COL:
     IS_GROUP: Final = "is_group"
     IS_OPENING: Final = "is_opening"
     IS_OVERNIGHT: Final = "is_overnight"
+    IS_PROFORMA: Final = "is_proforma"
     IS_TRADING: Final = "is_trading"
     ISSUED_TO: Final = "issued_to"
     ITEM_CODE: Final = "item_code"
@@ -3252,12 +3322,14 @@ class COL:
     LINE_NO: Final = "line_no"
     LOCK_DATE: Final = "lock_date"
     LOG_DATE: Final = "log_date"
+    LOGO: Final = "logo"
     LOGO_URL: Final = "logo_url"
     MAC_ADDRESS: Final = "mac_address"
     MARKED_BY: Final = "marked_by"
     MATERIAL_ISSUE_ID: Final = "material_issue_id"
     MEMO: Final = "memo"
     METHOD: Final = "method"
+    MIME_TYPE: Final = "mime_type"
     MINIMUM_WORKING_HOURS: Final = "minimum_working_hours"
     MINIMUM_WORKING_HOURS_ENABLED: Final = "minimum_working_hours_enabled"
     MODEL: Final = "model"
@@ -3304,6 +3376,7 @@ class COL:
     PRINT_FOOTER: Final = "print_footer"
     PRINT_HEADER: Final = "print_header"
     PRINT_LOGO: Final = "print_logo"
+    PROFORMA_NUMBER: Final = "proforma_number"
     PROVIDER: Final = "provider"
     PUNCH_TIME: Final = "punch_time"
     PUNCH_TYPE: Final = "punch_type"
@@ -3344,6 +3417,7 @@ class COL:
     SHIFT_ID: Final = "shift_id"
     SHIFT_NAME: Final = "shift_name"
     SICK_LEAVE_DAYS: Final = "sick_leave_days"
+    SIZE_BYTES: Final = "size_bytes"
     SOURCE: Final = "source"
     SOURCE_ID: Final = "source_id"
     START_DATE: Final = "start_date"

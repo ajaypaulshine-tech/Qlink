@@ -92,7 +92,7 @@ export function PrintDocumentPage() {
     };
   } else if (kind === 'invoice' && inv.data) {
     const d = inv.data;
-    doc = { ...toCustomer(d.customerId), title: 'Invoice', number: d.number, date: d.date, dueLabel: 'Due date', due: d.dueDate, reference: d.reference,
+    doc = { ...toCustomer(d.customerId), title: d.proforma ? 'Proforma Invoice' : 'Invoice', number: d.proforma ? d.proformaNumber ?? '' : d.number, date: d.date, dueLabel: 'Due date', due: d.dueDate, reference: d.reference,
       lines: docLines(d.lines, true), showPrices: true, total: kwd(d.total), amountInWords: kwdInWords(d.total),
       subtotals: d.discount ? discountRows(d.total, d.discount) : undefined, totalLabel: d.discount ? 'Net amount' : 'Total',
       totals: d.paid ? [['Paid / credited', kwd(d.paid)], ['Balance due', kwd(d.total - d.paid)]] : undefined,

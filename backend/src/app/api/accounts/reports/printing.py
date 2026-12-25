@@ -262,8 +262,10 @@ async def build_sheet(books: Books, doc_type: str, doc_id: str) -> Sheet:
         doc = await query.fetch_one(spec.header, [query.eq(COL.COMPANY_ID, books.company_id), query.eq(COL.ID, doc_id)])
         if doc is None or (spec.kind is not None and doc.kind != spec.kind):
             raise NotFoundError(ACC_PRINT.MSG_NOT_FOUND)
+        proforma = getattr(doc, COL.IS_PROFORMA, False)
         sheet = Sheet(
-            title=spec.title, number=getattr(doc, COL.NUMBER, None) or ACC_PRINT.BLANK,
+            title=ACC_PRINT.TITLE_PROFORMA if proforma else spec.title,
+            number=(doc.proforma_number if proforma else getattr(doc, COL.NUMBER, None)) or ACC_PRINT.BLANK,
             status=getattr(doc, COL.STATUS, ACC_PRINT.BLANK), info=spec.info(doc),
         )  # fmt: skip
         if spec.party is not None:

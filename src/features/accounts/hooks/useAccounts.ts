@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   accountsSettingsService,
@@ -11,6 +12,7 @@ import {
   itemService,
   jobService,
   vehicleService,
+  attachmentService,
   ledgerService,
   purchaseReturnService,
   quotationService,
@@ -60,7 +62,7 @@ import type {
   VoucherKind,
   RenumberInput,
 } from '@/types/accounts';
-import type { AccountsSettings } from '@/types/accounts';
+import type { AccountsSettings, AttachKind } from '@/types/accounts';
 
 /**
  * Query hooks for the Accounts package. Every successful mutation refreshes all queries
@@ -75,6 +77,7 @@ export const accKeys = {
   items: (p?: object) => [...accKeys.all, 'items', p] as const,
   jobs: () => [...accKeys.all, 'jobs'] as const,
   vehicles: () => [...accKeys.all, 'vehicles'] as const,
+  attachments: (kind: AttachKind, docId: string) => [...accKeys.all, 'attachments', kind, docId] as const,
   employees: () => [...accKeys.all, 'employees'] as const,
   series: () => [...accKeys.all, 'series'] as const,
   settings: () => [...accKeys.all, 'settings'] as const,
@@ -145,6 +148,50 @@ export const useSaveItem = () =>
 
 export const useVehicles = () => useQuery({ queryKey: accKeys.vehicles(), queryFn: () => vehicleService.list(), ...fresh });
 export const useSaveVehicle = () => useMutation({ mutationFn: (input: VehicleInput) => vehicleService.save(input) });
+// ── Attachments ──────────────────────────────────────────────────────────────
+
+export const useAttachments = (kind: AttachKind, docId: string) =>
+  useQuery({ queryKey: accKeys.attachments(kind, docId), queryFn: () => attachmentService.list(kind, docId), enabled: !!docId });
+export const useUploadAttachment = () =>
+  useMutation({ mutationFn: ({ kind, docId, file }: { kind: AttachKind; docId: string; file: File }) => attachmentService.upload(kind, docId, file) });
+export const useRemoveAttachment = () =>
+  useMutation({ mutationFn: ({ kind, docId, id }: { kind: AttachKind; docId: string; id: string }) => attachmentService.remove(kind, docId, id) });
+
+/** Uploads the files picked on a form once the document is saved; returns one message per file that failed. */
+export function useAttachPicked() {
+  const upload = useUploadAttachment();
+  return async (kind: AttachKind, docId: string, files: File[]): Promise<string[]> => {
+    const failed: string[] = [];
+    for (const file of files) {
+      try {
+        await upload.mutateAsync({ kind, docId, file });
+      } catch (err) {
+        failed.push(`${file.name}: ${err instanceof Error ? err.message : 'not attached'}`);
+      }
+    }
+    return failed;
+  };
+}
+
+/** One attachment as an object URL for <img> or <iframe>; revoked when no longer shown. */
+export function useAttachmentUrl(kind: AttachKind, docId: string, id: string | undefined) {
+  const { data: blob, isLoading, error } = useQuery({
+    queryKey: [...accKeys.attachments(kind, docId), 'file', id],
+    queryFn: () => attachmentService.blob(kind, docId, id!),
+    enabled: !!id,
+    staleTime: Infinity,
+    meta: { keepOnMutation: true },
+  });
+  const [url, setUrl] = useState<string>();
+  useEffect(() => {
+    if (!blob) return setUrl(undefined);
+    const next = URL.createObjectURL(blob);
+    setUrl(next);
+    return () => URL.revokeObjectURL(next);
+  }, [blob]);
+  return { url, isLoading, error: error as Error | null };
+}
+
 export const useAccountsEmployees = () => useQuery({ queryKey: accKeys.employees(), queryFn: () => vehicleService.employees(), ...fresh });
 export const useJobs = () => useQuery({ queryKey: accKeys.jobs(), queryFn: () => jobService.list(), ...fresh });
 export const useSaveJob = () =>

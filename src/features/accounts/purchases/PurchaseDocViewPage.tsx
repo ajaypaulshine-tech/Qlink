@@ -19,6 +19,7 @@ import {
   useVendorPayments,
 } from '../hooks/useAccounts';
 import { useAccountsAccess, useLookups } from '../hooks/useAccountsAccess';
+import { AttachmentsCard } from '../components/Attachments';
 import { ArabicText, DocStatus, Kwd, QtyText } from '../components/Money';
 import { ACC, CancelDialog, Field } from '../components/shared';
 import type { PurchaseDocKind } from './PurchaseDocFormPage';
@@ -210,6 +211,8 @@ export function PurchaseDocViewPage({ kind }: { kind: PurchaseDocKind }) {
             rows={returns.map((r) => ({ id: r.id, to: `${ACC}/purchases/returns/${r.id}`, label: r.number, sub: r.status === 'CANCELLED' ? 'Cancelled' : formatDate(r.date), amount: r.total }))} />
         </div>
       )}
+
+      {kind === 'bill' && <AttachmentsCard kind="bills" docId={doc.id} canManage={canManage} />}
 
       <p className="text-xs text-surface-400">Entered by {doc.createdBy} on {formatDateTime(doc.createdAt)}</p>
 

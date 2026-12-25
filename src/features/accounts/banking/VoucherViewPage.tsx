@@ -13,6 +13,7 @@ import { useCancelVoucher, useChart, useVoucher } from '../hooks/useAccounts';
 import { useAccountsAccess, useExpenseTagLookups, useLookups } from '../hooks/useAccountsAccess';
 import { DocStatus, Kwd } from '../components/Money';
 import { ACC, CancelDialog, Field } from '../components/shared';
+import { AttachmentsCard } from '../components/Attachments';
 
 const KIND_LABEL: Record<VoucherKind, string> = {
   JOURNAL: 'Journal voucher',
@@ -112,6 +113,7 @@ export function VoucherViewPage() {
           </table>
         </div>
       </Card>
+      <AttachmentsCard kind="vouchers" docId={v.id} canManage={canManage} />
       <p className="text-xs text-surface-400">Recorded by {v.createdBy} on {formatDateTime(v.createdAt)}</p>
       <CancelDialog open={cancelOpen} onClose={() => setCancelOpen(false)} title={`Cancel ${v.number}?`}
         description="The posting is reversed with a matching entry. Lines already ticked on a bank statement must be unticked first." loading={cancel.isPending}

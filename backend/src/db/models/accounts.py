@@ -177,6 +177,38 @@ class AccVehicle(Entity):
     creation_date: dt.datetime | None = None
 
 
+class AccAttachment(Entity):
+    """A file attached to an invoice, bill or voucher, as listed: read from ACC_ATTACHMENT_V, without the content."""
+
+    table: ClassVar[str | None] = ACC_TABLES.ATTACHMENT
+
+    id: str
+    company_id: str
+    doc_type: str
+    doc_id: str
+    file_name: str
+    mime_type: str
+    size_bytes: int
+    created_by: str | None = None
+    created_at: dt.datetime | None = None
+
+
+class AccAttachmentFile(Entity):
+    """The whole ACC_ATTACHMENT row, content included: written on upload, read only to open one file."""
+
+    has_view: ClassVar[bool] = False
+    table: ClassVar[str | None] = ACC_TABLES.ATTACHMENT
+
+    id: str
+    company_id: str
+    doc_type: str
+    doc_id: str
+    file_name: str
+    mime_type: str
+    size_bytes: int
+    content: str | None = None
+
+
 class AccJournalEntry(Entity):
     """Journal entries (immutable once posted)."""
 
@@ -316,6 +348,8 @@ class AccSalesInvoice(Entity):
     status: str = ACCOUNTS.DRAFT
     quotation_id: str | None = None
     is_opening: bool = False
+    is_proforma: bool = False
+    proforma_number: str | None = None
     posted_at: dt.datetime | None = None
     cancelled_at: dt.datetime | None = None
     cancel_reason: str | None = None

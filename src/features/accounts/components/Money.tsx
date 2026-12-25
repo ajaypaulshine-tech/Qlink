@@ -78,6 +78,7 @@ export function QtyText({ value, uom }: { value: Qty; uom?: string }) {
 
 const STATUS_VARIANT: Record<string, 'success' | 'danger' | 'warning' | 'info' | 'surface' | 'brand'> = {
   DRAFT: 'surface',
+  PROFORMA: 'brand',
   POSTED: 'info',
   CANCELLED: 'danger',
   PAID: 'success',

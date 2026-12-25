@@ -3,6 +3,7 @@
 import datetime as dt
 from typing import Any, ClassVar
 
+from src.core.artifacts.constants.default import QUERY
 from src.db.models._base import Entity
 
 
@@ -47,6 +48,29 @@ class SubCompany(Entity):
     hr_count: int = 0
     created_at: dt.datetime
     updated_at: dt.datetime
+
+
+class CompanyLogo(Entity):
+    """The company's logo, read from the table: the views leave it out so lists stay small."""
+
+    has_view: ClassVar[bool] = False
+    table: ClassVar[str | None] = QUERY.COMPANY_TABLE
+    id: str
+    name: str
+    logo: str | None = None
+    logo_url: str | None = None
+
+
+class SubCompanyLogo(Entity):
+    """The sub company's logo, read from the table like `CompanyLogo`."""
+
+    has_view: ClassVar[bool] = False
+    table: ClassVar[str | None] = QUERY.SUB_COMPANY_TABLE
+    id: str
+    company_id: str
+    name: str
+    logo: str | None = None
+    logo_url: str | None = None
 
 
 class User(Entity):

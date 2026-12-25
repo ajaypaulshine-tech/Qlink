@@ -27,10 +27,19 @@ async def _fetch(books: Books, invoice_id: str, tx: query.Runner = None) -> AccS
 
 
 def _payment_status(row: AccSalesInvoice) -> str:
-    """DRAFT / CANCELLED, else PAID, OVERDUE, PARTIAL or UNPAID. Pure."""
+    """PROFORMA / DRAFT / CANCELLED, else PAID, OVERDUE, PARTIAL or UNPAID. Pure."""
     if row.status == ACCOUNTS.POSTED:
         return engine.payment_status(row.total, row.paid, row.due_date)
+    if row.is_proforma:
+        return ACC_SALES.PROFORMA_STATUS
     return row.status
+
+
+def _draft_target(row: AccSalesInvoice) -> str:
+    """The activity-log target of an unposted invoice. Pure."""
+    if row.proforma_number:
+        return ACC_SALES.TARGET_PROFORMA.format(number=row.proforma_number)
+    return ACC_SALES.TARGET_DRAFT_INVOICE
 
 
 async def _views(books: Books, rows: list[AccSalesInvoice], tx: query.Runner = None) -> list[s.InvoiceOut]:
@@ -87,7 +96,8 @@ async def list_invoices(
                 query.search([COL.NUMBER, COL.REFERENCE], search),
             ),
         )  # fmt: skip
-        if status and status not in doc_statuses:
+        # Proformas are DRAFT rows; they answer to their own filter, not to Draft.
+        if status and status != ACCOUNTS.POSTED and status != ACCOUNTS.CANCELLED:
             rows = [r for r in rows if _payment_status(r) == status]
         rows.sort(key=lambda r: (r.doc_date, r.number or TEXT.EMPTY), reverse=True)  # drafts (no number) last
         return await _views(books, rows)
@@ -126,9 +136,10 @@ async def _validate(tx: query.Runner, books: Books, body: s.SalesDocIn) -> None:
 async def insert_draft(
     tx: query.Runner, books: Books, *, customer_id: str, date: dt.date, due_date: dt.date, job_id: str | None,
     reference: str | None, notes: str | None, lines: list[common.LineData], discount: Decimal = ZERO,
-    quotation_id: str | None = None,
+    quotation_id: str | None = None, proforma_number: str | None = None,
 ) -> str:  # fmt: skip
-    """Stores a draft invoice with its lines and returns its id (also used by quotation conversion)."""
+    """Stores a draft invoice with its lines and returns its id (also used by quotation conversion). With a
+    `proforma_number` the draft is a proforma."""
     m = Meter(ACC_SALES.METER_INV_DRAFT)
     try:
         invoice_id = new_id(IDS.ACC_INVOICE_PREFIX)
@@ -139,7 +150,8 @@ async def insert_draft(
                 COL.DOC_DATE: date, COL.DUE_DATE: due_date, COL.JOB_ID: job_id or None, COL.REFERENCE: reference,
                 COL.NOTES: notes, COL.DISCOUNT: discount, COL.TOTAL: common.net_of(lines, discount), COL.PAID: ZERO,
                 COL.STATUS: ACCOUNTS.DRAFT,
-                COL.QUOTATION_ID: quotation_id,
+                COL.QUOTATION_ID: quotation_id, COL.IS_PROFORMA: proforma_number is not None,
+                COL.PROFORMA_NUMBER: proforma_number,
             },
             actor=books.actor,
             tx=tx,
@@ -154,7 +166,7 @@ async def insert_draft(
 
 
 async def _post(tx: query.Runner, books: Books, invoice_id: str) -> str:
-    """Posts a draft and returns its number:
+    """Posts a draft (converting a proforma into an invoice) and returns its number:
     Dr Receivables (customer, job) total / Dr Sales discounts the discount / Cr Sales or Service income per line /
     Dr COGS, Cr Inventory at cost."""
     m = Meter(ACC_SALES.METER_INV_POSTING)
@@ -209,13 +221,18 @@ async def _post(tx: query.Runner, books: Books, invoice_id: str) -> str:
         )  # fmt: skip
         await query.update(
             AccSalesInvoice,
-            {COL.NUMBER: number, COL.STATUS: ACCOUNTS.POSTED, COL.POSTED_AT: dt.datetime.now(dt.UTC)},
+            {
+                COL.NUMBER: number, COL.STATUS: ACCOUNTS.POSTED, COL.POSTED_AT: dt.datetime.now(dt.UTC),
+                COL.IS_PROFORMA: False,
+            },
             [query.eq(COL.ID, inv.id)],
             actor=books.actor,
             tx=tx,
-        )
+        )  # fmt: skip
         # A receipt on account or a credit note the customer still holds settles the new invoice straight away.
         details = ACC_SALES.DETAIL_PARTY_TOTAL.format(party=customer.name, total=inv.total)
+        if inv.proforma_number:
+            details = ACC_SALES.DETAIL_FROM_PROFORMA.format(details=details, number=inv.proforma_number)
         applied = await credits.auto_apply(
             tx, books, ACC_SETUP.KIND_CUSTOMER, customer.id, inv.id, inv.total - inv.paid
         )
@@ -230,22 +247,33 @@ async def _post(tx: query.Runner, books: Books, invoice_id: str) -> str:
         m.done()
 
 
-async def create_invoice(books: Books, body: s.SalesDocIn, post: bool) -> s.InvoiceOut:
+async def create_invoice(books: Books, body: s.InvoiceIn, post: bool) -> s.InvoiceOut:
+    """A draft, a posted invoice, or (with `proforma`) a proforma that takes its PI- number and posts nothing."""
     m = Meter(ACC_SALES.METER_INV_CREATE)
     try:
+        if body.proforma and post:
+            raise BadRequestError(ACC_SALES.MSG_PROFORMA_POST)
         async with db.transaction() as tx:
             await _validate(tx, books, body)
             lines = await common.build_lines(tx, books, body.lines)
+            total = common.net_of(lines, body.discount)
+            proforma_number = await engine.next_number(tx, books, ACCOUNTS.PROFORMA_INVOICE) if body.proforma else None
             invoice_id = await insert_draft(
                 tx, books, customer_id=body.customer_id, date=body.date, due_date=body.due_date,
                 job_id=body.job_id, reference=body.reference, notes=body.notes, lines=lines, discount=body.discount,
+                proforma_number=proforma_number,
             )  # fmt: skip
             if post:
                 await _post(tx, books, invoice_id)
+            elif proforma_number:
+                await common.log(
+                    books, ACTION.CREATED, ACC_SALES.TARGET_PROFORMA.format(number=proforma_number), tx,
+                    ACC_SALES.DETAIL_TOTAL.format(total=total),
+                )  # fmt: skip
             else:
                 await common.log(
                     books, ACTION.CREATED, ACC_SALES.TARGET_DRAFT_INVOICE, tx,
-                    ACC_SALES.DETAIL_TOTAL.format(total=common.net_of(lines, body.discount)),
+                    ACC_SALES.DETAIL_TOTAL.format(total=total),
                 )  # fmt: skip
             return await get_invoice(books, invoice_id, tx)
     except Exception as exc:
@@ -255,7 +283,8 @@ async def create_invoice(books: Books, body: s.SalesDocIn, post: bool) -> s.Invo
         m.done()
 
 
-async def update_invoice(books: Books, invoice_id: str, body: s.SalesDocIn, post: bool) -> s.InvoiceOut:
+async def update_invoice(books: Books, invoice_id: str, body: s.InvoiceIn, post: bool) -> s.InvoiceOut:
+    """Edits a draft or a proforma (which keeps its type and number); `post` posts it, converting a proforma."""
     m = Meter(ACC_SALES.METER_INV_UPDATE)
     try:
         async with db.transaction() as tx:
@@ -281,7 +310,7 @@ async def update_invoice(books: Books, invoice_id: str, body: s.SalesDocIn, post
             if post:
                 await _post(tx, books, invoice_id)
             else:
-                await common.log(books, ACTION.UPDATED, ACC_SALES.TARGET_DRAFT_INVOICE, tx)
+                await common.log(books, ACTION.UPDATED, _draft_target(inv), tx)
             return await get_invoice(books, invoice_id, tx)
     except Exception as exc:
         m.error(exc)
@@ -325,7 +354,7 @@ async def delete_draft(books: Books, invoice_id: str) -> None:
                 actor=books.actor,
                 tx=tx,
             )
-            await common.log(books, ACTION.DELETED, ACC_SALES.TARGET_DRAFT_INVOICE, tx)
+            await common.log(books, ACTION.DELETED, _draft_target(inv), tx)
     except Exception as exc:
         m.error(exc)
         raise

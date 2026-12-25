@@ -112,7 +112,7 @@ export function PrintBrandingCard({ settings, canEdit, onSave }: {
               )}
               <input ref={fileRef} type="file" accept={LOGO_TYPES.join(',')} className="hidden" onChange={pickLogo} />
             </div>
-            <p className="mt-1.5 text-xs text-surface-500">PNG, JPEG, SVG or WebP, up to 300 KB. A wide logo on a transparent background prints best.</p>
+            <p className="mt-1.5 text-xs text-surface-500">PNG, JPEG, SVG or WebP, up to 300 KB. A wide logo on a transparent background prints best. Without one, documents use the company logo from Configuration, Branding.</p>
           </div>
 
           <Input label="Header line" value={form.printHeader ?? ''} maxLength={HEADER_MAX} disabled={!canEdit}

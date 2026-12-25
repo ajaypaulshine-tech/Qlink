@@ -7,3 +7,4 @@ export { adjustmentService, materialIssueService } from './adjustments.service';
 export { creditService } from './credits.service';
 export { reportsService, dashboardAccountsService } from './reports.service';
 export { migrationService } from './migration.service';
+export { attachmentService } from './attachments.service';

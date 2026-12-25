@@ -215,7 +215,7 @@ export const timezoneField = z
 export const reasonField = (min = 5, max: number = LIMITS.reason) => requiredText('Reason', { min, max });
 
 // ── Files ───────────────────────────────────────────────────────────────────
-export const LOGO_MAX_BYTES = 2 * 1024 * 1024;
+export const LOGO_MAX_BYTES = 300 * 1024;
 export const LOGO_TYPES = ['image/png', 'image/jpeg'];
 
 /** Returns an error message for an unacceptable logo file, or `null` when it is fine. */
@@ -223,7 +223,18 @@ export function validateLogoFile(file: File): string | null {
   if (!LOGO_TYPES.includes(file.type)) return 'Logo must be a PNG or JPG image';
   if (file.size === 0) return 'The selected file is empty';
   if (file.size > LOGO_MAX_BYTES) {
-    return `Logo must be 2 MB or smaller (this file is ${(file.size / 1024 / 1024).toFixed(1)} MB)`;
+    return `Logo must be 300 KB or smaller (this file is ${Math.ceil(file.size / 1024)} KB)`;
   }
+  return null;
+}
+
+export const ATTACHMENT_MAX_BYTES = 5 * 1024 * 1024;
+export const ATTACHMENT_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
+
+/** A file to keep with an invoice, bill or voucher: PDF or image, at most 5 MB (the server checks the bytes too). */
+export function validateAttachment(file: File): string | null {
+  if (!ATTACHMENT_TYPES.includes(file.type)) return `${file.name}: attach a PDF, JPG, PNG or WebP file`;
+  if (file.size === 0) return `${file.name}: the file is empty`;
+  if (file.size > ATTACHMENT_MAX_BYTES) return `${file.name}: must be 5 MB or smaller (this file is ${(file.size / 1024 / 1024).toFixed(1)} MB)`;
   return null;
 }

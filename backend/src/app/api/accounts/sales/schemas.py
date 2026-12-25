@@ -48,6 +48,12 @@ class SalesDocIn(ApiModel):
     lines: list[LineIn]
 
 
+class InvoiceIn(SalesDocIn):
+    """An invoice body. `proforma` is read on create only: the type is fixed once the invoice is saved."""
+
+    proforma: bool = False
+
+
 class QuotationIn(SalesDocIn):
     """A quotation also carries the commercial layout's header and offer terms. `reference` is the RFQ number."""
 
@@ -208,6 +214,10 @@ class InvoiceOut(ApiModel):
     status: str
     quotation_id: str | None = None
     opening: bool = False
+    #: Not converted yet: numbered and printable, no postings.
+    proforma: bool = False
+    #: The PI- number; kept after conversion, when `number` is the INV- number.
+    proforma_number: str | None = None
     created_at: dt.datetime | None = None
     created_by: str | None = None
     posted_at: dt.datetime | None = None
@@ -227,7 +237,8 @@ class InvoiceOut(ApiModel):
             id=row.id, number=row.number, customer_id=row.customer_id, date=row.doc_date, due_date=row.due_date,
             job_id=row.job_id, reference=row.reference, notes=row.notes, discount=row.discount,
             lines=[LineOut.of(x, margin) for x in lines], total=row.total, paid=row.paid, status=row.status,
-            quotation_id=row.quotation_id, opening=row.is_opening, created_at=row.creation_date,
+            quotation_id=row.quotation_id, opening=row.is_opening, proforma=row.is_proforma,
+            proforma_number=row.proforma_number, created_at=row.creation_date,
             created_by=row.created_by, posted_at=row.posted_at, cancelled_at=row.cancelled_at,
             cancel_reason=row.cancel_reason, payment_status=payment_status, balance=balance,
             cost=cost if margin else None, margin=(row.total - cost) if margin and cost is not None else None,

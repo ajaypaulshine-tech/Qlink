@@ -83,6 +83,7 @@ export function SalesPage() {
 const STATUS_FILTER = [
   { label: 'All statuses', value: '' },
   { label: 'Draft', value: 'DRAFT' },
+  { label: 'Proforma', value: 'PROFORMA' },
   { label: 'Unpaid', value: 'UNPAID' },
   { label: 'Partially paid', value: 'PARTIAL' },
   { label: 'Overdue', value: 'OVERDUE' },
@@ -97,7 +98,7 @@ function InvoiceList() {
   const [search, setSearch] = useState('');
   const { data = [], isLoading, error, refetch } = useInvoices({ status: status || undefined, search: search || undefined });
   const columns: Column<InvoiceView>[] = [
-    { key: 'number', header: 'Invoice', sortable: true, sortValue: (r) => r.number || 'zz', accessor: (r) => <span className="font-medium text-surface-900">{r.number || 'Draft'}</span> },
+    { key: 'number', header: 'Invoice', sortable: true, sortValue: (r) => r.number || r.proformaNumber || 'zz', accessor: (r) => <span className="font-medium text-surface-900">{r.number || r.proformaNumber || 'Draft'}</span> },
     { key: 'date', header: 'Date', sortable: true, sortValue: (r) => r.date, accessor: (r) => formatDate(r.date) },
     { key: 'customer', header: 'Customer', sortable: true, sortValue: (r) => customerName(r.customerId), accessor: (r) => customerName(r.customerId) },
     { key: 'job', header: 'Job', accessor: (r) => jobCode(r.jobId) || '-' },

@@ -23,8 +23,10 @@ import {
   useQuotation,
   useSaveInvoice,
   useSaveQuotation,
+  useAttachPicked,
 } from '../hooks/useAccounts';
 import { useAccountsAccess } from '../hooks/useAccountsAccess';
+import { AttachmentPicker } from '../components/Attachments';
 import { LineItemsEditor } from '../components/LineItemsEditor';
 import { blankLine, fromDocLines, lineErrors, type EditableLine } from '../components/lines';
 import { ACC } from '../components/shared';
@@ -38,12 +40,19 @@ const META: Record<SalesDocKind, { title: string; list: string; dueLabel?: strin
   'credit-note': { title: 'Credit note', list: 'credit-notes' },
 };
 
-/** Create or edit a quotation, a draft invoice, or a credit note. */
+const INVOICE_TYPES = [
+  { proforma: false, label: 'Invoice', hint: 'Posts to the accounts: the customer owes the amount and stock goes out.' },
+  { proforma: true, label: 'Proforma invoice', hint: 'A PI- numbered bill for advance payment or approval. Nothing is posted until you convert it.' },
+];
+
+/** Create or edit a quotation, a draft invoice, a proforma invoice, or a credit note. */
 export function SalesDocFormPage({ kind }: { kind: SalesDocKind }) {
   const { id = '' } = useParams<{ id?: string }>();
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const toast = useToast();
+  const attach = useAttachPicked();
+  const [files, setFiles] = useState<File[]>([]);
   const { canSeeMargin } = useAccountsAccess();
   const meta = META[kind];
 
@@ -67,6 +76,8 @@ export function SalesDocFormPage({ kind }: { kind: SalesDocKind }) {
   const [restock, setRestock] = useState(true);
   const [lines, setLines] = useState<EditableLine[]>([blankLine()]);
   const [discount, setDiscount] = useState('');
+  // Invoices only: a proforma takes a PI- number and posts nothing until it is converted.
+  const [proforma, setProforma] = useState(params.get('proforma') === '1');
   const { user } = useAuthStore();
   const [terms, setTerms] = useState<QuotationTerms>({
     quoteBy: user ? `${user.firstName} ${user.lastName}`.trim() : '',
@@ -94,6 +105,7 @@ export function SalesDocFormPage({ kind }: { kind: SalesDocKind }) {
       setDueTouched(true);
       setLines(fromDocLines(src.lines));
       setDiscount(src.discount ? toKwdString(src.discount) : '');
+      if ('proforma' in src) setProforma(!!src.proforma);
       if ('validUntil' in src) {
         const { attention, contact, docTitle, rfqDate, quoteBy, deliveryLeadTime, paymentTerms, generalNote } = src;
         setTerms({ attention, contact, docTitle, rfqDate, quoteBy, deliveryLeadTime, paymentTerms, generalNote });
@@ -153,6 +165,7 @@ export function SalesDocFormPage({ kind }: { kind: SalesDocKind }) {
       notes: notes.trim() || undefined,
       lines: lines.map((l) => ({ itemId: l.itemId, qty: l.qty, rate: l.rate })),
       ...(hasDiscount ? { discount: discountFils } : {}),
+      ...(kind === 'invoice' && !id ? { proforma } : {}),
       ...(kind === 'quotation'
         ? {
             attention: clean(terms.attention), contact: clean(terms.contact), docTitle: clean(terms.docTitle),
@@ -170,7 +183,12 @@ export function SalesDocFormPage({ kind }: { kind: SalesDocKind }) {
         navigate(`${ACC}/sales/quotations/${q.id}`, { replace: true });
       } else if (kind === 'invoice') {
         const inv = await saveInvoice.mutateAsync({ id: id || undefined, input, post });
-        toast.success(post ? `Invoice ${inv.number} posted` : 'Draft saved');
+        warnFailed(toast, await attach('invoices', inv.id, files));
+        toast.success(
+          post
+            ? inv.proformaNumber ? `${inv.proformaNumber} converted to invoice ${inv.number}` : `Invoice ${inv.number} posted`
+            : inv.proforma ? `Proforma invoice ${inv.proformaNumber} saved` : 'Draft saved'
+        );
         navigate(`${ACC}/sales/invoices/${inv.id}`, { replace: true });
       } else {
         const cn = await createCredit.mutateAsync({ ...input, invoiceId: invoiceId || undefined, restock });
@@ -191,13 +209,30 @@ export function SalesDocFormPage({ kind }: { kind: SalesDocKind }) {
     return <div className="page-container"><ErrorState title="This invoice is posted" message="Posted invoices cannot be edited. Cancel it and create a new one." /></div>;
   }
 
-  const title = id ? `Edit ${meta.title.toLowerCase()}` : `New ${meta.title.toLowerCase()}`;
+  const docTitle = kind === 'invoice' && proforma ? 'Proforma invoice' : meta.title;
+  const title = id ? `Edit ${docTitle.toLowerCase()}` : `New ${docTitle.toLowerCase()}`;
   return (
     <div className="page-container">
       <div className="mb-2">
         <Button variant="ghost" size="sm" leftIcon={<ArrowLeft className="h-4 w-4" />} onClick={() => navigate(-1)}>Back</Button>
       </div>
       <PageHeader title={title} breadcrumbs={[{ label: 'Accounts' }, { label: 'Sales' }, { label: meta.title }]} />
+
+      {kind === 'invoice' && (
+        <fieldset className="grid grid-cols-1 gap-3 md:grid-cols-2" disabled={!!id}>
+          <legend className="form-label">Invoice type{id ? ' (fixed once saved)' : ''}</legend>
+          {INVOICE_TYPES.map((t) => (
+            <label key={t.label}
+              className={`flex cursor-pointer gap-3 rounded-xl border p-4 transition-colors ${proforma === t.proforma ? 'border-brand-500 bg-brand-50' : 'border-surface-200 hover:border-surface-300'} ${id ? 'cursor-not-allowed opacity-70' : ''}`}>
+              <input type="radio" name="invoice-type" className="mt-0.5 h-4 w-4" checked={proforma === t.proforma} onChange={() => setProforma(t.proforma)} />
+              <span>
+                <span className="block text-sm font-semibold text-surface-900">{t.label}</span>
+                <span className="block text-xs text-surface-500">{t.hint}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      )}
 
       <Card>
         <CardBody className="grid grid-cols-1 gap-4 md:grid-cols-3">
@@ -278,14 +313,28 @@ export function SalesDocFormPage({ kind }: { kind: SalesDocKind }) {
         <textarea id="doc-notes" rows={3} maxLength={500} className="form-input" value={notes} onChange={(e) => setNotes(e.target.value)}
           placeholder={kind === 'credit-note' ? 'Reason for the return or adjustment' : 'Printed on the document'} />
       </div>
+      {kind === 'invoice' && <AttachmentPicker files={files} onChange={setFiles} />}
 
       <div className="flex flex-wrap justify-end gap-2">
         <Button variant="outline" onClick={() => navigate(-1)} disabled={busy}>Cancel</Button>
-        {kind === 'invoice' && <Button variant="secondary" onClick={() => submit(false)} loading={busy}>Save draft</Button>}
-        <Button onClick={() => submit(true)} loading={busy}>
-          {kind === 'quotation' ? 'Save quotation' : kind === 'invoice' ? 'Save & post' : 'Post credit note'}
-        </Button>
+        {kind === 'invoice' && proforma ? (
+          <>
+            {id && <Button variant="secondary" onClick={() => submit(true)} loading={busy}>Save & convert to invoice</Button>}
+            <Button onClick={() => submit(false)} loading={busy}>Save proforma</Button>
+          </>
+        ) : (
+          <>
+            {kind === 'invoice' && <Button variant="secondary" onClick={() => submit(false)} loading={busy}>Save draft</Button>}
+            <Button onClick={() => submit(true)} loading={busy}>
+              {kind === 'quotation' ? 'Save quotation' : kind === 'invoice' ? 'Save & post' : 'Post credit note'}
+            </Button>
+          </>
+        )}
       </div>
     </div>
   );
+}
+
+function warnFailed(toast: ReturnType<typeof useToast>, failed: string[]) {
+  if (failed.length) toast.warning('Saved, but some files were not attached', `${failed.join('; ')}. Add them from the detail page.`);
 }

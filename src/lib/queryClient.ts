@@ -6,7 +6,7 @@ export const queryClient: QueryClient = new QueryClient({
   // Only queries currently on screen refetch; the rest refresh when next used.
   mutationCache: new MutationCache({
     onSuccess: () => {
-      void queryClient.invalidateQueries();
+      void queryClient.invalidateQueries({ predicate: (q) => q.meta?.keepOnMutation !== true });
     },
   }),
   defaultOptions: {
