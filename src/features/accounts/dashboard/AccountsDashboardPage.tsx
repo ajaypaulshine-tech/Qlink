@@ -90,8 +90,8 @@ export function AccountsDashboardPage() {
         <ListCard title="Overdue invoices" empty="No overdue invoices"
           rows={(d?.overdueInvoices ?? []).map((o) => ({ id: o.id, label: o.number, sub: `${o.party} · ${o.daysOverdue} days overdue`, amount: o.balance, to: `${ACC}/sales/invoices/${o.id}` }))}
           onOpen={has('accounts.sales') ? navigate : undefined} />
-        <ListCard title="Bills due within 7 days" empty="Nothing due this week"
-          rows={(d?.billsDueSoon ?? []).map((o) => ({ id: o.id, label: o.number, sub: `${o.party} · due ${formatDate(o.dueDate)}`, amount: o.balance, to: `${ACC}/purchases/bills/${o.id}` }))}
+        <ListCard title="Bills overdue or due within 7 days" empty="Nothing due this week"
+          rows={(d?.billsDueSoon ?? []).map((o) => ({ id: o.id, label: o.number, sub: o.daysOverdue ? `${o.party} · ${o.daysOverdue} days overdue` : `${o.party} · due ${formatDate(o.dueDate)}`, amount: o.balance, to: `${ACC}/purchases/bills/${o.id}` }))}
           onOpen={has('accounts.purchases') ? navigate : undefined} />
         <ListCard title="Top debtors" empty="No customer owes anything"
           rows={(d?.topDebtors ?? []).map((c) => ({ id: c.id, label: c.name, sub: '', amount: c.balance, to: `${ACC}/sales/customers/${c.id}` }))}
