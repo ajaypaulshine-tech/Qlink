@@ -185,6 +185,8 @@ class Settings(BaseSettings):
         try:
             if not isinstance(data, dict):
                 return data
+            # A value pasted into a console often carries spaces, which are illegal in an HTTP header.
+            data = {k: v.strip() if k in CONFIG.SECRET_FIELDS and isinstance(v, str) else v for k, v in data.items()}
             SETTING_SOURCES.update(
                 {field: CONFIG.SOURCE_PLAIN_VARIABLE.format(name=field.upper()) for field in CONFIG.SECRET_FIELDS}
             )

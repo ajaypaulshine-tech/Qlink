@@ -39,6 +39,8 @@ export default defineConfig({
     // so the app works from any device without CORS or a hard-coded backend address.
     proxy: {
       '/api': 'http://localhost:8000',
+      // Uploaded logos are served by the backend too (src/services/api/branding.service.ts).
+      '/uploads': 'http://localhost:8000',
     },
   },
 });

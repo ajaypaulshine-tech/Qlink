@@ -16,6 +16,9 @@ export function BrandingCard() {
 
   const { data: branding } = useQuery({ queryKey: ['branding'], queryFn: () => brandingService.get() });
   const preview = branding?.logoUrl ?? null;
+  // The stored file can be gone (another server's disk, a redeploy): show the default mark, not a broken image.
+  const [brokenUrl, setBrokenUrl] = useState<string | null>(null);
+  const showImage = preview !== null && preview !== brokenUrl;
 
   const upload = useMutation({
     mutationFn: (file: File) => brandingService.upload(file),
@@ -52,8 +55,8 @@ export function BrandingCard() {
       <CardHeader title="Branding" subtitle="Upload company logo" />
       <CardBody>
         <div className="border-2 border-dashed border-surface-200 rounded-xl p-8 text-center">
-          {preview ? (
-            <img src={preview} alt="Selected logo preview" className="mx-auto mb-3 h-16 w-16 rounded-2xl object-contain ring-1 ring-surface-200" />
+          {showImage ? (
+            <img src={preview} alt="Selected logo preview" onError={() => setBrokenUrl(preview)} className="mx-auto mb-3 h-16 w-16 rounded-2xl object-contain ring-1 ring-surface-200" />
           ) : (
             <div className="h-16 w-16 bg-brand-600 rounded-2xl flex items-center justify-center mx-auto mb-3">
               <Building2 className="h-8 w-8 text-white" />

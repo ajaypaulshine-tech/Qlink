@@ -60,3 +60,29 @@ async def test_short_or_untranslated_answer_is_refused(answer):
         await service.translate_item_names(
             s.TranslateIn(names=["4MP Dome Camera", "Camera installation"]), FakeTranslator(answer)
         )
+
+
+def test_secret_settings_drop_surrounding_spaces():
+    """A key pasted into Cloud Run with spaces round it is an illegal header value; settings trim it."""
+    from src.core.config import Settings
+
+    assert Settings(google_translate_api_key="  AIza-test-key  ").google_translate_api_key == "AIza-test-key"
+
+
+async def test_translator_trims_key_and_never_reports_it():
+    import httpx
+
+    from src.core.lib.cognitive.translation import TranslationClient
+
+    client = TranslationClient(api_key=" secret-key-123 ")
+    assert client._http.headers["X-goog-api-key"] == "secret-key-123"
+
+    def fail(request):
+        raise httpx.ConnectError(f"cannot send {request.headers['X-goog-api-key']}")
+
+    client._http = httpx.AsyncClient(transport=httpx.MockTransport(fail), headers=client._http.headers)
+    with pytest.raises(UpstreamError) as caught:
+        await client.translate(["Diesel"], source="en", target="ar")
+    assert "secret-key-123" not in str(caught.value)
+    assert caught.value.__suppress_context__
+    await client.aclose()

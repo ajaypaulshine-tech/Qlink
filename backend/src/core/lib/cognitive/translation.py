@@ -18,7 +18,7 @@ T = TRANSLATION
 
 class TranslationClient:
     def __init__(self, *, api_key: str) -> None:
-        self._http = httpx.AsyncClient(timeout=T.HTTP_TIMEOUT_SECONDS, headers={T.HEADER_API_KEY: api_key})
+        self._http = httpx.AsyncClient(timeout=T.HTTP_TIMEOUT_SECONDS, headers={T.HEADER_API_KEY: api_key.strip()})
 
     async def translate(self, texts: list[str], *, source: str, target: str) -> list[str]:
         """One translation per text, in order. Sends at most MAX_SEGMENTS texts per request."""
@@ -40,6 +40,11 @@ class TranslationClient:
                 rows = response.json()[T.KEY_DATA][T.KEY_TRANSLATIONS]
                 out.extend(row[T.KEY_TRANSLATED_TEXT] for row in rows)
             return out
+        except httpx.HTTPError as exc:
+            # httpx's message can quote the request headers, which hold the key: log and raise without it.
+            err = UpstreamError(T.ERR_UNREACHABLE.format(error=type(exc).__name__))
+            m.error(err)
+            raise err from None
         except Exception as exc:
             m.error(exc)
             raise

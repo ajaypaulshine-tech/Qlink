@@ -910,6 +910,7 @@ class TRANSLATION:
     HTTP_ERROR_MIN: Final = 400
     ERROR_TEXT_LIMIT: Final = 500
     ERR_UPSTREAM: Final = "Google Translate answered {status}: {message}"
+    ERR_UNREACHABLE: Final = "Google Translate could not be reached ({error}). Try again, or type the Arabic name."
     METER_TRANSLATE: Final = "cognitive.translate"
 
 
