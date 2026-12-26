@@ -348,6 +348,12 @@ class AccSalesInvoice(Entity):
     status: str = ACCOUNTS.DRAFT
     quotation_id: str | None = None
     is_opening: bool = False
+    attention: str | None = None
+    contact: str | None = None
+    doc_title: str | None = None
+    rfq_reference: str | None = None
+    rfq_date: dt.date | None = None
+    quote_by: str | None = None
     is_proforma: bool = False
     proforma_number: str | None = None
     posted_at: dt.datetime | None = None

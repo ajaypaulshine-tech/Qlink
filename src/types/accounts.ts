@@ -301,7 +301,20 @@ export interface Quotation extends DocBase, QuotationTerms {
   discount: Fils;
 }
 
-export interface SalesInvoice extends DocBase {
+/** The quotation's commercial header, on invoices too: printed under the customer and in the details box. */
+export interface InvoiceCommercial {
+  /** Attn: the person at the customer. */
+  attention?: string;
+  /** Their Tel / Email. */
+  contact?: string;
+  docTitle?: string;
+  /** The customer's RFQ number (on a quotation this is its `reference`). */
+  rfqReference?: string;
+  rfqDate?: string;
+  quoteBy?: string;
+}
+
+export interface SalesInvoice extends DocBase, InvoiceCommercial {
   customerId: string;
   dueDate: string;
   status: DocStatus;
@@ -588,7 +601,7 @@ export interface DocLineInput {
   rate: Fils;
 }
 
-export interface SalesDocInput {
+export interface SalesDocInput extends InvoiceCommercial {
   customerId: string;
   date: string;
   /** Invoice due date / quotation valid-until. */

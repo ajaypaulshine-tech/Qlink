@@ -49,9 +49,16 @@ class SalesDocIn(ApiModel):
 
 
 class InvoiceIn(SalesDocIn):
-    """An invoice body. `proforma` is read on create only: the type is fixed once the invoice is saved."""
+    """An invoice body. `proforma` is read on create only: the type is fixed once the invoice is saved.
+    The commercial header (attention to RFQ) is the quotation's, printed on the invoice too."""
 
     proforma: bool = False
+    attention: str | None = Field(default=None, max_length=ACC_SALES.PARTY_TEXT_MAX)
+    contact: str | None = Field(default=None, max_length=ACC_SALES.PARTY_TEXT_MAX)
+    doc_title: str | None = Field(default=None, max_length=ACC_SALES.DOC_TITLE_MAX)
+    rfq_reference: str | None = Field(default=None, max_length=ACC_SALES.REF_MAX)
+    rfq_date: dt.date | None = None
+    quote_by: str | None = Field(default=None, max_length=ACC_SALES.PARTY_TEXT_MAX)
 
 
 class QuotationIn(SalesDocIn):
@@ -207,6 +214,12 @@ class InvoiceOut(ApiModel):
     job_id: str | None = None
     reference: str | None = None
     notes: str | None = None
+    attention: str | None = None
+    contact: str | None = None
+    doc_title: str | None = None
+    rfq_reference: str | None = None
+    rfq_date: dt.date | None = None
+    quote_by: str | None = None
     lines: list[LineOut]
     discount: Decimal
     total: Decimal
@@ -239,6 +252,8 @@ class InvoiceOut(ApiModel):
             lines=[LineOut.of(x, margin) for x in lines], total=row.total, paid=row.paid, status=row.status,
             quotation_id=row.quotation_id, opening=row.is_opening, proforma=row.is_proforma,
             proforma_number=row.proforma_number, created_at=row.creation_date,
+            attention=row.attention, contact=row.contact, doc_title=row.doc_title, rfq_reference=row.rfq_reference,
+            rfq_date=row.rfq_date, quote_by=row.quote_by,
             created_by=row.created_by, posted_at=row.posted_at, cancelled_at=row.cancelled_at,
             cancel_reason=row.cancel_reason, payment_status=payment_status, balance=balance,
             cost=cost if margin else None, margin=(row.total - cost) if margin and cost is not None else None,

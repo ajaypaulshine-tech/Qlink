@@ -83,6 +83,8 @@ export function SalesDocFormPage({ kind }: { kind: SalesDocKind }) {
     quoteBy: user ? `${user.firstName} ${user.lastName}`.trim() : '',
     generalNote: DEFAULT_GENERAL_NOTE,
   });
+  // Invoices only: the customer's RFQ number (a quotation keeps it in `reference`).
+  const [rfqReference, setRfqReference] = useState('');
   const setTerm = (key: keyof QuotationTerms) => (e: { target: { value: string } }) => setTerms((t) => ({ ...t, [key]: e.target.value }));
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -109,6 +111,10 @@ export function SalesDocFormPage({ kind }: { kind: SalesDocKind }) {
       if ('validUntil' in src) {
         const { attention, contact, docTitle, rfqDate, quoteBy, deliveryLeadTime, paymentTerms, generalNote } = src;
         setTerms({ attention, contact, docTitle, rfqDate, quoteBy, deliveryLeadTime, paymentTerms, generalNote });
+      } else {
+        const { attention, contact, docTitle, rfqDate, quoteBy } = src;
+        setTerms({ attention, contact, docTitle, rfqDate, quoteBy });
+        setRfqReference(src.rfqReference ?? '');
       }
     }
     setLoaded(true);
@@ -173,7 +179,12 @@ export function SalesDocFormPage({ kind }: { kind: SalesDocKind }) {
             deliveryLeadTime: clean(terms.deliveryLeadTime), paymentTerms: clean(terms.paymentTerms),
             generalNote: clean(terms.generalNote),
           }
-        : {}),
+        : kind === 'invoice'
+          ? {
+              attention: clean(terms.attention), contact: clean(terms.contact), docTitle: clean(terms.docTitle),
+              rfqReference: clean(rfqReference), rfqDate: terms.rfqDate || undefined, quoteBy: clean(terms.quoteBy),
+            }
+          : {}),
     };
     setBusy(true);
     try {
@@ -263,6 +274,22 @@ export function SalesDocFormPage({ kind }: { kind: SalesDocKind }) {
           )}
         </CardBody>
       </Card>
+
+      {kind === 'invoice' && (
+        <Card>
+          <CardBody className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <p className="text-sm font-semibold text-surface-800 md:col-span-3">Commercial details (printed on the invoice; all optional)</p>
+            <Input label="Attn" value={terms.attention ?? ''} maxLength={200} onChange={setTerm('attention')} placeholder="Contact person at the customer" />
+            <Input label="Tel / Email" value={terms.contact ?? ''} maxLength={200} onChange={setTerm('contact')} />
+            <Input label="Quote by" value={terms.quoteBy ?? ''} maxLength={200} onChange={setTerm('quoteBy')} />
+            <div className="md:col-span-3">
+              <Input label="Document title" value={terms.docTitle ?? ''} maxLength={300} onChange={setTerm('docTitle')} placeholder="What this invoice is for" />
+            </div>
+            <Input label="RFQ reference" value={rfqReference} maxLength={200} onChange={(e) => setRfqReference(e.target.value)} placeholder="Customer's RFQ number" />
+            <Input label="RFQ date" type="date" value={terms.rfqDate ?? ''} max={date} onChange={setTerm('rfqDate')} />
+          </CardBody>
+        </Card>
+      )}
 
       {kind === 'quotation' && (
         <Card>

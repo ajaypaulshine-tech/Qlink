@@ -74,6 +74,8 @@ export function SalesDocViewPage({ kind }: { kind: SalesDocKind }) {
   const title = kind === 'quotation' ? 'Quotation' : kind === 'invoice' ? (invoice.data?.proforma ? 'Proforma invoice' : 'Sales invoice') : 'Credit note';
   const inv = kind === 'invoice' ? invoice.data : undefined;
   const q = kind === 'quotation' ? quotation.data : undefined;
+  // The commercial header (attention to RFQ) a quotation or invoice carries.
+  const header = q ?? inv;
   const cn = kind === 'credit-note' ? credit.data : undefined;
   const status = inv?.paymentStatus ?? q?.status ?? cn?.status ?? '';
   const lineCost = (l: DocLine) => valueOf(l.qty, l.unitCost ?? l.estUnitCost ?? 0);
@@ -159,11 +161,12 @@ export function SalesDocViewPage({ kind }: { kind: SalesDocKind }) {
             {cn && <Field label="Against invoice">{cn.invoiceId ? <Link className="text-brand-600 hover:underline" to={`${ACC}/sales/invoices/${cn.invoiceId}`}>Open invoice</Link> : 'None'}</Field>}
             <Field label="Job / project">{jobCode(doc.jobId)}</Field>
             <Field label={q ? 'RFQ ref' : 'Reference'}>{doc.reference}</Field>
-            {q?.rfqDate && <Field label="RFQ date">{formatDate(q.rfqDate)}</Field>}
-            {q?.attention && <Field label="Attn">{q.attention}</Field>}
-            {q?.contact && <Field label="Tel / Email">{q.contact}</Field>}
-            {q?.quoteBy && <Field label="Quote by">{q.quoteBy}</Field>}
-            {q?.docTitle && <Field label="Document title">{q.docTitle}</Field>}
+            {inv?.rfqReference && <Field label="RFQ reference">{inv.rfqReference}</Field>}
+            {header?.rfqDate && <Field label="RFQ date">{formatDate(header.rfqDate)}</Field>}
+            {header?.attention && <Field label="Attn">{header.attention}</Field>}
+            {header?.contact && <Field label="Tel / Email">{header.contact}</Field>}
+            {header?.quoteBy && <Field label="Quote by">{header.quoteBy}</Field>}
+            {header?.docTitle && <Field label="Document title">{header.docTitle}</Field>}
             {q?.deliveryLeadTime && <Field label="Delivery lead time">{q.deliveryLeadTime}</Field>}
             {q?.paymentTerms && <Field label="Payment terms">{q.paymentTerms}</Field>}
             {cn && <Field label="Stock">{cn.restock ? 'Returned to stock' : 'No stock movement'}</Field>}

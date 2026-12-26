@@ -3408,6 +3408,7 @@ class COL:
     REVIEWED_AT: Final = "reviewed_at"
     REVIEWED_BY: Final = "reviewed_by"
     RFQ_DATE: Final = "rfq_date"
+    RFQ_REFERENCE: Final = "rfq_reference"
     ROLE: Final = "role"
     SALES_INVOICE_ID: Final = "sales_invoice_id"
     SECRET_HASH: Final = "secret_hash"

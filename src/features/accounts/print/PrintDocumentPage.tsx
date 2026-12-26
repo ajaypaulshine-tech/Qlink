@@ -93,6 +93,9 @@ export function PrintDocumentPage() {
   } else if (kind === 'invoice' && inv.data) {
     const d = inv.data;
     doc = { ...toCustomer(d.customerId), title: d.proforma ? 'Proforma Invoice' : 'Invoice', number: d.proforma ? d.proformaNumber ?? '' : d.number, date: d.date, dueLabel: 'Due date', due: d.dueDate, reference: d.reference,
+      partyExtra: [['Attention', d.attention ?? ''], ['Tel / Email', d.contact ?? '']],
+      details: [['RFQ reference', d.rfqReference ?? ''], ['RFQ date', d.rfqDate ? formatDate(d.rfqDate) : ''], ['Quote by', d.quoteBy ?? '']],
+      subject: d.docTitle,
       lines: docLines(d.lines, true), showPrices: true, total: kwd(d.total), amountInWords: kwdInWords(d.total),
       subtotals: d.discount ? discountRows(d.total, d.discount) : undefined, totalLabel: d.discount ? 'Net amount' : 'Total',
       totals: d.paid ? [['Paid / credited', kwd(d.paid)], ['Balance due', kwd(d.total - d.paid)]] : undefined,
@@ -165,14 +168,8 @@ export function PrintDocumentPage() {
 
   return (
     <div className="min-h-screen bg-surface-100 py-8 print:bg-white print:py-0">
-      {/* The template draws its own margins, so the sheet is printed edge to edge. */}
-      {/* No side margins; the first page starts at the very top, later pages leave room above. Every page keeps a
-          strip at the bottom for "Page 1 of 2". */}
-      <style>{`
-        @page { size: A4; margin: 10mm 0 9mm;
-          @bottom-right { content: "Page " counter(page) " of " counter(pages); margin-right: 14mm; font: 7pt Inter, sans-serif; color: #64748b; } }
-        @page :first { margin-top: 0; }
-      `}</style>
+      {/* No page margins: the template draws its own, and the browser then prints no page address or date. */}
+      <style>{'@page { size: A4; margin: 0; }'}</style>
       <div className="mx-auto mb-4 flex max-w-[210mm] justify-end print:hidden">
         <button onClick={() => window.print()} className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700">
           <Printer className="h-4 w-4" /> Print / Save as PDF

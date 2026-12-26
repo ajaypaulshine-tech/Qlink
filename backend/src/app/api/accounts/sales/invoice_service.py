@@ -3,6 +3,7 @@ posting takes the number, moves stock and posts the entry, cancelling reverses i
 
 import datetime as dt
 from decimal import Decimal
+from typing import Any
 
 from src.app.api.accounts import engine
 from src.app.api.accounts.access import Books
@@ -133,13 +134,22 @@ async def _validate(tx: query.Runner, books: Books, body: s.SalesDocIn) -> None:
         m.done()
 
 
+def commercial_of(body: s.InvoiceIn) -> dict[str, Any]:
+    """The commercial header as column values, blanks stored as NULL. Pure helper, no Meter needed."""
+    return {
+        COL.ATTENTION: body.attention or None, COL.CONTACT: body.contact or None,
+        COL.DOC_TITLE: body.doc_title or None, COL.RFQ_REFERENCE: body.rfq_reference or None,
+        COL.RFQ_DATE: body.rfq_date, COL.QUOTE_BY: body.quote_by or None,
+    }  # fmt: skip
+
+
 async def insert_draft(
     tx: query.Runner, books: Books, *, customer_id: str, date: dt.date, due_date: dt.date, job_id: str | None,
     reference: str | None, notes: str | None, lines: list[common.LineData], discount: Decimal = ZERO,
-    quotation_id: str | None = None, proforma_number: str | None = None,
+    quotation_id: str | None = None, proforma_number: str | None = None, commercial: dict[str, Any] | None = None,
 ) -> str:  # fmt: skip
     """Stores a draft invoice with its lines and returns its id (also used by quotation conversion). With a
-    `proforma_number` the draft is a proforma."""
+    `proforma_number` the draft is a proforma; `commercial` is the attention-to-RFQ header (`commercial_of`)."""
     m = Meter(ACC_SALES.METER_INV_DRAFT)
     try:
         invoice_id = new_id(IDS.ACC_INVOICE_PREFIX)
@@ -151,7 +161,7 @@ async def insert_draft(
                 COL.NOTES: notes, COL.DISCOUNT: discount, COL.TOTAL: common.net_of(lines, discount), COL.PAID: ZERO,
                 COL.STATUS: ACCOUNTS.DRAFT,
                 COL.QUOTATION_ID: quotation_id, COL.IS_PROFORMA: proforma_number is not None,
-                COL.PROFORMA_NUMBER: proforma_number,
+                COL.PROFORMA_NUMBER: proforma_number, **(commercial or {}),
             },
             actor=books.actor,
             tx=tx,
@@ -261,7 +271,7 @@ async def create_invoice(books: Books, body: s.InvoiceIn, post: bool) -> s.Invoi
             invoice_id = await insert_draft(
                 tx, books, customer_id=body.customer_id, date=body.date, due_date=body.due_date,
                 job_id=body.job_id, reference=body.reference, notes=body.notes, lines=lines, discount=body.discount,
-                proforma_number=proforma_number,
+                proforma_number=proforma_number, commercial=commercial_of(body),
             )  # fmt: skip
             if post:
                 await _post(tx, books, invoice_id)
@@ -300,6 +310,7 @@ async def update_invoice(books: Books, invoice_id: str, body: s.InvoiceIn, post:
                     COL.CUSTOMER_ID: body.customer_id, COL.DOC_DATE: body.date, COL.DUE_DATE: body.due_date,
                     COL.JOB_ID: body.job_id or None, COL.REFERENCE: body.reference, COL.NOTES: body.notes,
                     COL.DISCOUNT: body.discount, COL.TOTAL: common.net_of(lines, body.discount),
+                    **commercial_of(body),
                 },
                 [query.eq(COL.ID, invoice_id)],
                 actor=books.actor,

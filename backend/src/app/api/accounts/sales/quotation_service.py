@@ -183,6 +183,10 @@ async def convert_to_invoice(books: Books, quotation_id: str) -> s.InvoiceOut:
                 due_date=today + dt.timedelta(days=customer.payment_terms_days), job_id=row.job_id,
                 reference=row.reference or row.number, notes=row.notes, lines=lines, discount=row.discount,
                 quotation_id=row.id,
+                commercial={
+                    COL.ATTENTION: row.attention, COL.CONTACT: row.contact, COL.DOC_TITLE: row.doc_title,
+                    COL.RFQ_REFERENCE: row.reference, COL.RFQ_DATE: row.rfq_date, COL.QUOTE_BY: row.quote_by,
+                },
             )  # fmt: skip
             await query.update(
                 AccQuotation,

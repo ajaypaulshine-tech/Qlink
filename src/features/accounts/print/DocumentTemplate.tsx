@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { PrintBranding } from '@/types/accounts';
 import { formatDate } from '@/utils/date';
 import { useBranding } from '@/hooks/useBranding';
@@ -127,6 +127,12 @@ export function DocumentTemplate({ doc, company, branding }: { doc: PrintDoc; co
     ...(doc.details ?? []).filter(([, v]) => v),
   ];
   const cols = doc.showPrices ? 6 : 4;
+  // On paper the footer sits at the foot of every page; each page keeps this much room free for it.
+  const footRef = useRef<HTMLElement>(null);
+  const [footHeight, setFootHeight] = useState(0);
+  useLayoutEffect(() => {
+    if (footRef.current) setFootHeight(footRef.current.offsetHeight);
+  }, [branding?.printFooter, company.name, company.address, contact]);
   const notesBlock = (doc.notes || doc.alwaysNotes) && (
     <div>
       <Label>{doc.notesLabel ?? 'Notes'}</Label>
@@ -137,13 +143,21 @@ export function DocumentTemplate({ doc, company, branding }: { doc: PrintDoc; co
   );
 
   return (
-    <article className="relative mx-auto flex min-h-[297mm] max-w-[210mm] print:min-h-[287mm] flex-col bg-white text-[9.5pt] leading-snug text-slate-800 shadow-lg print:shadow-none" style={keepColour}>
-      <div className="h-2" style={{ backgroundColor: accent }} />
+    <article className="relative mx-auto flex min-h-[297mm] max-w-[210mm] flex-col bg-white text-[9.5pt] leading-snug text-slate-800 shadow-lg print:block print:min-h-0 print:shadow-none"
+      style={{ ...keepColour, ['--foot' as string]: `${footHeight}px` }}>
+      {/* Paper has no page margins (so the browser adds no address or date); the bars and footer are drawn on
+          every page, and the repeating table header and footer rows keep that room free on each page. */}
+      <div className="h-2 print:fixed print:inset-x-0 print:top-0 print:z-10" style={{ backgroundColor: accent }} />
       {doc.cancelled && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-[64pt] font-black uppercase tracking-widest text-red-500/15 -rotate-12">Cancelled</div>
       )}
 
-      <div className="flex flex-1 flex-col px-[14mm] pb-[7mm] pt-[7mm]">
+      <table className="w-full flex-1 border-collapse">
+        <thead className="hidden print:table-header-group"><tr><td className="h-[9mm] p-0" /></tr></thead>
+        <tfoot className="hidden print:table-footer-group"><tr><td className="h-[calc(var(--foot)+3mm)] p-0" /></tr></tfoot>
+        <tbody><tr><td className="p-0 align-top">
+      {/* A one-page document fills the page, so the signatures sit just above the footer. */}
+      <div className="flex min-h-[calc(297mm-3mm-var(--foot))] flex-col px-[14mm] pt-[7mm] print:min-h-[calc(100vh-9mm-var(--foot)-8mm)] print:pt-0">
         {/* Letterhead */}
         <header className="flex items-start justify-between gap-8">
           <div className="flex min-w-0 flex-1 items-start gap-4">
@@ -323,15 +337,17 @@ export function DocumentTemplate({ doc, company, branding }: { doc: PrintDoc; co
           </section>
         </div>
 
-        <footer className="mt-5 border-t pt-2 text-center text-[7.5pt] text-slate-500" style={{ borderColor: soft }}>
+      </div>
+        </td></tr></tbody>
+      </table>
+      <footer ref={footRef} className="bg-white px-[14mm] pb-[2mm] pt-[4mm] text-center text-[7.5pt] text-slate-500 print:fixed print:inset-x-0 print:bottom-1">
+        <div className="border-t pt-2" style={{ borderColor: soft }}>
           {branding?.printFooter && <p className="whitespace-pre-line text-[8pt] text-slate-600">{branding.printFooter}</p>}
           <p className={branding?.printFooter ? 'mt-1' : undefined}>
             {[company.name, company.address, contact].filter(Boolean).join('  |  ')}
           </p>
-        </footer>
-      </div>
-      {/* On paper the closing bar is fixed to the foot of each page: in the flow it would land mid-page on a long
-          document, where the page break moves the totals down. */}
+        </div>
+      </footer>
       <div className="h-1 print:fixed print:inset-x-0 print:bottom-0" style={{ backgroundColor: accent }} />
     </article>
   );
