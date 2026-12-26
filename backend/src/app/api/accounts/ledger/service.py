@@ -28,12 +28,20 @@ def like_pattern(text: str | None) -> str | None:
     return ACC_LEDGER.LIKE_WRAP.format(text=clean)
 
 
+def check_period(date_from: dt.date | None, date_to: dt.date | None) -> None:
+    """400 for a range that ends before it starts, which would otherwise come back as an empty report.
+    Trivial helper, no Meter needed."""
+    if date_from and date_to and date_from > date_to:
+        raise BadRequestError(ACC_LEDGER.MSG_PERIOD_ORDER)
+
+
 async def entries(
     books: Books, date_from: dt.date | None, date_to: dt.date | None, doc_type: str | None, search: str | None
 ) -> list[s.EntryOut]:
     """Journal entries with their lines, newest first."""
     m = Meter(ACC_LEDGER.METER_ENTRIES)
     try:
+        check_period(date_from, date_to)
         rows = await db.fetch_all_as(
             s.EntryLineRow,
             ACC_LEDGER.SQL_ENTRIES,
@@ -104,6 +112,7 @@ async def trial_balance(books: Books, date_from: dt.date | None, date_to: dt.dat
     """Closing debit and credit per account. Earlier profit and loss rolls into Retained Earnings."""
     m = Meter(ACC_LEDGER.METER_TRIAL_BALANCE)
     try:
+        check_period(date_from, date_to)
         accounts = await chart(books)
         net = await net_by_account(books, date_from, date_to, carry_balance_sheet=True)
         if date_from is not None:
@@ -143,6 +152,7 @@ async def account_ledger(
     """Running ledger of one account; with a customer or vendor, that party's statement."""
     m = Meter(ACC_LEDGER.METER_ACCOUNT)
     try:
+        check_period(date_from, date_to)
         if not (account_id or customer_id or vendor_id):
             raise BadRequestError(ACC_LEDGER.MSG_CHOOSE_ACCOUNT)
         if account_id is None:

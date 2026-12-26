@@ -2426,6 +2426,7 @@ class ACC_LEDGER:
     """`src/app/api/accounts/ledger/` -- journal register, trial balance, account and item ledgers (9.2, 9.3)."""
 
     TAG: Final = "accounts-ledger"
+    MSG_PERIOD_ORDER: Final = "The From date must be on or before the To date"
     ENTRIES_PATH: Final = "/ledger/entries"
     TRIAL_BALANCE_PATH: Final = "/ledger/trial-balance"
     ACCOUNT_PATH: Final = "/ledger/account"

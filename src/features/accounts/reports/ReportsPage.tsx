@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Download, Printer } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
@@ -118,19 +118,28 @@ function ReportCard({
   );
 }
 
+/** A year typed digit by digit passes through 0002, 0020 and 0202; such dates are not used, so the report is
+ * not fetched for each keystroke. */
+const usableDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && v >= '1900-01-01';
+
 function DateInput({ label, value, onChange, min, max }: { label: string; value: string; onChange: (v: string) => void; min?: string; max?: string }) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
   return (
     <div className="w-full sm:w-44">
-      <Input label={label} type="date" value={value} min={min} max={max} onChange={(e) => e.target.value && onChange(e.target.value)} />
+      <Input label={label} type="date" value={draft} min={min} max={max}
+        onChange={(e) => { setDraft(e.target.value); if (usableDate(e.target.value)) onChange(e.target.value); }}
+        onBlur={() => setDraft(value)} />
     </div>
   );
 }
 
+/** From and To; moving one past the other moves the other with it, so the range is never back to front. */
 function DateRange({ from, to, setFrom, setTo }: { from: string; to: string; setFrom: (v: string) => void; setTo: (v: string) => void }) {
   return (
     <>
-      <DateInput label="From" value={from} max={to} onChange={setFrom} />
-      <DateInput label="To" value={to} min={from} onChange={setTo} />
+      <DateInput label="From" value={from} max={to} onChange={(v) => { setFrom(v); if (v > to) setTo(v); }} />
+      <DateInput label="To" value={to} min={from} onChange={(v) => { setTo(v); if (v < from) setFrom(v); }} />
     </>
   );
 }

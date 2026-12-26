@@ -13,9 +13,11 @@ export const queryClient: QueryClient = new QueryClient({
     queries: {
       staleTime: 1000 * 60 * 5, // 5 minutes
       gcTime: 1000 * 60 * 10, // 10 minutes
+      // Retry only what can succeed next time (no answer, or a server error): a 404 or a 400 would just
+      // keep the screen loading for several seconds before saying the same thing.
       retry: (failureCount, error) => {
-        const apiError = error as { status?: number };
-        if (apiError?.status === 401 || apiError?.status === 403) return false;
+        const status = (error as { status?: number })?.status;
+        if (status && status >= 400 && status < 500) return false;
         return failureCount < 2;
       },
       refetchOnWindowFocus: false,

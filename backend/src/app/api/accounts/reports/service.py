@@ -90,6 +90,7 @@ def _profit_and_loss(
 async def profit_and_loss(books: Books, date_from: dt.date, date_to: dt.date) -> s.ProfitAndLossOut:
     m = Meter(ACC_REPORTS.METER_PNL)
     try:
+        ledger.check_period(date_from, date_to)
         accounts = await ledger.chart(books)
         net = await ledger.net_by_account(books, date_from, date_to)
         return _profit_and_loss(accounts, net, date_from, date_to)
@@ -224,6 +225,7 @@ async def analysis(books: Books, side: str, by: str, date_from: dt.date, date_to
     """Posted invoices less credit notes (or bills less returns) in the period; opening documents excluded."""
     m = Meter(ACC_REPORTS.METER_ANALYSIS)
     try:
+        ledger.check_period(date_from, date_to)
         sql = ACC_REPORTS.SQL_ANALYSIS[(side, by)]
         found = await db.fetch_all_as(
             s.AnalysisSqlRow, sql, dict(company_id=books.company_id, date_from=date_from, date_to=date_to),
@@ -253,6 +255,7 @@ async def analysis(books: Books, side: str, by: str, date_from: dt.date, date_to
 async def stock(books: Books, date_from: dt.date, date_to: dt.date) -> list[s.StockRowOut]:
     m = Meter(ACC_REPORTS.METER_STOCK)
     try:
+        ledger.check_period(date_from, date_to)
         found = await db.fetch_all_as(
             s.StockSqlRow,
             ACC_REPORTS.SQL_STOCK,
@@ -334,6 +337,7 @@ async def expense_tags(books: Books, date_from: dt.date, date_to: dt.date) -> li
     """Expense lines tagged to an employee or a vehicle in the period; the page groups them either way."""
     m = Meter(ACC_REPORTS.METER_EXPENSE_TAGS)
     try:
+        ledger.check_period(date_from, date_to)
         return await db.fetch_all_as(
             s.ExpenseTagLineOut,
             ACC_REPORTS.SQL_EXPENSE_TAGS,
@@ -449,6 +453,7 @@ async def item_activity(books: Books, item_id: str, date_from: dt.date, date_to:
     totals and averages. Returns count against them. Opening documents are excluded, as in the analysis report."""
     m = Meter(ACC_REPORTS.METER_ITEM_ACTIVITY)
     try:
+        ledger.check_period(date_from, date_to)
         item = await query.fetch_one(AccItem, [query.eq(COL.COMPANY_ID, books.company_id), query.eq(COL.ID, item_id)])
         if item is None:
             raise NotFoundError(ACC_REPORTS.MSG_ITEM_NOT_FOUND)
