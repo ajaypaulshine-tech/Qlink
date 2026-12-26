@@ -27,6 +27,7 @@ import {
 } from '../hooks/useAccounts';
 import { QUOTATION_CLOSING } from '../sales/quotationText';
 import { printBank } from './bank';
+import { printsLikeWebKit } from '@/lib/browser';
 import { DocumentTemplate, type PrintDoc, type PrintEntry } from './DocumentTemplate';
 import type { PrintKind } from './sampleDocs';
 
@@ -168,8 +169,9 @@ export function PrintDocumentPage() {
 
   return (
     <div className="min-h-screen bg-surface-100 py-8 print:bg-white print:py-0">
-      {/* No page margins: the template draws its own, and the browser then prints no page address or date. */}
-      <style>{'@page { size: A4; margin: 0; }'}</style>
+      {/* No page margins: the template draws its own, and Chrome then prints no page address or date. Safari adds
+          those only when asked, and needs real margins for the top of later pages (it does not repeat the template's). */}
+      <style>{printsLikeWebKit() ? '@page { size: A4; margin: 10mm 0; } @page :first { margin-top: 0; }' : '@page { size: A4; margin: 0; }'}</style>
       <div className="mx-auto mb-4 flex max-w-[210mm] justify-end print:hidden">
         <button onClick={() => window.print()} className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700">
           <Printer className="h-4 w-4" /> Print / Save as PDF
