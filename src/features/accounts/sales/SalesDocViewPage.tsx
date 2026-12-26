@@ -105,10 +105,16 @@ export function SalesDocViewPage({ kind }: { kind: SalesDocKind }) {
               {q.status === 'DRAFT' && <Button variant="outline" size="sm" onClick={() => run(() => setQStatus.mutateAsync({ id: q.id, status: 'SENT' }), 'Marked as sent')}>Mark sent</Button>}
               {q.status !== 'REJECTED' && <Button variant="outline" size="sm" onClick={() => run(() => setQStatus.mutateAsync({ id: q.id, status: 'REJECTED' }), 'Marked as rejected')}>Reject</Button>}
               {q.status !== 'REJECTED' && (
-                <Button size="sm" leftIcon={<FileText className="h-4 w-4" />} loading={convert.isPending}
-                  onClick={() => run(() => convert.mutateAsync(q.id), 'Draft invoice created', (newInv) => navigate(`${ACC}/sales/invoices/${newInv.id}`))}>
-                  Convert to invoice
-                </Button>
+                <>
+                  <Button variant="outline" size="sm" leftIcon={<FileText className="h-4 w-4" />} loading={convert.isPending && convert.variables?.proforma}
+                    onClick={() => run(() => convert.mutateAsync({ id: q.id, proforma: true }), 'Proforma invoice created', (newInv) => navigate(`${ACC}/sales/invoices/${newInv.id}`))}>
+                    Convert to proforma
+                  </Button>
+                  <Button size="sm" leftIcon={<FileText className="h-4 w-4" />} loading={convert.isPending && !convert.variables?.proforma}
+                    onClick={() => run(() => convert.mutateAsync({ id: q.id }), 'Draft invoice created', (newInv) => navigate(`${ACC}/sales/invoices/${newInv.id}`))}>
+                    Convert to invoice
+                  </Button>
+                </>
               )}
             </>
           )}

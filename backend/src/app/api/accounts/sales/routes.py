@@ -27,6 +27,7 @@ JobQ = Annotated[str | None, Query(alias=ACC_SALES.Q_JOB_ID)]
 FromQ = Annotated[dt.date | None, Query(alias=ACC_SALES.Q_FROM)]
 ToQ = Annotated[dt.date | None, Query(alias=ACC_SALES.Q_TO)]
 PostQ = Annotated[bool, Query(alias=ACC_SALES.Q_POST)]
+ProformaQ = Annotated[bool, Query(alias=ACC_SALES.Q_PROFORMA)]
 
 NO_NULLS = dict(response_model_exclude_none=True)
 
@@ -97,10 +98,10 @@ async def set_quotation_status(quotation_id: str, body: s.QuotationStatusIn, boo
 
 
 @router.post(ACC_SALES.QUOTATION_CONVERT_PATH, **NO_NULLS)
-async def convert_quotation(quotation_id: str, books: SalesBooks) -> s.InvoiceOut:
+async def convert_quotation(quotation_id: str, books: SalesBooks, proforma: ProformaQ = False) -> s.InvoiceOut:
     m = Meter(ACC_SALES.METER_QT_CONVERT)
     try:
-        return await quotation_service.convert_to_invoice(books, quotation_id)
+        return await quotation_service.convert_to_invoice(books, quotation_id, proforma)
     except Exception as exc:
         m.error(exc)
         raise

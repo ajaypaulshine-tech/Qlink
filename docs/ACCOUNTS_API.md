@@ -262,7 +262,7 @@ Vendors: identical at `/vendors` with Payables, credit-normal (balance = what we
 | POST | `/quotations` | Numbered immediately (QUOTATION series). No ledger posting. |
 | PUT | `/quotations/{id}` | Not when `CONVERTED` |
 | POST | `/quotations/{id}/status` | `{ "status": "SENT" | "ACCEPTED" | "REJECTED" | "DRAFT" }` |
-| POST | `/quotations/{id}/convert` | Creates a **draft** invoice; returns it |
+| POST | `/quotations/{id}/convert?proforma=true\|false` | Creates a **draft** invoice, or with `proforma=true` a proforma invoice (PI- number, nothing posted); returns it 
 
 Body (shared by quotations and invoices, `SalesDocInput`):
 ```json

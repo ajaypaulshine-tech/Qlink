@@ -222,7 +222,8 @@ export const useSaveQuotation = () =>
   useMutation({ mutationFn: ({ id, input }: { id?: string; input: QuotationInput }) => (id ? quotationService.update(id, input) : quotationService.create(input)) });
 export const useSetQuotationStatus = () =>
   useMutation({ mutationFn: ({ id, status }: { id: string; status: Exclude<QuotationStatus, 'CONVERTED'> }) => quotationService.setStatus(id, status) });
-export const useConvertQuotation = () => useMutation({ mutationFn: (id: string) => quotationService.convertToInvoice(id) });
+export const useConvertQuotation = () =>
+  useMutation({ mutationFn: ({ id, proforma = false }: { id: string; proforma?: boolean }) => quotationService.convertToInvoice(id, { proforma }) });
 
 export const useInvoices = (p?: { customerId?: string; status?: string; jobId?: string; search?: string; from?: string; to?: string }) =>
   useQuery({ queryKey: accKeys.invoices(p), queryFn: () => invoiceService.list(p), ...fresh });

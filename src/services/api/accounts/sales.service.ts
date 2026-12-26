@@ -135,8 +135,9 @@ export const quotationService = {
   },
 
   /** One click: copies customer, job and lines into a draft invoice (BR-SAL-02). */
-  async convertToInvoice(id: string): Promise<SalesInvoice> {
-    return toInvoice(await post<ApiInvoice>(`${BASE}/quotations/${id}/convert`));
+  /** A draft invoice, or with `proforma` a PI- numbered proforma invoice. */
+  async convertToInvoice(id: string, opts?: { proforma?: boolean }): Promise<SalesInvoice> {
+    return toInvoice(await post<ApiInvoice>(`${BASE}/quotations/${id}/convert?proforma=${!!opts?.proforma}`));
   },
 };
 

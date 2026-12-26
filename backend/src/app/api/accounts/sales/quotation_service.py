@@ -162,8 +162,9 @@ async def set_status(books: Books, quotation_id: str, status: str) -> s.Quotatio
         m.done()
 
 
-async def convert_to_invoice(books: Books, quotation_id: str) -> s.InvoiceOut:
-    """One click: copies customer, job, lines and discount into a draft invoice (BR-SAL-02)."""
+async def convert_to_invoice(books: Books, quotation_id: str, proforma: bool = False) -> s.InvoiceOut:
+    """One click: copies customer, job, lines and discount into a draft invoice (BR-SAL-02), or with `proforma` into
+    a proforma invoice that takes its PI- number now and is converted to an invoice later."""
     m = Meter(ACC_SALES.METER_QT_CONVERT)
     try:
         async with db.transaction() as tx:
@@ -178,11 +179,12 @@ async def convert_to_invoice(books: Books, quotation_id: str) -> s.InvoiceOut:
             lines = await common.build_lines(
                 tx, books, [s.LineIn(item_id=x.item_id, qty=x.qty, rate=x.rate) for x in source]
             )
+            proforma_number = await engine.next_number(tx, books, ACCOUNTS.PROFORMA_INVOICE) if proforma else None
             invoice_id = await invoice_service.insert_draft(
                 tx, books, customer_id=row.customer_id, date=today,
                 due_date=today + dt.timedelta(days=customer.payment_terms_days), job_id=row.job_id,
                 reference=row.reference or row.number, notes=row.notes, lines=lines, discount=row.discount,
-                quotation_id=row.id,
+                quotation_id=row.id, proforma_number=proforma_number,
                 commercial={
                     COL.ATTENTION: row.attention, COL.CONTACT: row.contact, COL.DOC_TITLE: row.doc_title,
                     COL.RFQ_REFERENCE: row.reference, COL.RFQ_DATE: row.rfq_date, COL.QUOTE_BY: row.quote_by,
@@ -195,7 +197,12 @@ async def convert_to_invoice(books: Books, quotation_id: str) -> s.InvoiceOut:
                 actor=books.actor,
                 tx=tx,
             )
-            await common.log(books, ACTION.CREATED, ACC_SALES.TARGET_DRAFT_FROM.format(number=row.number), tx)
+            target = (
+                ACC_SALES.TARGET_PROFORMA_FROM.format(proforma=proforma_number, number=row.number)
+                if proforma_number
+                else ACC_SALES.TARGET_DRAFT_FROM.format(number=row.number)
+            )
+            await common.log(books, ACTION.CREATED, target, tx)
             return await invoice_service.get_invoice(books, invoice_id, tx)
     except Exception as exc:
         m.error(exc)

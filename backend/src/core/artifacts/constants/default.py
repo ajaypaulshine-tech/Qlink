@@ -1855,6 +1855,7 @@ class ACC_SALES:
     Q_FROM: Final = "from"
     Q_TO: Final = "to"
     Q_POST: Final = "post"
+    Q_PROFORMA: Final = "proforma"
 
     REF_MAX: Final = 200
     NOTES_MAX: Final = 1000
@@ -1925,6 +1926,7 @@ class ACC_SALES:
     #: Payment status shown for an unconverted proforma (also accepted as a list filter).
     PROFORMA_STATUS: Final = "PROFORMA"
     TARGET_DRAFT_FROM: Final = "Draft invoice from {number}"
+    TARGET_PROFORMA_FROM: Final = "Proforma invoice {proforma} from {number}"
     TARGET_DELIVERY: Final = "Delivery note {number}"
     TARGET_CREDIT_NOTE: Final = "Credit note {number}"
     TARGET_RECEIPT: Final = "Receipt {number}"
