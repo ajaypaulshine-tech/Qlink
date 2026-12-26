@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertCircle, ArrowRight, Building2, Clock, Eye, EyeOff, Lock, Mail, Wallet } from 'lucide-react';
+import { AlertCircle, ArrowRight, Eye, EyeOff, Landmark, Lock, Mail, ReceiptText, ShoppingCart } from 'lucide-react';
 import { loginSchema, type LoginFormData } from '../schemas/login.schema';
 import { useAuth } from '../hooks/useAuth';
 import { Button } from '@/components/ui/Button';
@@ -33,11 +33,11 @@ function Ambience() {
   );
 }
 
-/** The three parts of the product, named as they are in the app's navigation. */
+/** What Accounts covers, named as in the app's navigation. */
 const PILLARS = [
-  { icon: Clock, title: 'Time Management', text: 'Punches from every device and branch, turned into attendance, leave and reports.' },
-  { icon: Building2, title: 'Organisation', text: 'Employees, users, shifts and holidays, set up once for the whole company.' },
-  { icon: Wallet, title: 'Accounts', text: 'Sales, purchases, banking and stock, with books that balance in KWD.' },
+  { icon: ReceiptText, title: 'Sales', text: 'Quotations, proforma and tax invoices, deliveries and customer receipts.' },
+  { icon: ShoppingCart, title: 'Purchases and stock', text: 'Purchase orders, vendor bills and inventory at average cost.' },
+  { icon: Landmark, title: 'Banking and reports', text: 'Cash, bank reconciliation, ledgers and financial statements in KWD.' },
 ];
 
 export function LoginPage() {
@@ -90,22 +90,13 @@ export function LoginPage() {
         <div className="grid w-full items-center gap-16 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,26.5rem)] lg:gap-24">
           {/* ── Message (desktop) ────────────────────────────── */}
           <section className="hidden lg:block">
-            <p
-              className="inline-flex animate-fade-up items-center gap-2 rounded-full border border-surface-200/80 bg-card/60 px-3.5 py-1.5 text-xs font-medium text-surface-600 backdrop-blur"
-              style={{ animationDelay: '60ms' }}
-            >
-              <span className="h-1.5 w-1.5 rounded-full bg-brand-500" />
-              Time · People · Accounts, in one place
-            </p>
-
             <h1
-              className="mt-6 animate-fade-up text-5xl font-bold leading-[1.08] tracking-tight xl:text-6xl"
+              className="animate-fade-up text-5xl font-bold leading-[1.08] tracking-tight xl:text-6xl"
               style={{ animationDelay: '140ms' }}
             >
-              <span className="block">Your people.</span>
-              <span className="block">Your books.</span>
+              <span className="block">Your books,</span>
               <span className="block bg-gradient-to-r from-brand-600 via-brand-500 to-cyan-500 bg-clip-text pb-1 text-transparent dark:from-brand-300 dark:via-brand-400 dark:to-cyan-300">
-                Unified.
+                in order.
               </span>
             </h1>
 
@@ -113,8 +104,7 @@ export function LoginPage() {
               className="mt-5 max-w-md animate-fade-up text-lg leading-relaxed text-surface-500"
               style={{ animationDelay: '220ms' }}
             >
-              Stop juggling a punch-clock app, spreadsheets and a separate accounting tool. {env.appName} runs the
-              whole business from one sign-in.
+              Invoices, bills, stock and bank in one place, posted to a ledger that always balances.
             </p>
 
             <ul className="mt-9 max-w-lg space-y-4">
@@ -138,7 +128,7 @@ export function LoginPage() {
               <div className="pointer-events-none absolute inset-x-10 -top-px h-px bg-gradient-to-r from-transparent via-brand-500/70 to-transparent" />
 
               <h2 className="text-2xl font-bold tracking-tight">Welcome back</h2>
-              <p className="mt-1.5 text-sm text-surface-500">Sign in to pick up where your team left off.</p>
+              <p className="mt-1.5 text-sm text-surface-500">Sign in to your company's accounts.</p>
 
               {serverError && (
                 <div
