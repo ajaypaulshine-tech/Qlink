@@ -670,6 +670,14 @@
   tr {
     break-inside: avoid;
   }
+  /* No entrance animations on paper: Safari prints an animation's first frame, and the page and row entrances
+     start transparent, so a printed or saved page came out blank. */
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
   /* Developer tools never belong on paper. */
   .tsqd-parent-container,
   .tsqd-open-btn-container,
