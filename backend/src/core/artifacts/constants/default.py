@@ -2419,7 +2419,9 @@ class ACC_CREDITS:
 AgeingSideName = Literal["customers", "vendors"]
 AnalysisSideName = Literal["sales", "purchases"]
 AnalysisByName = Literal["party", "item"]
-ImportKindName = Literal["customers", "vendors", "items", "open-invoices", "open-bills", "account-balances"]
+ImportKindName = Literal[
+    "customers", "vendors", "items", "open-invoices", "open-bills", "account-balances", "closed-invoices", "quotations"
+]
 
 
 class ACC_LEDGER:
@@ -3023,6 +3025,10 @@ class ACC_MIGRATION:
     OPEN_INVOICES: Final = "open-invoices"
     OPEN_BILLS: Final = "open-bills"
     ACCOUNT_BALANCES: Final = "account-balances"
+    CLOSED_INVOICES: Final = "closed-invoices"
+    QUOTATIONS: Final = "quotations"
+    #: Final states an old quotation may arrive in; CONVERTED names the invoice it became.
+    QT_STATUSES: Final = ("SENT", "ACCEPTED", "REJECTED", "CONVERTED")
     #: Accounts that come from customers, vendors or items, never from a balance row.
     BLOCKED_KEYS: Final = ("RECEIVABLES", "PAYABLES", "INVENTORY", "OPENING_EQUITY")
     BLANK: Final = ""
@@ -3040,6 +3046,8 @@ class ACC_MIGRATION:
     TARGET: Final = "Data import: {kind}"
     NOTE_INVOICE: Final = "Imported open invoice (old system)"
     NOTE_BILL: Final = "Imported open bill (old system)"
+    NOTE_CLOSED_INVOICE: Final = "Imported paid invoice (old system)"
+    NOTE_QUOTATION: Final = "Imported quotation (old system)"
     NARRATION_REPLACED: Final = "Opening balance replaced by imported documents: {name}"
     NARRATION_INVOICE: Final = "Opening invoice {number}: {name}"
     NARRATION_BILL: Final = "Opening bill {number}: {name}"
@@ -3072,13 +3080,34 @@ class ACC_MIGRATION:
     ERR_AMOUNT: Final = "Amount must be more than zero"
     ERR_AMOUNT_OVER: Final = "Amount due {due} is more than the item total {total}"
     ERR_LINE_ITEM_MISSING: Final = "This document has more than one row, so every row needs an item_code"
-    ERR_DIFFERS: Final = "{field} differs from row {row} of the same document"
+    ERR_DIFFERS: Final = "{field} differs from row {row}, which has the same number: one number is one document"
     ERR_ADDRESS: Final = "Address is longer than {max} characters"
     ERR_REGISTRATION: Final = "Civil ID / CR number is longer than {max} characters"
     ERR_OPENING: Final = "Opening balance must be a number"
     ERR_ITEM_NOT_FOUND: Final = "Item {code} not found; import it first"
     ERR_LINE_QTY: Final = "Quantity must be more than zero"
     ERR_LINE_RATE: Final = "Rate must be a number, zero or more"
+    ERR_NUMBER_REPEATED: Final = "Number {number} is already used on row {row}; each document needs its own number"
+    ERR_NUMBER_APART: Final = (
+        "Number {number} is already used on row {row}, with other documents in between; keep one document's rows "
+        "together, or give each document its own number"
+    )
+    ERR_SERIES: Final = (
+        "{number} is in Strata's own {prefix} numbering, which will give it to a new document later; "
+        "change it in the file"
+    )
+    ERR_CLOSED_TOTAL: Final = "Amount {amount} differs from the item total {total}; leave it blank or match it"
+    ERR_QT_NUMBER: Final = "Quotation number is required"
+    ERR_QT_EXISTS: Final = "Quotation {number} already exists"
+    ERR_VALID: Final = "valid_until must be YYYY-MM-DD"
+    ERR_VALID_BEFORE: Final = "valid_until is before the date"
+    ERR_QT_STATUS: Final = "Status must be SENT, ACCEPTED, REJECTED or CONVERTED"
+    ERR_QT_LINE: Final = "Every row needs an item_code: a quotation lists what was offered"
+    ERR_QT_INVOICE_NEEDED: Final = "A CONVERTED quotation needs the invoice_number it became"
+    ERR_QT_INVOICE_ONLY: Final = "invoice_number is only for CONVERTED quotations"
+    ERR_QT_INVOICE: Final = "Invoice {number} not found for this customer; import or post it first"
+    ERR_QT_INVOICE_LINKED: Final = "Invoice {number} is already linked to a quotation"
+    ERR_QT_INVOICE_TWICE: Final = "Invoice {number} is on more than one quotation in the file"
     ERR_ACCOUNT: Final = "Account {code} not found"
     ERR_GROUP: Final = "{code} is a group"
     ERR_CONTROL: Final = "{code} {name} comes from customers, vendors or items; import those instead"
@@ -3092,6 +3121,8 @@ class ACC_MIGRATION:
     NOTE_OPENING: Final = "Opening balance {amount} posted against Opening Balance Equity"
     NOTE_LINES: Final = "{count} item line(s), total {total}"
     NOTE_PAID_BEFORE: Final = "{paid} was paid in the old system"
+    NOTE_CLOSED: Final = "Paid in full in the old system: no amount due and no ledger entry"
+    NOTE_QT_LINK: Final = "Linked to invoice {number}"
     NOTE_JOIN: Final = "; "
     #: Spreadsheet row of the first data row (row 1 is the header), so messages match what the user sees.
     FIRST_DATA_ROW: Final = 2
@@ -3110,6 +3141,14 @@ class ACC_MIGRATION:
         ("amount", "amount"),
         ("reference", "reference"),
     )
+    HEADER_FIELDS_QUOTATION: Final = (
+        ("party_code", "customer_code"),
+        ("date", "date"),
+        ("due_date", "valid_until"),
+        ("status", "status"),
+        ("invoice_number", "invoice_number"),
+        ("reference", "reference"),
+    )
     SUMMARY_DOCS: Final = "{count} documents, {total}"
     SUMMARY_BALANCES: Final = "Debits {debit}, credits {credit}"
     SUMMARY_DIFFERENCE: Final = "; the difference of {diff} goes to Opening Balance Equity"
@@ -3123,6 +3162,7 @@ class ACC_MIGRATION:
     METER_APPLY_ITEMS: Final = "accounts.import.apply_items"
     METER_APPLY_DOCS: Final = "accounts.import.apply_documents"
     METER_APPLY_BALANCES: Final = "accounts.import.apply_balances"
+    METER_APPLY_QUOTATIONS: Final = "accounts.import.apply_quotations"
     METER_ROUTE_CHECK: Final = "accounts.import.route_check"
     METER_ROUTE_IMPORT: Final = "accounts.import.route_import"
 

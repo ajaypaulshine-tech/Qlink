@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/Badge';
 import { useToast } from '@/components/feedback/ToastContext';
 import { cn } from '@/lib/utils';
 import { formatKwd, formatQty, parseKwd, parseQty, type Fils } from '@/lib/money';
-import { itemService, type BalanceRow, type ImportCheck, type ImportKind, type ImportRow, type ItemRow, type OpenDocRow, type PartyRow } from '@/services/accounts';
+import { itemService, type BalanceRow, type ImportCheck, type ImportKind, type ImportRow, type ItemRow, type OpenDocRow, type PartyRow, type QuotationRow } from '@/services/accounts';
 import { useCheckImport, useRunImport } from '../hooks/useAccounts';
 import { useAccountsAccess } from '../hooks/useAccountsAccess';
 import { downloadText, parseCsv, templateCsv } from './csv';
@@ -92,6 +92,10 @@ const partyPreview: StepDef['preview'] = [
   { label: 'Terms', cell: (r) => (Number.isFinite((r as PartyRow).paymentTermsDays) ? `${(r as PartyRow).paymentTermsDays} days` : 'Not a number') },
   { label: 'Opening balance', cell: (r) => kwd((r as PartyRow).openingBalance), right: true },
 ];
+
+/** Shown on the steps that bring in numbered documents; the check refuses the whole file on any clash. */
+const UNIQUE_NUMBERS =
+  "Each number must be unique: not already in Strata, not used again further down the file, and not one of Strata's own upcoming numbers.";
 
 const OPEN_DOC_WARNING =
   'Importing open documents for a customer or vendor replaces their single opening balance with these documents, so receipts and payments can be matched to them.';
@@ -205,7 +209,8 @@ const STEPS: StepDef[] = [
     short: 'Unpaid customer invoices, so receipts can be matched to them.',
     description:
       'Creates each unpaid (or part paid) customer invoice with the amount still due. They make up receivables at cut-over. ' +
-      'To show what was sold, add item lines: one row per item, repeating the invoice number. Lines are for reference only and do not move stock.',
+      'To show what was sold, add item lines: one row per item, repeating the invoice number. Lines are for reference only and do not move stock. ' +
+      UNIQUE_NUMBERS,
     warning: OPEN_DOC_WARNING,
     noun: 'open invoices',
     columns: [
@@ -289,6 +294,86 @@ const STEPS: StepDef[] = [
       { label: 'Account', cell: (r) => (r as BalanceRow).code },
       { label: 'Debit', cell: (r) => kwd((r as BalanceRow).debit), right: true },
       { label: 'Credit', cell: (r) => kwd((r as BalanceRow).credit), right: true },
+    ],
+  },
+  {
+    kind: 'closed-invoices',
+    title: 'Closed invoices',
+    short: 'Paid customer invoices, kept as sales history.',
+    description:
+      'Optional history. Creates each fully paid invoice from the old system, so its customer and what was sold stay on record. ' +
+      'Nothing is due on them and nothing is posted to the ledger: balances come from steps 1 to 6. ' +
+      'To show what was sold, add item lines: one row per item, repeating the invoice number. Lines do not move stock. ' +
+      UNIQUE_NUMBERS,
+    noun: 'closed invoices',
+    columns: [
+      { name: 'customer_code', required: true, hint: 'Code from step 1' },
+      { name: 'invoice_number', required: true, hint: 'Original invoice number' },
+      { name: 'date', required: true, hint: 'Invoice date, YYYY-MM-DD' },
+      { name: 'due_date', required: true, hint: 'Due date, YYYY-MM-DD' },
+      { name: 'amount', hint: 'Invoice total in KWD (with item lines, blank = the item total)' },
+      { name: 'reference', hint: 'PO or other reference' },
+      ...lineColumns('sold', 'selling'),
+    ],
+    example: [
+      ['C-1001', 'INV-2025-0198', '2025-06-10', '2025-07-10', '', 'PO 6620', 'CAM-DOME-4MP', '8', '18.750'],
+      ['C-1001', 'INV-2025-0198', '', '', '', '', 'SRV-INSTALL', '1', '15.000'],
+      ['C-1002', 'INV-2025-0233', '2025-07-02', '2025-08-16', '480.000', '', '', '', ''],
+    ],
+    toRow: (get): OpenDocRow => ({
+      partyCode: get('customer_code'),
+      number: get('invoice_number'),
+      date: get('date'),
+      dueDate: get('due_date'),
+      amount: optionalMoney(get('amount')),
+      reference: optional(get('reference')),
+      ...toLine(get),
+    }),
+    preview: [...docPreview('Customer', 'Invoice'), ...linePreview],
+  },
+  {
+    kind: 'quotations',
+    title: 'Old quotations',
+    short: 'Past quotations with their outcome, kept as history.',
+    description:
+      'Optional history. Creates each quotation from the old system with its final status. One row per item, repeating the quotation number. ' +
+      'A CONVERTED quotation names the invoice it became (import that invoice first, in step 4 or 7) and is linked to it. Quotations post nothing. ' +
+      UNIQUE_NUMBERS,
+    noun: 'quotations',
+    columns: [
+      { name: 'customer_code', required: true, hint: 'Code from step 1' },
+      { name: 'quotation_number', required: true, hint: 'Original quotation number' },
+      { name: 'date', required: true, hint: 'Quotation date, YYYY-MM-DD' },
+      { name: 'valid_until', required: true, hint: 'Valid until, YYYY-MM-DD' },
+      { name: 'status', required: true, hint: 'SENT, ACCEPTED, REJECTED or CONVERTED' },
+      { name: 'invoice_number', hint: 'For CONVERTED only: the invoice it became' },
+      { name: 'reference', hint: 'RFQ or other reference' },
+      { name: 'item_code', required: true, hint: 'Item from step 3, one per row' },
+      { name: 'qty', required: true, hint: 'Quantity quoted' },
+      { name: 'rate', hint: 'Price per unit in KWD (blank = item selling price)' },
+    ],
+    example: [
+      ['C-1001', 'QT-2025-0077', '2025-05-20', '2025-06-19', 'CONVERTED', 'INV-2025-0198', 'RFQ 3341', 'CAM-DOME-4MP', '8', '18.750'],
+      ['C-1001', 'QT-2025-0077', '', '', '', '', '', 'SRV-INSTALL', '1', '15.000'],
+      ['C-1002', 'QT-2025-0091', '2025-06-03', '2025-07-03', 'REJECTED', '', '', 'CAM-DOME-4MP', '25', '17.500'],
+    ],
+    toRow: (get): QuotationRow => ({
+      partyCode: get('customer_code'),
+      number: get('quotation_number'),
+      date: get('date'),
+      dueDate: get('valid_until'),
+      status: get('status'),
+      invoiceNumber: optional(get('invoice_number')),
+      reference: optional(get('reference')),
+      ...toLine(get),
+    }),
+    preview: [
+      { label: 'Customer', cell: (r) => (r as QuotationRow).partyCode },
+      { label: 'Quotation', cell: (r) => (r as QuotationRow).number },
+      { label: 'Date', cell: (r) => (r as QuotationRow).date },
+      { label: 'Status', cell: (r) => (r as QuotationRow).status },
+      { label: 'Invoice', cell: (r) => (r as QuotationRow).invoiceNumber ?? '' },
+      ...linePreview,
     ],
   },
 ];

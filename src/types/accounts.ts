@@ -988,7 +988,8 @@ export interface AccountsDashboard {
   topDebtors: Array<{ id: string; name: string; balance: Fils }>;
 }
 
-export type ImportKind = 'customers' | 'vendors' | 'items' | 'open-invoices' | 'open-bills' | 'account-balances';
+export type ImportKind =
+  | 'customers' | 'vendors' | 'items' | 'open-invoices' | 'open-bills' | 'account-balances' | 'closed-invoices' | 'quotations';
 
 export interface PartyRow {
   code: string; name: string; contactPerson?: string; phone?: string; email?: string; paymentTermsDays: number;
@@ -1003,9 +1004,12 @@ export interface OpenDocRow {
   itemCode?: string; qty?: Qty; rate?: Fils;
 }
 
+/** An old quotation: one item line per row, rows sharing a number are one quotation; `dueDate` is valid until. */
+export interface QuotationRow extends OpenDocRow { status: string; invoiceNumber?: string }
+
 export interface BalanceRow { code: string; debit: Fils; credit: Fils }
 
-export type ImportRow = PartyRow | ItemRow | OpenDocRow | BalanceRow;
+export type ImportRow = PartyRow | ItemRow | OpenDocRow | QuotationRow | BalanceRow;
 
 export interface RowCheck { index: number; errors: string[]; note?: string }
 

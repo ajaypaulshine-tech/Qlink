@@ -27,7 +27,6 @@ import {
 } from '../hooks/useAccounts';
 import { QUOTATION_CLOSING } from '../sales/quotationText';
 import { printBank } from './bank';
-import { printsLikeWebKit } from '@/lib/browser';
 import { ACC } from '../components/shared';
 import { DocumentTemplate, type PrintDoc, type PrintEntry } from './DocumentTemplate';
 import type { PrintKind } from './sampleDocs';
@@ -173,9 +172,9 @@ export function PrintDocumentPage() {
   // print:min-h-0: Safari measures the screen height against the window when printing, which spilled a blank second page.
   return (
     <div className="min-h-screen bg-surface-100 py-8 print:min-h-0 print:bg-white print:py-0">
-      {/* No page margins: the template draws its own, and Chrome then prints no page address or date. Safari adds
-          those only when asked, and needs real margins for the top of later pages (it does not repeat the template's). */}
-      <style>{printsLikeWebKit() ? '@page { size: A4; margin: 10mm 0; } @page :first { margin-top: 0; }' : '@page { size: A4; margin: 0; }'}</style>
+      {/* No page margins: the template cuts its own A4 pages, each with its own margins, bars and footer, so Chrome
+          and Safari print the same pages and Chrome adds no page address or date. */}
+      <style>{'@page { size: A4; margin: 0; }'}</style>
       <div className="mx-auto mb-4 flex max-w-[210mm] justify-between print:hidden">
         {/* Opened in the same tab (Safari blocks new tabs when pop-ups are blocked); a link straight here has no page to go back to. */}
         <button onClick={() => (location.key === 'default' ? navigate(ACC) : navigate(-1))}
@@ -186,7 +185,6 @@ export function PrintDocumentPage() {
           <Printer className="h-4 w-4" /> Print / Save as PDF
         </button>
       </div>
-      {/* Paper stays white with dark text in both themes. */}
       <DocumentTemplate doc={doc} branding={settings}
         company={{ name: companyName, address: [company?.address, company?.city, company?.state, company?.country].filter(Boolean).join(', '),
           phone: company?.phone, email: company?.email, registrationNumber: company?.registrationNumber }} />

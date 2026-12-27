@@ -39,6 +39,8 @@ class ImportRowIn(ApiModel):
     rate: Any = None
     debit: Any = None
     credit: Any = None
+    status: Any = None
+    invoice_number: Any = None
 
 
 class ImportIn(ApiModel):

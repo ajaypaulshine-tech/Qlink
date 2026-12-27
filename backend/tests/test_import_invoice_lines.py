@@ -24,7 +24,8 @@ def _ctx(invoice_numbers=()):
     return service.Context(
         customers=[SimpleNamespace(id="cus-1", code="C-1001", opening_balance=Decimal(0))],
         vendors=[SimpleNamespace(id="ven-1", code="V-2001", opening_balance=Decimal(0))],
-        items=ITEMS, accounts=[], invoice_numbers=set(invoice_numbers), bill_refs=set(), today=dt.date(2026, 12, 24),
+        items=ITEMS, accounts=[], invoice_numbers=set(invoice_numbers), invoices={}, quotation_numbers=set(), series={},
+        bill_refs=set(), today=dt.date(2026, 12, 24),
     )  # fmt: skip
 
 
@@ -69,8 +70,8 @@ def test_unknown_item_bad_qty_and_a_changed_header_are_reported_on_their_rows():
     result = _check(rows)
     assert result.rows[0].errors == []
     assert result.rows[1].errors == [
-        "date differs from row 2 of the same document", "Item NOPE not found; import it first",
-        "Quantity must be more than zero",
+        "date differs from row 2, which has the same number: one number is one document",
+        "Item NOPE not found; import it first", "Quantity must be more than zero",
     ]  # fmt: skip
     assert result.rows[2].errors == ["This document has more than one row, so every row needs an item_code"]
 

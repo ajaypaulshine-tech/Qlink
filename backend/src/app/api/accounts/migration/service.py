@@ -1,5 +1,6 @@
-"""Legacy migration (ACCOUNTS_API 12): masters and balances brought over at cut-over. Mirrors the frontend mock's
-`migration.service.ts`. Every row is checked first; the import re-checks and applies all rows in ONE transaction."""
+"""Legacy migration (ACCOUNTS_API 12): masters and balances brought over at cut-over, plus history (paid invoices and
+old quotations) that carries no balance. Every row is checked first; the import re-checks and applies all rows in ONE
+transaction."""
 
 import datetime as dt
 import re
@@ -15,6 +16,7 @@ from src.app.api.accounts.setup import service as setup_service
 from src.app.api.common import activity
 from src.core.artifacts.constants.default import (
     ACC_MIGRATION,
+    ACC_SALES,
     ACC_SETUP,
     ACCOUNTS,
     ACTION,
@@ -32,8 +34,11 @@ from src.db.models.accounts import (
     AccAccount,
     AccCustomer,
     AccItem,
+    AccNumberSeries,
     AccPurchaseBill,
     AccPurchaseBillLine,
+    AccQuotation,
+    AccQuotationLine,
     AccSalesInvoice,
     AccSalesInvoiceLine,
     AccVendor,
@@ -114,6 +119,10 @@ class Context:
     items: dict[str, AccItem]
     accounts: list[AccAccount]
     invoice_numbers: set[str]
+    invoices: dict[str, AccSalesInvoice]
+    quotation_numbers: set[str]
+    #: The app's own number series by document type: an imported number inside one would clash later.
+    series: dict[str, AccNumberSeries]
     bill_refs: set[tuple[str, str]]
     today: dt.date
 
@@ -187,8 +196,8 @@ def _check_items(ctx: Context, rows: list[Row]) -> list[s.RowCheckOut]:
 
 
 def _groups(rows: list[Row], invoices: bool) -> list[list[int]]:
-    """Row indexes per document: rows sharing an invoice number (a bill: the vendor and its invoice number), in file
-    order; a blank number stands alone. Pure."""
+    """Row indexes per document: rows sharing a number (invoices and quotations; a bill: the vendor and its invoice
+    number), in file order; a blank number stands alone. Pure."""
     by_number: dict[str, list[int]] = {}
     out: list[list[int]] = []
     for index, r in enumerate(rows):
@@ -202,6 +211,30 @@ def _groups(rows: list[Row], invoices: bool) -> list[list[int]]:
         if number:
             by_number[key] = group
     return out
+
+
+def _number_problems(rows: list[Row], group: list[int]) -> dict[int, str]:
+    """Rows of a document that sit apart from its earlier rows: the same number reused further down the file for
+    another document. Pure."""
+    out: dict[int, str] = {}
+    for before, index in zip(group, group[1:], strict=False):
+        if index != before + 1:
+            out[index] = ACC_MIGRATION.ERR_NUMBER_APART.format(
+                number=_text(rows[index].number), row=group[0] + ACC_MIGRATION.FIRST_DATA_ROW
+            )
+    return out
+
+
+def _series_clash(ctx: Context, doc_type: str, number: str) -> str | None:
+    """The problem when a number is one the app will still issue itself (its prefix, digits, at or past the next
+    number); None otherwise. Pure."""
+    series = ctx.series.get(doc_type)
+    if series is None or not series.prefix:
+        return None
+    rest = number[len(series.prefix) :] if number.upper().startswith(series.prefix.upper()) else ACC_MIGRATION.BLANK
+    if not rest.isdigit() or int(rest) < series.next_number:
+        return None
+    return ACC_MIGRATION.ERR_SERIES.format(number=number, prefix=series.prefix)
 
 
 def _line_rate(items: dict[str, AccItem], r: Row, invoices: bool) -> Decimal | None:
@@ -240,9 +273,10 @@ def _line_data(item: AccItem, r: Row, invoices: bool) -> sales_common.LineData:
 
 
 def _check_documents(ctx: Context, kind: str, rows: list[Row]) -> list[s.RowCheckOut]:
-    """Open invoices or bills: the first row of each document carries the header, every row may carry one item
-    line."""
-    invoices = kind == ACC_MIGRATION.OPEN_INVOICES
+    """Open invoices or bills, or paid (closed) invoices: the first row of each document carries the header, every row
+    may carry one item line."""
+    invoices = kind != ACC_MIGRATION.OPEN_BILLS
+    closed = kind == ACC_MIGRATION.CLOSED_INVOICES
     parties = ctx.customers if invoices else ctx.vendors
     label = ACC_MIGRATION.LABEL_CUSTOMER if invoices else ACC_MIGRATION.LABEL_VENDOR
     header = ACC_MIGRATION.HEADER_FIELDS_INVOICE if invoices else ACC_MIGRATION.HEADER_FIELDS_BILL
@@ -260,6 +294,8 @@ def _check_documents(ctx: Context, kind: str, rows: list[Row]) -> list[s.RowChec
             errors.append(ACC_MIGRATION.ERR_NUMBER_INVOICE if invoices else ACC_MIGRATION.ERR_NUMBER_BILL)
         elif invoices and _key(head.number) in ctx.invoice_numbers:
             errors.append(ACC_MIGRATION.ERR_INVOICE_EXISTS.format(number=_text(head.number)))
+        elif invoices and (clash := _series_clash(ctx, ACCOUNTS.SALES_INVOICE, _text(head.number))):
+            errors.append(clash)
         elif not invoices and party is not None and (party.id, _key(head.number)) in ctx.bill_refs:
             errors.append(ACC_MIGRATION.ERR_BILL_EXISTS.format(number=_text(head.number)))
         date, due_date = _date(head.date), _date(head.due_date)
@@ -273,8 +309,12 @@ def _check_documents(ctx: Context, kind: str, rows: list[Row]) -> list[s.RowChec
             errors.append(ACC_MIGRATION.ERR_DUE_BEFORE)
 
         has_lines = any(_text(rows[i].item_code) for i in group)
+        apart = _number_problems(rows, group)
         for i in group:
             r = rows[i]
+            if i in apart:
+                out[i].errors.append(apart[i])
+                continue
             for attr, column in header if i != first else ():
                 value = _key(getattr(r, attr))
                 if value and value != _key(getattr(head, attr)):
@@ -282,7 +322,13 @@ def _check_documents(ctx: Context, kind: str, rows: list[Row]) -> list[s.RowChec
                         ACC_MIGRATION.ERR_DIFFERS.format(field=column, row=first + ACC_MIGRATION.FIRST_DATA_ROW)
                     )
             if not _text(r.item_code):
-                if len(group) > 1:
+                if i != first and not has_lines:
+                    out[i].errors.append(
+                        ACC_MIGRATION.ERR_NUMBER_REPEATED.format(
+                            number=_text(r.number), row=first + ACC_MIGRATION.FIRST_DATA_ROW
+                        )
+                    )
+                elif has_lines:
                     out[i].errors.append(ACC_MIGRATION.ERR_LINE_ITEM_MISSING)
                 continue
             if _key(r.item_code) not in ctx.items:
@@ -298,6 +344,15 @@ def _check_documents(ctx: Context, kind: str, rows: list[Row]) -> list[s.RowChec
         total, due = _doc_amounts(ctx.items, rows, group, invoices)
         if amount is None or (_text(head.amount) and amount <= 0) or due <= 0:
             errors.append(ACC_MIGRATION.ERR_AMOUNT)
+        elif closed:
+            # Paid in full: with item lines an amount, when given, must be their total.
+            if has_lines and due != total:
+                errors.append(ACC_MIGRATION.ERR_CLOSED_TOTAL.format(amount=_money(due), total=_money(total)))
+            else:
+                notes.append(ACC_MIGRATION.NOTE_CLOSED)
+                if has_lines:
+                    count = sum(1 for i in group if _text(rows[i].item_code))
+                    notes.append(ACC_MIGRATION.NOTE_LINES.format(count=count, total=_money(total)))
         elif due > total:
             errors.append(ACC_MIGRATION.ERR_AMOUNT_OVER.format(due=_money(due), total=_money(total)))
         elif has_lines:
@@ -305,11 +360,106 @@ def _check_documents(ctx: Context, kind: str, rows: list[Row]) -> list[s.RowChec
             notes.append(ACC_MIGRATION.NOTE_LINES.format(count=count, total=_money(total)))
             if due < total:
                 notes.append(ACC_MIGRATION.NOTE_PAID_BEFORE.format(paid=_money(total - due)))
-        if party is not None and party.opening_balance and party.id not in replaced:
+        if not closed and party is not None and party.opening_balance and party.id not in replaced:
             replaced.add(party.id)
             notes.append(ACC_MIGRATION.NOTE_REPLACES.format(code=party.code, amount=_money(party.opening_balance)))
         out[first].note = ACC_MIGRATION.NOTE_JOIN.join(notes) or None
     return out
+
+
+def _check_quotations(ctx: Context, rows: list[Row]) -> list[s.RowCheckOut]:
+    """Old quotations: rows sharing a number are one quotation, every row is one item line. A CONVERTED one names
+    the invoice it became, which must be this customer's posted invoice and not yet linked to a quotation."""
+    out = [s.RowCheckOut(index=index, errors=[]) for index in range(len(rows))]
+    linked: dict[str, int] = {}
+    for group in _groups(rows, True):
+        first = group[0]
+        head, errors = rows[first], out[first].errors
+        party = next((p for p in ctx.customers if _key(p.code) == _key(head.party_code)), None)
+        if party is None:
+            errors.append(
+                ACC_MIGRATION.ERR_PARTY.format(
+                    label=ACC_MIGRATION.LABEL_CUSTOMER, code=_text(head.party_code) or ACC_MIGRATION.BLANK_CODE
+                )
+            )
+        if not _text(head.number):
+            errors.append(ACC_MIGRATION.ERR_QT_NUMBER)
+        elif _key(head.number) in ctx.quotation_numbers:
+            errors.append(ACC_MIGRATION.ERR_QT_EXISTS.format(number=_text(head.number)))
+        elif clash := _series_clash(ctx, ACCOUNTS.QUOTATION, _text(head.number)):
+            errors.append(clash)
+        date, valid_until = _date(head.date), _date(head.due_date)
+        if date is None:
+            errors.append(ACC_MIGRATION.ERR_DATE)
+        elif date > ctx.today:
+            errors.append(ACC_MIGRATION.ERR_DATE_FUTURE)
+        if valid_until is None:
+            errors.append(ACC_MIGRATION.ERR_VALID)
+        elif date is not None and valid_until < date:
+            errors.append(ACC_MIGRATION.ERR_VALID_BEFORE)
+
+        status = _text(head.status).upper()
+        invoice_no = _text(head.invoice_number)
+        note_link = None
+        if status not in ACC_MIGRATION.QT_STATUSES:
+            errors.append(ACC_MIGRATION.ERR_QT_STATUS)
+        elif status != ACC_SALES.QT_CONVERTED:
+            if invoice_no:
+                errors.append(ACC_MIGRATION.ERR_QT_INVOICE_ONLY)
+        elif not invoice_no:
+            errors.append(ACC_MIGRATION.ERR_QT_INVOICE_NEEDED)
+        else:
+            invoice = ctx.invoices.get(_key(invoice_no))
+            if invoice is None or party is None or invoice.customer_id != party.id:
+                errors.append(ACC_MIGRATION.ERR_QT_INVOICE.format(number=invoice_no))
+            elif invoice.quotation_id:
+                errors.append(ACC_MIGRATION.ERR_QT_INVOICE_LINKED.format(number=invoice_no))
+            elif _key(invoice_no) in linked:
+                errors.append(ACC_MIGRATION.ERR_QT_INVOICE_TWICE.format(number=invoice_no))
+                out[linked[_key(invoice_no)]].errors.append(
+                    ACC_MIGRATION.ERR_QT_INVOICE_TWICE.format(number=invoice_no)
+                )
+            else:
+                linked[_key(invoice_no)] = first
+                note_link = ACC_MIGRATION.NOTE_QT_LINK.format(number=invoice.number)
+
+        total = ZERO
+        apart = _number_problems(rows, group)
+        for i in group:
+            r = rows[i]
+            if i in apart:
+                out[i].errors.append(apart[i])
+                continue
+            for attr, column in ACC_MIGRATION.HEADER_FIELDS_QUOTATION if i != first else ():
+                value = _key(getattr(r, attr))
+                if value and value != _key(getattr(head, attr)):
+                    out[i].errors.append(
+                        ACC_MIGRATION.ERR_DIFFERS.format(field=column, row=first + ACC_MIGRATION.FIRST_DATA_ROW)
+                    )
+            if not _text(r.item_code):
+                out[i].errors.append(ACC_MIGRATION.ERR_QT_LINE)
+                continue
+            if _key(r.item_code) not in ctx.items:
+                out[i].errors.append(ACC_MIGRATION.ERR_ITEM_NOT_FOUND.format(code=_text(r.item_code)))
+            qty, rate = _decimal(r.qty), _line_rate(ctx.items, r, True)
+            if qty is None or qty <= 0:
+                out[i].errors.append(ACC_MIGRATION.ERR_LINE_QTY)
+            if rate is None or rate < 0:
+                out[i].errors.append(ACC_MIGRATION.ERR_LINE_RATE)
+            if qty is not None and qty > 0 and rate is not None:
+                total += line_amount(qty, rate)
+        notes = [ACC_MIGRATION.NOTE_LINES.format(count=len(group), total=_money(total))]
+        if note_link:
+            notes.append(note_link)
+        out[first].note = ACC_MIGRATION.NOTE_JOIN.join(notes)
+    return out
+
+
+def _quotation_total(items: dict[str, AccItem], rows: list[Row], group: list[int]) -> Decimal:
+    """A quotation's total: its item lines. Pure."""
+    return sum(
+        (line_amount(_decimal(rows[i].qty) or ZERO, _line_rate(items, rows[i], True) or ZERO) for i in group), ZERO
+    )
 
 
 def _check_balances(ctx: Context, rows: list[Row]) -> list[s.RowCheckOut]:
@@ -341,10 +491,16 @@ def _check_balances(ctx: Context, rows: list[Row]) -> list[s.RowCheckOut]:
 
 def _summary(ctx: Context, kind: str, rows: list[Row]) -> str:
     """The one-line summary shown under the check. Pure."""
-    if kind in (ACC_MIGRATION.OPEN_INVOICES, ACC_MIGRATION.OPEN_BILLS):
-        invoices = kind == ACC_MIGRATION.OPEN_INVOICES
+    if kind in (ACC_MIGRATION.OPEN_INVOICES, ACC_MIGRATION.OPEN_BILLS, ACC_MIGRATION.CLOSED_INVOICES):
+        invoices = kind != ACC_MIGRATION.OPEN_BILLS
+        # Open documents sum what is still due; paid ones their totals.
+        part = 0 if kind == ACC_MIGRATION.CLOSED_INVOICES else 1
         groups = _groups(rows, invoices)
-        total = sum((_doc_amounts(ctx.items, rows, g, invoices)[1] for g in groups), ZERO)
+        total = sum((_doc_amounts(ctx.items, rows, g, invoices)[part] for g in groups), ZERO)
+        return ACC_MIGRATION.SUMMARY_DOCS.format(count=len(groups), total=_money(total))
+    if kind == ACC_MIGRATION.QUOTATIONS:
+        groups = _groups(rows, True)
+        total = sum((_quotation_total(ctx.items, rows, g) for g in groups), ZERO)
         return ACC_MIGRATION.SUMMARY_DOCS.format(count=len(groups), total=_money(total))
     if kind == ACC_MIGRATION.ACCOUNT_BALANCES:
         debit = sum((_decimal(r.debit) or ZERO for r in rows), ZERO)
@@ -367,8 +523,10 @@ def _run_checks(ctx: Context, kind: str, rows: list[Row]) -> s.ImportCheckOut:
         results = _check_parties(ctx, kind, rows)
     elif kind == ACC_MIGRATION.ITEMS:
         results = _check_items(ctx, rows)
-    elif kind in (ACC_MIGRATION.OPEN_INVOICES, ACC_MIGRATION.OPEN_BILLS):
+    elif kind in (ACC_MIGRATION.OPEN_INVOICES, ACC_MIGRATION.OPEN_BILLS, ACC_MIGRATION.CLOSED_INVOICES):
         results = _check_documents(ctx, kind, rows)
+    elif kind == ACC_MIGRATION.QUOTATIONS:
+        results = _check_quotations(ctx, rows)
     else:
         results = _check_balances(ctx, rows)
     invalid = sum(1 for r in results if r.errors)
@@ -386,12 +544,17 @@ async def _context(books: Books, tx: query.Runner) -> Context:
         company = query.eq(COL.COMPANY_ID, books.company_id)
         invoices = await query.fetch_all(AccSalesInvoice, [company, query.not_null(COL.NUMBER)], tx=tx)
         bills = await query.fetch_all(AccPurchaseBill, [company, query.not_null(COL.VENDOR_REF)], tx=tx)
+        quotations = await query.fetch_all(AccQuotation, [company, query.not_null(COL.NUMBER)], tx=tx)
+        series = await query.fetch_all(AccNumberSeries, [company], tx=tx)
         return Context(
             customers=await query.fetch_all(AccCustomer, [company], tx=tx),
             vendors=await query.fetch_all(AccVendor, [company], tx=tx),
             items={_key(i.code): i for i in await query.fetch_all(AccItem, [company], tx=tx)},
             accounts=await query.fetch_all(AccAccount, [company], tx=tx),
             invoice_numbers={_key(i.number) for i in invoices},
+            invoices={_key(i.number): i for i in invoices if i.status == ACCOUNTS.POSTED},
+            quotation_numbers={_key(q.number) for q in quotations},
+            series={x.doc_type: x for x in series},
             bill_refs={(b.vendor_id, _key(b.vendor_ref)) for b in bills},
             today=dt.date.today(),
         )  # fmt: skip
@@ -538,7 +701,8 @@ async def _apply_documents(
 ) -> None:
     m = Meter(ACC_MIGRATION.METER_APPLY_DOCS)
     try:
-        invoices = kind == ACC_MIGRATION.OPEN_INVOICES
+        invoices = kind != ACC_MIGRATION.OPEN_BILLS
+        closed = kind == ACC_MIGRATION.CLOSED_INVOICES
         company = query.eq(COL.COMPANY_ID, books.company_id)
         parties = await query.fetch_all(AccCustomer if invoices else AccVendor, [company], tx=tx)
         cleared: set[str] = set()
@@ -549,7 +713,7 @@ async def _apply_documents(
         for group in _groups(rows, invoices):
             r = rows[group[0]]
             party = next(p for p in parties if _key(p.code) == _key(r.party_code))
-            if party.id not in cleared:
+            if not closed and party.id not in cleared:
                 cleared.add(party.id)
                 await _clear_party_opening(tx, books, party, invoices, accounts)
             # With item lines, what was paid in the old system is the total less the amount still due.
@@ -566,16 +730,18 @@ async def _apply_documents(
             common = {
                 COL.ID: doc_id, COL.COMPANY_ID: books.company_id, COL.NUMBER: number, COL.DOC_DATE: date,
                 COL.DUE_DATE: due, COL.REFERENCE: _text(r.reference) or None, COL.TOTAL: total,
-                COL.PAID: total - amount,
+                # A paid invoice was settled in the old system: fully paid, nothing to post.
+                COL.PAID: total if closed else total - amount,
                 COL.STATUS: ACCOUNTS.POSTED, COL.IS_OPENING: True, COL.POSTED_AT: now,
             }  # fmt: skip
             if invoices:
+                note = ACC_MIGRATION.NOTE_CLOSED_INVOICE if closed else ACC_MIGRATION.NOTE_INVOICE
                 await query.insert(
-                    AccSalesInvoice,
-                    {**common, COL.CUSTOMER_ID: party.id, COL.NOTES: ACC_MIGRATION.NOTE_INVOICE},
-                    actor=books.actor, tx=tx,
-                )  # fmt: skip
+                    AccSalesInvoice, {**common, COL.CUSTOMER_ID: party.id, COL.NOTES: note}, actor=books.actor, tx=tx
+                )
                 await sales_common.save_lines(tx, books, AccSalesInvoiceLine, COL.SALES_INVOICE_ID, doc_id, lines_in)
+                if closed:
+                    continue
                 lines = [
                     engine.EntryLine(account_id=control, debit=amount, customer_id=party.id),
                     engine.EntryLine(account_id=equity, credit=amount),
@@ -603,6 +769,43 @@ async def _apply_documents(
                 tx, books, date=date, doc_type=ACCOUNTS.OPENING, source_id=doc_id, number=number,
                 narration=narration, lines=lines,
             )  # fmt: skip
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()
+
+
+async def _apply_quotations(tx: query.Runner, books: Books, rows: list[Row], ctx: Context) -> None:
+    """Old quotations in their final state, with their lines; a CONVERTED one is linked both ways to its invoice.
+    Quotations post nothing."""
+    m = Meter(ACC_MIGRATION.METER_APPLY_QUOTATIONS)
+    try:
+        for group in _groups(rows, True):
+            r = rows[group[0]]
+            party = next(p for p in ctx.customers if _key(p.code) == _key(r.party_code))
+            status = _text(r.status).upper()
+            invoice = ctx.invoices.get(_key(r.invoice_number)) if status == ACC_SALES.QT_CONVERTED else None
+            quotation_id = new_id(IDS.ACC_QUOTATION_PREFIX)
+            lines = [_line_data(ctx.items[_key(rows[i].item_code)], rows[i], True) for i in group]
+            await query.insert(
+                AccQuotation,
+                {
+                    COL.ID: quotation_id, COL.COMPANY_ID: books.company_id, COL.NUMBER: _text(r.number),
+                    COL.CUSTOMER_ID: party.id, COL.DOC_DATE: _date(r.date), COL.VALID_UNTIL: _date(r.due_date),
+                    COL.REFERENCE: _text(r.reference) or None, COL.NOTES: ACC_MIGRATION.NOTE_QUOTATION,
+                    COL.DISCOUNT: ZERO, COL.TOTAL: sum((x.amount for x in lines), ZERO), COL.STATUS: status,
+                    COL.INVOICE_ID: invoice.id if invoice else None,
+                },
+                actor=books.actor,
+                tx=tx,
+            )  # fmt: skip
+            await sales_common.save_lines(tx, books, AccQuotationLine, COL.QUOTATION_ID, quotation_id, lines)
+            if invoice is not None:
+                await query.update(
+                    AccSalesInvoice, {COL.QUOTATION_ID: quotation_id}, [query.eq(COL.ID, invoice.id)],
+                    actor=books.actor, tx=tx,
+                )  # fmt: skip
     except Exception as exc:
         m.error(exc)
         raise
@@ -651,7 +854,8 @@ async def run_import(books: Books, kind: str, rows: list[Row]) -> s.ImportResult
         if not rows:
             raise BadRequestError(ACC_MIGRATION.MSG_NO_ROWS)
         async with db.transaction() as tx:
-            result = _run_checks(await _context(books, tx), kind, rows)
+            ctx = await _context(books, tx)
+            result = _run_checks(ctx, kind, rows)
             if result.invalid:
                 raise BadRequestError(ACC_MIGRATION.MSG_PROBLEMS.format(count=result.invalid))
             accounts = await engine.system_accounts(books, tx=tx)
@@ -659,8 +863,10 @@ async def run_import(books: Books, kind: str, rows: list[Row]) -> s.ImportResult
                 await _apply_parties(tx, books, kind, rows)
             elif kind == ACC_MIGRATION.ITEMS:
                 await _apply_items(tx, books, rows, accounts)
-            elif kind in (ACC_MIGRATION.OPEN_INVOICES, ACC_MIGRATION.OPEN_BILLS):
+            elif kind in (ACC_MIGRATION.OPEN_INVOICES, ACC_MIGRATION.OPEN_BILLS, ACC_MIGRATION.CLOSED_INVOICES):
                 await _apply_documents(tx, books, kind, rows, accounts)
+            elif kind == ACC_MIGRATION.QUOTATIONS:
+                await _apply_quotations(tx, books, rows, ctx)
             else:
                 every = await query.fetch_all(AccAccount, [query.eq(COL.COMPANY_ID, books.company_id)], tx=tx)
                 await _apply_balances(tx, books, rows, accounts, every)
@@ -669,9 +875,14 @@ async def run_import(books: Books, kind: str, rows: list[Row]) -> s.ImportResult
                 target=ACC_MIGRATION.TARGET.format(kind=kind), details=result.summary,
                 company_id=books.company_id, tx=tx,
             )  # fmt: skip
-        documents = kind in (ACC_MIGRATION.OPEN_INVOICES, ACC_MIGRATION.OPEN_BILLS)
+        documents = kind not in (
+            ACC_MIGRATION.CUSTOMERS,
+            ACC_MIGRATION.VENDORS,
+            ACC_MIGRATION.ITEMS,
+            ACC_MIGRATION.ACCOUNT_BALANCES,
+        )
         return s.ImportResultOut(
-            imported=len(_groups(rows, kind == ACC_MIGRATION.OPEN_INVOICES)) if documents else len(rows)
+            imported=len(_groups(rows, kind != ACC_MIGRATION.OPEN_BILLS)) if documents else len(rows)
         )
     except Exception as exc:
         m.error(exc)

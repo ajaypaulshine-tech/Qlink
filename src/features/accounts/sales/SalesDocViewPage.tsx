@@ -206,7 +206,7 @@ export function SalesDocViewPage({ kind }: { kind: SalesDocKind }) {
               {doc.lines.length === 0 && inv?.opening && (
                 <tr>
                   <td colSpan={lineMargin ? 7 : 6} className="table-td text-center text-surface-500">
-                    Imported from the old system with the amount due only, no item lines.
+                    Imported from the old system without item lines.
                   </td>
                 </tr>
               )}
