@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { PrintBranding } from '@/types/accounts';
 import { formatDate } from '@/utils/date';
 import { useBranding } from '@/hooks/useBranding';
@@ -9,6 +9,10 @@ import { cn } from '@/lib/utils';
 export const DEFAULT_ACCENT = '#1e3a5f';
 
 /** Shaded parts keep their colour when printed. */
+// Safari's first page holds a little under 300mm of sheet (measured: 290mm fits, 300mm spills onto a second
+// page). A one-page document is filled to 290mm; one taller than that flows instead.
+const ONE_PAGE_PX = (290 * 96) / 25.4;
+const BARS_PX = 12; // the top (h-2) and bottom (h-1) colour bars
 const keepColour: CSSProperties = { WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' };
 
 /** The company block of the letterhead. */
@@ -138,6 +142,32 @@ export function DocumentTemplate({ doc, company, branding }: { doc: PrintDoc; co
   useLayoutEffect(() => {
     if (footRef.current) setFootHeight(footRef.current.offsetHeight);
   }, [branding?.printFooter, company.name, company.address, contact]);
+  // Safari: a document that fits on one page fills it, so the footer sits at the foot of the page. A longer one
+  // keeps flowing (WebKit splits a flex column badly across pages). The sheet's natural height decides, measured
+  // again when printing starts, since a logo or font may have loaded since.
+  const articleRef = useRef<HTMLElement>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (paged) return;
+    const measure = () => {
+      const sheetEl = sheetRef.current;
+      const article = articleRef.current;
+      if (!sheetEl || !article) return;
+      sheetEl.style.minHeight = '0px';
+      const natural = sheetEl.offsetHeight + footHeight + BARS_PX;
+      sheetEl.style.minHeight = '';
+      article.toggleAttribute('data-one-page', natural <= ONE_PAGE_PX);
+    };
+    measure();
+    const media = window.matchMedia('print');
+    const onChange = () => { if (media.matches) measure(); };
+    window.addEventListener('beforeprint', measure);
+    media.addEventListener('change', onChange);
+    return () => {
+      window.removeEventListener('beforeprint', measure);
+      media.removeEventListener('change', onChange);
+    };
+  });
   const notesBlock = (doc.notes || doc.alwaysNotes) && (
     <div>
       <Label>{doc.notesLabel ?? 'Notes'}</Label>
@@ -149,8 +179,9 @@ export function DocumentTemplate({ doc, company, branding }: { doc: PrintDoc; co
 
   // A one-page document fills the page, so the signatures sit just above the footer.
   const sheet = (
-    <div className={cn('flex min-h-[calc(297mm-3mm-var(--foot))] flex-col px-[14mm] pt-[7mm]',
-      paged ? 'print:min-h-[calc(100vh-9mm-var(--foot)-8mm)] print:pt-0' : 'print:block print:min-h-0')}>
+    <div ref={sheetRef} className={cn('flex min-h-[calc(297mm-3mm-var(--foot))] flex-col px-[14mm] pt-[7mm]',
+      paged ? 'print:min-h-[calc(100vh-9mm-var(--foot)-8mm)] print:pt-0'
+        : 'print:block print:min-h-0 print:group-data-[one-page]:flex print:group-data-[one-page]:min-h-[calc(290mm-12px-var(--foot))]')}>
       {/* Letterhead */}
       <header className="flex items-start justify-between gap-8">
         <div className="flex min-w-0 flex-1 items-start gap-4">
@@ -265,7 +296,7 @@ export function DocumentTemplate({ doc, company, branding }: { doc: PrintDoc; co
 
       {/* Everything from the totals to the signatures stays together: on a long document it moves to the last
           page as one block, so the signatures never stand alone on a page. */}
-      <div className={cn('flex flex-1 flex-col break-inside-avoid', !paged && 'print:block')}>
+      <div className={cn('flex flex-1 flex-col break-inside-avoid', !paged && 'print:block print:group-data-[one-page]:flex')}>
         {/* Totals, with the amount in words and notes beside them */}
         {doc.showPrices && doc.total !== undefined && (
           <section className="mt-3 grid grid-cols-[1fr_78mm] items-start gap-6">
@@ -334,7 +365,7 @@ export function DocumentTemplate({ doc, company, branding }: { doc: PrintDoc; co
   );
 
   return (
-    <article className={cn('relative mx-auto flex min-h-[297mm] max-w-[210mm] flex-col bg-white text-[9.5pt] leading-snug text-slate-800 shadow-lg print:block print:min-h-0 print:shadow-none',
+    <article ref={articleRef} className={cn('group relative mx-auto flex min-h-[297mm] max-w-[210mm] flex-col bg-white text-[9.5pt] leading-snug text-slate-800 shadow-lg print:block print:min-h-0 print:shadow-none',
       // Safari prints inside its own page margins, so the sheet is printed a little smaller to keep a one-page document on one page.
       !paged && 'print:[zoom:0.9]')}
       style={{ ...keepColour, ['--foot' as string]: `${footHeight}px` }}>

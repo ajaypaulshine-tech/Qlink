@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, FileText, Pencil, Printer, Send } from 'lucide-react';
+import { ArrowLeft, FileText, Pencil, Send } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -25,6 +25,7 @@ import { LineItemsEditor } from '../components/LineItemsEditor';
 import { blankLine, fromDocLines, lineErrors, type EditableLine } from '../components/lines';
 import { ArabicText, DocStatus, Kwd, QtyText } from '../components/Money';
 import { ACC, CancelDialog, Field } from '../components/shared';
+import { PrintLink } from '../print/PrintLink';
 
 /** Days ahead the expected date starts at, until the user picks one. */
 const DEFAULT_LEAD_DAYS = 7;
@@ -173,7 +174,7 @@ export function PurchaseOrderViewPage() {
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="ghost" size="sm" leftIcon={<ArrowLeft className="h-4 w-4" />} onClick={() => navigate(`${ACC}/purchases/orders`)}>Back</Button>
         <div className="ml-auto flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" leftIcon={<Printer className="h-4 w-4" />} onClick={() => window.open(`/print/accounts/purchase-order/${order.id}`, '_blank')}>Print</Button>
+          <PrintLink path={`/print/accounts/purchase-order/${order.id}`} />
           {canManage && open && (
             <>
               <Button variant="outline" size="sm" leftIcon={<Pencil className="h-4 w-4" />} onClick={() => navigate(`${ACC}/purchases/orders/${order.id}/edit`)}>Edit</Button>

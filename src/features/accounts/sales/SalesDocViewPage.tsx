@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, FileText, Pencil, Printer, Receipt as ReceiptIcon, Truck, Undo2 } from 'lucide-react';
+import { ArrowLeft, FileText, Pencil, Receipt as ReceiptIcon, Truck, Undo2 } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { PageLoader } from '@/components/feedback/PageLoader';
@@ -29,6 +29,7 @@ import { AttachmentsCard } from '../components/Attachments';
 import { ArabicText, DocStatus, Kwd, QtyText } from '../components/Money';
 import { ACC, CancelDialog, Field } from '../components/shared';
 import type { SalesDocKind } from './SalesDocFormPage';
+import { PrintLink } from '../print/PrintLink';
 
 /** Read view of a quotation, invoice or credit note, with its actions and linked documents. */
 export function SalesDocViewPage({ kind }: { kind: SalesDocKind }) {
@@ -97,7 +98,7 @@ export function SalesDocViewPage({ kind }: { kind: SalesDocKind }) {
         <Button variant="ghost" size="sm" leftIcon={<ArrowLeft className="h-4 w-4" />} onClick={() => navigate(`${ACC}/sales/${kind === 'quotation' ? 'quotations' : kind === 'invoice' ? 'invoices' : 'credit-notes'}`)}>Back</Button>
         <div className="ml-auto flex flex-wrap gap-2">
           {(doc.number || inv?.proforma) && (
-            <Button variant="outline" size="sm" leftIcon={<Printer className="h-4 w-4" />} onClick={() => window.open(printPath, '_blank')}>Print</Button>
+            <PrintLink path={printPath} />
           )}
           {canManage && q && q.status !== 'CONVERTED' && (
             <>

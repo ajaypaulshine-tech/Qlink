@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Banknote, Pencil, Printer, Undo2 } from 'lucide-react';
+import { ArrowLeft, Banknote, Pencil, Undo2 } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { PageLoader } from '@/components/feedback/PageLoader';
@@ -23,6 +23,7 @@ import { AttachmentsCard } from '../components/Attachments';
 import { ArabicText, DocStatus, Kwd, QtyText } from '../components/Money';
 import { ACC, CancelDialog, Field } from '../components/shared';
 import type { PurchaseDocKind } from './PurchaseDocFormPage';
+import { PrintLink } from '../print/PrintLink';
 
 /** Read view of a purchase bill or return, with its actions and linked documents. */
 export function PurchaseDocViewPage({ kind }: { kind: PurchaseDocKind }) {
@@ -77,8 +78,7 @@ export function PurchaseDocViewPage({ kind }: { kind: PurchaseDocKind }) {
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="ghost" size="sm" leftIcon={<ArrowLeft className="h-4 w-4" />} onClick={() => navigate(`${ACC}/purchases/${kind === 'bill' ? 'bills' : 'returns'}`)}>Back</Button>
         <div className="ml-auto flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" leftIcon={<Printer className="h-4 w-4" />}
-            onClick={() => window.open(`/print/accounts/${kind === 'bill' ? 'bill' : 'purchase-return'}/${doc.id}`, '_blank')}>Print</Button>
+          <PrintLink path={`/print/accounts/${kind === 'bill' ? 'bill' : 'purchase-return'}/${doc.id}`} />
           {canManage && bill?.status === 'DRAFT' && (
             <>
               <Button variant="outline" size="sm" onClick={() => setDeleteOpen(true)}>Delete draft</Button>

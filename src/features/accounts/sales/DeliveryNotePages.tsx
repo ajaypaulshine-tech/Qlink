@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Printer } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
 import { Card, CardBody } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -16,6 +16,7 @@ import { useCreateDeliveryNote, useDeliveryNote, useInvoices, useRemainingToDeli
 import { useLookups } from '../hooks/useAccountsAccess';
 import { ArabicText, DecimalInput, QtyText } from '../components/Money';
 import { ACC, Field } from '../components/shared';
+import { PrintLink } from '../print/PrintLink';
 
 /** Delivery note from a posted invoice: item codes, bilingual names and quantities only (BR-SAL-06). */
 export function DeliveryNoteFormPage() {
@@ -120,7 +121,7 @@ export function DeliveryNoteViewPage() {
     <div className="page-container">
       <div className="flex items-center gap-2">
         <Button variant="ghost" size="sm" leftIcon={<ArrowLeft className="h-4 w-4" />} onClick={() => navigate(`${ACC}/sales/delivery-notes`)}>Back</Button>
-        <Button className="ml-auto" variant="outline" size="sm" leftIcon={<Printer className="h-4 w-4" />} onClick={() => window.open(`/print/accounts/delivery-note/${dn.id}`, '_blank')}>Print</Button>
+        <PrintLink path={`/print/accounts/delivery-note/${dn.id}`} className="ml-auto" />
       </div>
       <Card>
         <CardBody className="space-y-4">

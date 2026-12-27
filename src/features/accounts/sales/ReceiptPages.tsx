@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Printer } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -16,6 +16,7 @@ import { useCancelReceipt, useChart, useCreateReceipt, useCustomers, useOpenInvo
 import { useAccountsAccess, useLookups } from '../hooks/useAccountsAccess';
 import { DecimalInput, DocStatus, Kwd } from '../components/Money';
 import { ACC, CancelDialog, Field } from '../components/shared';
+import { PrintLink } from '../print/PrintLink';
 
 /** Record money received from a customer and match it to their open invoices (BR-SAL-08, BR-ACC-05). */
 export function ReceiptFormPage() {
@@ -197,7 +198,7 @@ export function ReceiptViewPage() {
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="ghost" size="sm" leftIcon={<ArrowLeft className="h-4 w-4" />} onClick={() => navigate(`${ACC}/sales/receipts`)}>Back</Button>
         <div className="ml-auto flex gap-2">
-          <Button variant="outline" size="sm" leftIcon={<Printer className="h-4 w-4" />} onClick={() => window.open(`/print/accounts/receipt/${r.id}`, '_blank')}>Print</Button>
+          <PrintLink path={`/print/accounts/receipt/${r.id}`} />
           {canManage && r.status === 'POSTED' && <Button variant="danger" size="sm" onClick={() => setCancelOpen(true)}>Cancel</Button>}
         </div>
       </div>

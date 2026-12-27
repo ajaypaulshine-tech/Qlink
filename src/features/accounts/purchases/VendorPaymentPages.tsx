@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Printer } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -16,6 +16,7 @@ import { useAccountBalances, useCancelVendorPayment, useChart, useCreateVendorPa
 import { useAccountsAccess, useLookups } from '../hooks/useAccountsAccess';
 import { DecimalInput, DocStatus, Kwd } from '../components/Money';
 import { ACC, CancelDialog, Field } from '../components/shared';
+import { PrintLink } from '../print/PrintLink';
 
 /** Pay a vendor from cash or bank and match the payment to their open bills. */
 export function VendorPaymentFormPage() {
@@ -201,7 +202,7 @@ export function VendorPaymentViewPage() {
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="ghost" size="sm" leftIcon={<ArrowLeft className="h-4 w-4" />} onClick={() => navigate(`${ACC}/purchases/payments`)}>Back</Button>
         <div className="ml-auto flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" leftIcon={<Printer className="h-4 w-4" />} onClick={() => window.open(`/print/accounts/vendor-payment/${p.id}`, '_blank')}>Print voucher</Button>
+          <PrintLink path={`/print/accounts/vendor-payment/${p.id}`}>Print voucher</PrintLink>
           {canManage && p.status === 'POSTED' && <Button variant="danger" size="sm" onClick={() => setCancelOpen(true)}>Cancel</Button>}
         </div>
       </div>

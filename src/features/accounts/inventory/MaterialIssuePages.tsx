@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Plus, Printer, Trash2 } from 'lucide-react';
+import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -18,6 +18,7 @@ import { useAccountsAccess } from '../hooks/useAccountsAccess';
 import { ArabicText, DecimalInput, DocStatus, Kwd } from '../components/Money';
 import { ACC, CancelDialog, Field } from '../components/shared';
 import { newLineKey } from '../components/lines';
+import { PrintLink } from '../print/PrintLink';
 
 /** Material issues (a tab on the Inventory page). */
 export function MaterialIssueList() {
@@ -255,7 +256,7 @@ export function MaterialIssueViewPage() {
       <div className="flex items-center gap-2">
         <Button variant="ghost" size="sm" leftIcon={<ArrowLeft className="h-4 w-4" />} onClick={() => navigate(`${ACC}/inventory/issues`)}>Back</Button>
         <div className="ml-auto flex gap-2">
-          <Button variant="outline" size="sm" leftIcon={<Printer className="h-4 w-4" />} onClick={() => window.open(`/print/accounts/material-issue/${issue.id}`, '_blank')}>Print</Button>
+          <PrintLink path={`/print/accounts/material-issue/${issue.id}`} />
           {canManage && issue.status === 'POSTED' && <Button variant="danger" size="sm" onClick={() => setCancelOpen(true)}>Cancel</Button>}
         </div>
       </div>
