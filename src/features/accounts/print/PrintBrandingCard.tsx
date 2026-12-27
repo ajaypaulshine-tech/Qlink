@@ -12,8 +12,8 @@ import { printBank, printableBanks } from './bank';
 import { DEFAULT_ACCENT, DocumentTemplate } from './DocumentTemplate';
 import { PRINT_KINDS, sampleDoc, type PrintKind } from './sampleDocs';
 
-/** The backend keeps a logo up to about 300 KB (stored as a data URL). */
-const LOGO_MAX_BYTES = 300 * 1024;
+/** The backend keeps a logo up to 5 MB (stored as a data URL). */
+const LOGO_MAX_BYTES = 5 * 1024 * 1024;
 const LOGO_TYPES = ['image/png', 'image/jpeg', 'image/svg+xml', 'image/webp'];
 const HEADER_MAX = 500;
 const FOOTER_MAX = 1000;
@@ -63,7 +63,7 @@ export function PrintBrandingCard({ settings, canEdit, onSave }: {
     e.target.value = '';
     if (!file) return;
     if (!LOGO_TYPES.includes(file.type)) return toast.error('Unsupported image', 'Use a PNG, JPEG, SVG or WebP file.');
-    if (file.size > LOGO_MAX_BYTES) return toast.error('Logo too large', 'Keep the logo under 300 KB.');
+    if (file.size > LOGO_MAX_BYTES) return toast.error('Logo too large', 'Keep the logo under 5 MB.');
     set({ printLogo: await readAsDataUrl(file) });
   }
 
@@ -112,7 +112,7 @@ export function PrintBrandingCard({ settings, canEdit, onSave }: {
               )}
               <input ref={fileRef} type="file" accept={LOGO_TYPES.join(',')} className="hidden" onChange={pickLogo} />
             </div>
-            <p className="mt-1.5 text-xs text-surface-500">PNG, JPEG, SVG or WebP, up to 300 KB. A wide logo on a transparent background prints best. Without one, documents use the company logo from Configuration, Branding.</p>
+            <p className="mt-1.5 text-xs text-surface-500">PNG, JPEG, SVG or WebP, up to 5 MB. A wide logo on a transparent background prints best. Without one, documents use the company logo from Configuration, Branding.</p>
           </div>
 
           <Input label="Header line" value={form.printHeader ?? ''} maxLength={HEADER_MAX} disabled={!canEdit}

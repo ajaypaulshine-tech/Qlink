@@ -69,7 +69,7 @@ async def test_jpeg_gets_its_own_media_type(store):
     assert out.logo_url.startswith("data:image/jpeg;base64,")
 
 
-@pytest.mark.parametrize("data", [b"", b"GIF89a" + b"\x00" * 10, PNG + b"\x00" * (300 * 1024)])
+@pytest.mark.parametrize("data", [b"", b"GIF89a" + b"\x00" * 10, PNG + b"\x00" * (5 * 1024 * 1024)])
 async def test_empty_wrong_type_or_too_big_is_refused(store, data):
     with pytest.raises(BadRequestError):
         await service.upload_logo(ADMIN, data)

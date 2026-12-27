@@ -67,7 +67,7 @@ export function BrandingCard() {
             </div>
           )}
           <p className="text-sm font-medium text-surface-700">Company Logo</p>
-          <p className="text-xs text-surface-400 mt-1">{inherited ? 'Using the company logo. Upload one to use your own.' : 'PNG or JPG, up to 300 KB. A square logo fits best.'}</p>
+          <p className="text-xs text-surface-400 mt-1">{inherited ? 'Using the company logo. Upload one to use your own.' : 'PNG or JPG, up to 5 MB. A square logo fits best.'}</p>
 
           <input ref={inputRef} type="file" accept="image/png,image/jpeg" className="hidden" onChange={onFileChosen} aria-label="Choose logo file" />
           <div className="mt-3 flex items-center justify-center gap-2">

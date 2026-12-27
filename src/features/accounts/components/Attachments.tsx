@@ -11,7 +11,7 @@ import type { Attachment, AttachKind } from '@/types/accounts';
 import { useAttachmentUrl, useAttachments, useRemoveAttachment, useUploadAttachment } from '../hooks/useAccounts';
 
 const LABEL: Record<AttachKind, string> = { invoices: 'invoice', bills: 'bill', vouchers: 'voucher' };
-const HINT = 'PDF, JPG, PNG or WebP, up to 5 MB each';
+const HINT = 'PDF, JPG, PNG or WebP, up to 300 KB each';
 const isImage = (mime: string) => mime.startsWith('image/');
 
 function download(url: string, name: string) {

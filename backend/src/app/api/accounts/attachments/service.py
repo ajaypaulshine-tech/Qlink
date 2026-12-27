@@ -111,7 +111,7 @@ async def list_files(books: Books, kind: str, doc_id: str) -> list[s.AttachmentO
 
 
 async def add_file(books: Books, kind: str, doc_id: str, name: str | None, data: bytes) -> s.AttachmentOut:
-    """Stores one file with the document. PDF or image, at most 5 MB, at most 10 per document."""
+    """Stores one file with the document. PDF or image, at most 300 KB, at most 10 per document."""
     m = Meter(ACC_ATTACH.METER_ADD)
     try:
         if not data:

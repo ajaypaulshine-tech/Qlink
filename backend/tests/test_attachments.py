@@ -107,7 +107,7 @@ async def test_images_are_accepted(db, data, mime):
     assert (await service.add_file(_books(), "bills", "bil-1", "photo", data)).mime_type == mime
 
 
-@pytest.mark.parametrize("data", [b"", b"GIF89a" + b"x" * 20, b"PK\x03\x04 a zip file", PDF + b"x" * (5 * 1024 * 1024)])
+@pytest.mark.parametrize("data", [b"", b"GIF89a" + b"x" * 20, b"PK\x03\x04 a zip file", PDF + b"x" * (300 * 1024)])
 async def test_empty_unknown_or_oversized_files_are_refused(db, data):
     with pytest.raises(BadRequestError):
         await service.add_file(_books(), "bills", "bil-1", "f", data)

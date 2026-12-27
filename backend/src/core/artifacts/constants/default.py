@@ -1621,7 +1621,7 @@ class ACC_ATTACH:
     DOC_TYPES: Final = {KIND_INVOICE: "SALES_INVOICE", KIND_BILL: "PURCHASE_BILL", KIND_VOUCHER: "VOUCHER"}
     LABELS: Final = {KIND_INVOICE: "Invoice", KIND_BILL: "Bill", KIND_VOUCHER: "Voucher"}
     LABEL_DRAFT: Final = "draft"
-    MAX_BYTES: Final = 5 * 1024 * 1024
+    MAX_BYTES: Final = 300 * 1024
     MAX_FILES: Final = 10
     NAME_MAX: Final = 200
     NAME_FALLBACK: Final = "file"
@@ -1642,7 +1642,7 @@ class ACC_ATTACH:
     HEADER_CACHE: Final = "Cache-Control"
     CACHE_PRIVATE: Final = "private, max-age=3600"
     MSG_EMPTY: Final = "Choose a file to attach"
-    MSG_TOO_BIG: Final = "Each file must be 5 MB or smaller"
+    MSG_TOO_BIG: Final = "Each file must be 300 KB or smaller"
     MSG_TYPE: Final = "Attach a PDF, JPG, PNG or WebP file"
     MSG_TOO_MANY: Final = "A document can have at most 10 files"
     MSG_DOC_NOT_FOUND: Final = "{label} not found"
@@ -1685,8 +1685,8 @@ class ACC_SETUP:
     #: The company as printed on documents; Accountants cannot read /companies, so Accounts serves it.
     COMPANY_PATH: Final = "/company"
 
-    #: Print branding. A logo is stored as a data URL; 400k characters is about a 300 KB image.
-    LOGO_MAX: Final = 400_000
+    #: Print branding. A logo is stored as a data URL (a CLOB); 7M characters holds a 5 MB image in base64.
+    LOGO_MAX: Final = 7_000_000
     LOGO_PATTERN: Final = r"^data:image/(png|jpeg|svg\+xml|webp);base64,[A-Za-z0-9+/=]+$"
     PRINT_HEADER_MAX: Final = 500
     PRINT_FOOTER_MAX: Final = 1000
@@ -3194,8 +3194,8 @@ class BRANDING:
     PATH: Final = ""
     LOGO_PATH: Final = "/logo"
     FORM_FILE: Final = "file"
-    #: The logo is sent with every page load and stored in the database, so it is kept small.
-    MAX_BYTES: Final = 300 * 1024
+    #: Stored in the database (a CLOB) and sent with every page load.
+    MAX_BYTES: Final = 5 * 1024 * 1024
     #: Where logos used to be written on the server's disk; old files there are deleted on change.
     URL_PREFIX: Final = "/uploads"
     LOGO_DIR: Final = "logos"
@@ -3206,7 +3206,7 @@ class BRANDING:
     MIME_PNG: Final = "image/png"
     MIME_JPEG: Final = "image/jpeg"
     MSG_EMPTY: Final = "Choose a logo file"
-    MSG_TOO_BIG: Final = "Logo must be 300 KB or smaller"
+    MSG_TOO_BIG: Final = "Logo must be 5 MB or smaller"
     MSG_TYPE: Final = "Logo must be a PNG or JPG image"
     MSG_NO_TENANT: Final = "Only a company Admin or HR user has a logo to manage"
     TARGET: Final = "{name} logo"
