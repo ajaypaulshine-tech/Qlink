@@ -8,7 +8,7 @@ import { ConfirmDialog } from '@/components/ui/Dialog';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { useToast } from '@/components/feedback/ToastContext';
 import { useCompanyModules, useUpdateCompanyModules } from '@/features/modules/hooks/useModules';
-import { MODULES, type CompanyModules, type FeatureKey, type ModuleKey } from '@/config/modules';
+import { MODULES, featureSwitchedOn, type CompanyModules, type FeatureKey, type ModuleKey } from '@/config/modules';
 import { cn } from '@/lib/utils';
 
 const MODULE_ICONS: Record<ModuleKey, LucideIcon> = { time: Clock, accounts: Wallet };
@@ -96,7 +96,7 @@ export function CompanyModulesCard({ companyId, companyName, canEdit }: Props) {
             {m.features.length > 0 && (
               <CardBody className="divide-y divide-surface-100 py-0">
                 {m.features.map((f) => {
-                  const on = modules[m.key]?.features[f.key] !== false;
+                  const on = featureSwitchedOn(modules[m.key], f.key);
                   return (
                     <div key={f.key} className={cn('flex items-center justify-between gap-4 py-3', !moduleOn && 'opacity-50')}>
                       <div className="min-w-0">

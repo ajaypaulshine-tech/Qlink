@@ -3,7 +3,8 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Printer } from 'lucide-react';
 import { differenceInCalendarDays, parseISO } from 'date-fns';
 import { useAuthStore } from '@/store/authStore';
-import { formatKwd, formatQty, sumFils } from '@/lib/money';
+import { formatKwd, formatMoney, formatQty, sumFils } from '@/lib/money';
+import type { FxFields } from '@/types/accounts';
 import { kwdInWords } from '@/lib/amountInWords';
 import { formatDate } from '@/utils/date';
 import {
@@ -28,6 +29,7 @@ import {
 import { QUOTATION_CLOSING } from '../sales/quotationText';
 import { printBank } from './bank';
 import { ACC } from '../components/shared';
+import { isForeign } from '../components/fx';
 import { DocumentTemplate, type PrintDoc, type PrintEntry } from './DocumentTemplate';
 import type { PrintKind } from './sampleDocs';
 
@@ -60,30 +62,48 @@ export function PrintDocumentPage() {
   const toCustomer = (cid: string) => ({ partyName: customer(cid)?.name ?? '', partyAddress: customer(cid)?.address });
   const toVendor = (vid: string) => ({ partyLabel: 'Vendor', partyName: vendor(vid)?.name ?? '', partyAddress: vendor(vid)?.address });
   const kwd = (fils: number) => formatKwd(fils);
-  const docLines = (lines: Array<{ itemCode?: string; nameEn: string; nameAr?: string; qty: number; uom: string; rate?: number; amount?: number }>, prices: boolean) =>
-    lines.map((l) => ({
-      code: l.itemCode ?? '', nameEn: l.nameEn, nameAr: l.nameAr, qty: formatQty(l.qty), uom: l.uom,
-      rate: prices && l.rate !== undefined ? formatKwd(l.rate, { code: false }) : undefined,
-      amount: prices && l.amount !== undefined ? formatKwd(l.amount, { code: false }) : undefined,
-    }));
+  // A foreign-currency document prints in its own currency (`cur`); KWD documents print exactly as before.
+  const curOf = (d: FxFields) => (isForeign(d) ? d.currencyCode : undefined);
+  const money = (fils: number, cur?: string) => (cur ? formatMoney(fils, cur) : kwd(fils));
+  const plain = (fils: number, cur?: string) => (cur ? formatMoney(fils, '').trim() : formatKwd(fils, { code: false }));
+  const words = (fils: number, cur?: string) => (cur ? undefined : kwdInWords(fils));
+  const totalOf = (d: FxFields & { total: number }) => (isForeign(d) ? d.fxTotal ?? 0 : d.total);
+  const bookedRow = (d: FxFields & { total: number }): Array<[string, string]> =>
+    isForeign(d) ? [[`In KWD at ${d.exchangeRate}`, kwd(d.total)]] : [];
+  const docLines = (lines: Array<{ itemCode?: string; nameEn: string; nameAr?: string; qty: number; uom: string; rate?: number; amount?: number; fxRate?: number; fxAmount?: number }>, prices: boolean, cur?: string) =>
+    lines.map((l) => {
+      const rate = cur ? l.fxRate ?? l.rate : l.rate;
+      const amount = cur ? l.fxAmount ?? l.amount : l.amount;
+      return {
+        code: l.itemCode ?? '', nameEn: l.nameEn, nameAr: l.nameAr, qty: formatQty(l.qty), uom: l.uom,
+        rate: prices && rate !== undefined ? plain(rate, cur) : undefined,
+        amount: prices && amount !== undefined ? plain(amount, cur) : undefined,
+      };
+    });
   const companyName = company?.name ?? user?.companyName ?? '';
   // On invoices and quotations so the customer knows where to pay.
   const bank = printBank(chart, settings?.printBankAccountId, companyName);
-  const entry = (a: { documentNumber: string; narration?: string; amount: number }, particulars = `Against ${a.documentNumber}`): PrintEntry =>
-    ({ particulars, narration: a.narration, amount: formatKwd(a.amount, { code: false }) });
-  const discountRows = (total: number, discount: number): Array<[string, string]> =>
-    [['Total amount', kwd(total + discount)], ['Discount / round-off', discount ? `-${kwd(discount)}` : kwd(0)]];
+  // A foreign receipt or payment lists what it settled in its own currency (`cur`).
+  const entry = (a: { documentNumber: string; narration?: string; amount: number; fxAmount?: number }, particulars = `Against ${a.documentNumber}`, cur?: string): PrintEntry =>
+    ({ particulars, narration: a.narration, amount: cur ? money(a.fxAmount ?? 0, cur).replace(` ${cur}`, '') : formatKwd(a.amount, { code: false }) });
+  // What a foreign receipt or payment holds as an advance, in its currency.
+  const fxAdvance = (d: FxFields & { allocations: Array<{ fxAmount?: number }> }) => (d.fxTotal ?? 0) - sumFils(d.allocations.map((a) => a.fxAmount ?? 0));
+  const discountRows = (total: number, discount: number, cur?: string): Array<[string, string]> =>
+    [['Total amount', money(total + discount, cur)], ['Discount / round-off', discount ? `-${money(discount, cur)}` : money(0, cur)]];
 
   let doc: PrintDoc | null = null;
   if (kind === 'quotation' && q.data) {
     const d = q.data;
+    const cur = curOf(d);
+    const discount = cur ? d.fxDiscount ?? 0 : d.discount;
     const days = differenceInCalendarDays(parseISO(d.validUntil), parseISO(d.date));
     doc = {
       ...toCustomer(d.customerId), title: 'Commercial Quotation', number: d.number, date: d.date, dueLabel: 'Valid until', due: d.validUntil,
       partyLabel: 'To M/s.', partyExtra: [['Attention', d.attention ?? ''], ['Tel / Email', d.contact ?? '']],
       details: [['RFQ reference', d.reference ?? ''], ['RFQ date', d.rfqDate ? formatDate(d.rfqDate) : ''], ['Quote by', d.quoteBy ?? '']],
-      subject: d.docTitle, lines: docLines(d.lines, true), minRows: 5, showPrices: true,
-      subtotals: discountRows(d.total, d.discount), totalLabel: 'Net amount', total: kwd(d.total), amountInWords: kwdInWords(d.total),
+      subject: d.docTitle, lines: docLines(d.lines, true, cur), minRows: 5, showPrices: true, currency: cur,
+      subtotals: discountRows(totalOf(d), discount, cur), totalLabel: 'Net amount', total: money(totalOf(d), cur), amountInWords: words(totalOf(d), cur),
+      totals: cur ? bookedRow(d) : undefined,
       terms: [
         ['Delivery lead time', d.deliveryLeadTime ?? ''],
         ['Validity', `${days} day${days === 1 ? '' : 's'} from the quotation date (until ${formatDate(d.validUntil)})`],
@@ -95,18 +115,23 @@ export function PrintDocumentPage() {
     };
   } else if (kind === 'invoice' && inv.data) {
     const d = inv.data;
+    const cur = curOf(d);
+    const discount = cur ? d.fxDiscount ?? 0 : d.discount;
+    const paid = cur ? d.fxPaid ?? 0 : d.paid;
     doc = { ...toCustomer(d.customerId), title: d.proforma ? 'Proforma Invoice' : 'Invoice', number: d.proforma ? d.proformaNumber ?? '' : d.number, date: d.date, dueLabel: 'Due date', due: d.dueDate, reference: d.reference,
       partyExtra: [['Attention', d.attention ?? ''], ['Tel / Email', d.contact ?? '']],
       details: [['RFQ reference', d.rfqReference ?? ''], ['RFQ date', d.rfqDate ? formatDate(d.rfqDate) : ''], ['Quote by', d.quoteBy ?? '']],
       subject: d.docTitle,
-      lines: docLines(d.lines, true), showPrices: true, total: kwd(d.total), amountInWords: kwdInWords(d.total),
-      subtotals: d.discount ? discountRows(d.total, d.discount) : undefined, totalLabel: d.discount ? 'Net amount' : 'Total',
-      totals: d.paid ? [['Paid / credited', kwd(d.paid)], ['Balance due', kwd(d.total - d.paid)]] : undefined,
+      lines: docLines(d.lines, true, cur), showPrices: true, currency: cur, total: money(totalOf(d), cur), amountInWords: words(totalOf(d), cur),
+      subtotals: discount ? discountRows(totalOf(d), discount, cur) : undefined, totalLabel: discount ? 'Net amount' : 'Total',
+      totals: paid || cur ? [...(paid ? [['Paid / credited', money(paid, cur)], ['Balance due', money(totalOf(d) - paid, cur)]] as Array<[string, string]> : []), ...bookedRow(d)] : undefined,
       notes: d.notes, bank, signatures: ['Authorised signature', 'Customer signature'], cancelled: d.status === 'CANCELLED' };
   } else if (kind === 'credit-note' && cn.data) {
     const d = cn.data;
+    const cur = curOf(d);
     doc = { ...toCustomer(d.customerId), title: 'Credit Note', number: d.number, date: d.date, reference: d.reference,
-      lines: docLines(d.lines, true), showPrices: true, total: kwd(d.total), amountInWords: kwdInWords(d.total),
+      lines: docLines(d.lines, true, cur), showPrices: true, currency: cur, total: money(totalOf(d), cur), amountInWords: words(totalOf(d), cur),
+      totals: cur ? bookedRow(d) : undefined,
       notes: d.notes, signatures: ['Authorised signature', 'Customer signature'], cancelled: d.status === 'CANCELLED' };
   } else if (kind === 'delivery-note' && dn.data) {
     const d = dn.data;
@@ -118,29 +143,42 @@ export function PrintDocumentPage() {
     const account = chart.find((a) => a.id === d.accountId);
     const allocated = sumFils(d.allocations.map((a) => a.amount));
     doc = { ...toCustomer(d.customerId), title: d.method === 'CASH' ? 'Cash Receipt' : 'Bank Receipt', number: d.number, date: d.date, reference: d.reference,
-      partyLabel: 'Received from', showPrices: true, totalLabel: 'Amount received', total: kwd(d.amount), amountInWords: kwdInWords(d.amount),
+      partyLabel: 'Received from', showPrices: true, totalLabel: 'Amount received',
+      total: isForeign(d) ? money(d.fxTotal ?? 0, d.currencyCode) : kwd(d.amount), amountInWords: isForeign(d) ? undefined : kwdInWords(d.amount),
+      totals: isForeign(d) ? [[`In KWD at ${d.exchangeRate}`, kwd(d.amount + (d.fxGain ?? 0))]] : undefined,
       partyExtra: [['Received into', account?.name ?? '']],
-      entries: [...d.allocations.map((a) => entry(a)),
-        ...(d.amount > allocated ? [{ particulars: 'On account (advance)', amount: formatKwd(d.amount - allocated, { code: false }) }] : [])],
+      currency: curOf(d),
+      entries: isForeign(d)
+        ? [...d.allocations.map((a) => entry(a, undefined, d.currencyCode)),
+          ...(fxAdvance(d) > 0 ? [{ particulars: 'On account (advance)', amount: money(fxAdvance(d), d.currencyCode).replace(` ${d.currencyCode}`, '') }] : [])]
+        : [...d.allocations.map((a) => entry(a)),
+          ...(d.amount > allocated ? [{ particulars: 'On account (advance)', amount: formatKwd(d.amount - allocated, { code: false }) }] : [])],
       notes: d.notes, notesLabel: 'Narration', alwaysNotes: true, signatures: ['Received by', 'Customer signature'], cancelled: d.status === 'CANCELLED' };
   } else if (kind === 'purchase-order' && po.data) {
     const d = po.data;
     doc = { ...toVendor(d.vendorId), title: 'Purchase Order', number: d.number, date: d.date, dueLabel: 'Expected delivery', due: d.expectedDate, reference: d.reference,
       partyExtra: d.deliveryAddress ? [['Deliver to', d.deliveryAddress]] : undefined,
-      lines: docLines(d.lines, true), showPrices: true, totalLabel: 'Order total', total: kwd(d.total), amountInWords: kwdInWords(d.total),
+      lines: docLines(d.lines, true, curOf(d)), showPrices: true, currency: curOf(d), totalLabel: 'Order total',
+      total: money(totalOf(d), curOf(d)), amountInWords: words(totalOf(d), curOf(d)),
       notes: d.notes, signatures: ['Authorised signature', 'Vendor acknowledgement'], cancelled: d.status === 'CANCELLED' };
   } else if (kind === 'bill' && bill.data) {
     const d = bill.data;
+    const cur = curOf(d);
+    const paid = cur ? d.fxPaid ?? 0 : d.paid;
     doc = { ...toVendor(d.vendorId), title: 'Purchase Bill', number: d.number || 'Draft', date: d.date, dueLabel: 'Due date', due: d.dueDate,
       reference: d.vendorRef ? `Vendor invoice ${d.vendorRef}` : d.reference,
-      lines: [...docLines(d.lines, true), ...(d.expenseLines ?? []).map((e) => ({ code: e.accountCode, nameEn: e.description, qty: '', uom: '', amount: formatKwd(e.amount, { code: false }) }))],
-      showPrices: true, total: kwd(d.total),
-      totals: d.status === 'POSTED' && d.paid ? [['Paid / returned', kwd(d.paid)], ['Balance to pay', kwd(d.balance)]] : undefined,
+      lines: [...docLines(d.lines, true, cur), ...(d.expenseLines ?? []).map((e) => ({ code: e.accountCode, nameEn: e.description, qty: '', uom: '', amount: plain(cur ? e.fxAmount ?? e.amount : e.amount, cur) }))],
+      showPrices: true, currency: cur, total: money(totalOf(d), cur),
+      totals: [
+        ...(d.status === 'POSTED' && paid ? [['Paid / returned', money(paid, cur)], ['Balance to pay', money(totalOf(d) - paid, cur)]] as Array<[string, string]> : []),
+        ...bookedRow(d),
+      ],
       notes: d.notes, signatures: ['Prepared by', 'Approved by'], cancelled: d.status === 'CANCELLED' };
   } else if (kind === 'purchase-return' && pr.data) {
     const d = pr.data;
     doc = { ...toVendor(d.vendorId), title: 'Purchase Return', number: d.number, date: d.date, reference: d.reference,
-      lines: docLines(d.lines, true), showPrices: true, totalLabel: 'Total returned', total: kwd(d.total),
+      lines: docLines(d.lines, true, curOf(d)), showPrices: true, currency: curOf(d), totalLabel: 'Total returned', total: money(totalOf(d), curOf(d)),
+      totals: curOf(d) ? bookedRow(d) : undefined,
       signatures: ['Returned by (name, signature, date)', 'Received by vendor (name, signature, date)'], notes: d.notes, cancelled: d.status === 'CANCELLED' };
   } else if (kind === 'vendor-payment' && vp.data) {
     const d = vp.data;
@@ -149,9 +187,14 @@ export function PrintDocumentPage() {
     const vendorRef = (docId: string) => bills.find((b) => b.id === docId)?.vendorRef;
     doc = { ...toVendor(d.vendorId), title: 'Payment Voucher', number: d.number, date: d.date, reference: d.reference, partyLabel: 'Paid to',
       partyExtra: [['Paid by', d.method === 'CASH' ? 'Cash' : 'Bank (cheque / transfer)'], ['Paid from', account?.name ?? '']],
-      showPrices: true, totalLabel: 'Amount paid', total: kwd(d.amount), amountInWords: kwdInWords(d.amount),
-      entries: [...d.allocations.map((a) => entry(a, `Against ${a.documentNumber}${vendorRef(a.documentId) ? ` (vendor invoice ${vendorRef(a.documentId)})` : ''}`)),
-        ...(d.amount > allocated ? [{ particulars: 'Advance to vendor', amount: formatKwd(d.amount - allocated, { code: false }) }] : [])],
+      showPrices: true, totalLabel: 'Amount paid',
+      total: isForeign(d) ? money(d.fxTotal ?? 0, d.currencyCode) : kwd(d.amount), amountInWords: isForeign(d) ? undefined : kwdInWords(d.amount),
+      totals: isForeign(d) ? [[`In KWD at ${d.exchangeRate}`, kwd(d.amount - (d.fxGain ?? 0))]] : undefined,
+      currency: curOf(d),
+      entries: [...d.allocations.map((a) => entry(a, `Against ${a.documentNumber}${vendorRef(a.documentId) ? ` (vendor invoice ${vendorRef(a.documentId)})` : ''}`, curOf(d))),
+        ...(isForeign(d)
+          ? (fxAdvance(d) > 0 ? [{ particulars: 'Advance to vendor', amount: money(fxAdvance(d), d.currencyCode).replace(` ${d.currencyCode}`, '') }] : [])
+          : (d.amount > allocated ? [{ particulars: 'Advance to vendor', amount: formatKwd(d.amount - allocated, { code: false }) }] : []))],
       signatures: ['Prepared by', 'Received by (vendor)'], notes: d.notes, notesLabel: 'Narration', alwaysNotes: true, cancelled: d.status === 'CANCELLED' };
   } else if (kind === 'material-issue' && mi.data) {
     const d = mi.data;

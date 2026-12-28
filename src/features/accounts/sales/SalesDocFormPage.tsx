@@ -10,8 +10,9 @@ import { PageLoader } from '@/components/feedback/PageLoader';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { useToast } from '@/components/feedback/ToastContext';
 import { todayISO, addDaysToDate } from '@/utils/date';
-import { formatKwd, lineAmount, parseKwd, sumFils, toKwdString } from '@/lib/money';
+import { formatKwd, formatMoney, lineAmount, parseKwd, sumFils, toKwdString } from '@/lib/money';
 import { useAuthStore } from '@/store/authStore';
+import { fxService } from '@/services/api/accounts';
 import type { Item, QuotationInput, QuotationTerms } from '@/types/accounts';
 import {
   useCreateCreditNote,
@@ -27,6 +28,7 @@ import {
 } from '../hooks/useAccounts';
 import { useAccountsAccess } from '../hooks/useAccountsAccess';
 import { AttachmentPicker } from '../components/Attachments';
+import { CurrencyFields, type CurrencyValue } from '../components/CurrencyFields';
 import { LineItemsEditor } from '../components/LineItemsEditor';
 import { blankLine, fromDocLines, lineErrors, type EditableLine } from '../components/lines';
 import { ACC } from '../components/shared';
@@ -76,6 +78,9 @@ export function SalesDocFormPage({ kind }: { kind: SalesDocKind }) {
   const [restock, setRestock] = useState(true);
   const [lines, setLines] = useState<EditableLine[]>([blankLine()]);
   const [discount, setDiscount] = useState('');
+  // Document currency; a credit note takes its invoice's.
+  const [fx, setFx] = useState<CurrencyValue>({ currencyCode: 'KWD', exchangeRate: 1 });
+  const foreign = fx.currencyCode !== 'KWD';
   // Invoices only: a proforma takes a PI- number and posts nothing until it is converted.
   const [proforma, setProforma] = useState(params.get('proforma') === '1');
   const { user } = useAuthStore();
@@ -99,14 +104,17 @@ export function SalesDocFormPage({ kind }: { kind: SalesDocKind }) {
     setJobId(src.jobId ?? '');
     setReference(kind === 'credit-note' ? '' : src.reference ?? '');
     setNotes(kind === 'credit-note' ? '' : src.notes ?? '');
+    const srcForeign = !!src.currencyCode && src.currencyCode !== 'KWD';
+    setFx({ currencyCode: src.currencyCode ?? 'KWD', exchangeRate: src.exchangeRate ?? 1 });
     if (kind === 'credit-note') {
-      setLines(fromDocLines(src.lines));
+      setLines(fromDocLines(src.lines, srcForeign));
     } else {
       setDate(src.date);
       setDueDate('validUntil' in src ? src.validUntil : src.dueDate);
       setDueTouched(true);
-      setLines(fromDocLines(src.lines));
-      setDiscount(src.discount ? toKwdString(src.discount) : '');
+      setLines(fromDocLines(src.lines, srcForeign));
+      const shownDiscount = srcForeign ? src.fxDiscount ?? 0 : src.discount;
+      setDiscount(shownDiscount ? toKwdString(shownDiscount) : '');
       if ('proforma' in src) setProforma(!!src.proforma);
       if ('validUntil' in src) {
         const { attention, contact, docTitle, rfqDate, quoteBy, deliveryLeadTime, paymentTerms, generalNote } = src;
@@ -128,6 +136,16 @@ export function SalesDocFormPage({ kind }: { kind: SalesDocKind }) {
     const days = kind === 'quotation' ? 30 : customer?.paymentTermsDays ?? 30;
     setDueDate(addDaysToDate(date, days));
   }, [customer, date, dueTouched, kind]);
+
+  // A credit note with no invoice is in the customer's currency, at the rate on its date (shown for the KWD total).
+  useEffect(() => {
+    if (kind !== 'credit-note' || invoiceId || !loaded) return;
+    const code = customer?.currencyCode ?? 'KWD';
+    if (code === 'KWD') { setFx({ currencyCode: 'KWD', exchangeRate: 1 }); return; }
+    let alive = true;
+    fxService.rateOn(code, date).then((rate) => alive && setFx({ currencyCode: code, exchangeRate: rate })).catch(() => alive && setFx({ currencyCode: code, exchangeRate: 1 }));
+    return () => { alive = false; };
+  }, [kind, invoiceId, loaded, customer?.currencyCode, date]);
 
   const { data: customerInvoices = [] } = useInvoices(kind === 'credit-note' && customerId ? { customerId } : undefined);
   const postedInvoices = customerInvoices.filter((i) => i.status === 'POSTED');
@@ -153,8 +171,12 @@ export function SalesDocFormPage({ kind }: { kind: SalesDocKind }) {
     setInvoiceId(next);
     const inv = postedInvoices.find((i) => i.id === next);
     if (inv) {
-      setLines(fromDocLines(inv.lines));
+      const invForeign = !!inv.currencyCode && inv.currencyCode !== 'KWD';
+      setFx({ currencyCode: inv.currencyCode ?? 'KWD', exchangeRate: inv.exchangeRate ?? 1 });
+      setLines(fromDocLines(inv.lines, invForeign));
       setJobId(inv.jobId ?? '');
+    } else {
+      setFx({ currencyCode: customer?.currencyCode ?? 'KWD', exchangeRate: 1 });
     }
   }
 
@@ -171,6 +193,7 @@ export function SalesDocFormPage({ kind }: { kind: SalesDocKind }) {
       notes: notes.trim() || undefined,
       lines: lines.map((l) => ({ itemId: l.itemId, qty: l.qty, rate: l.rate })),
       ...(hasDiscount ? { discount: discountFils } : {}),
+      ...(kind !== 'credit-note' ? { currencyCode: fx.currencyCode, exchangeRate: fx.exchangeRate } : {}),
       ...(kind === 'invoice' && !id ? { proforma } : {}),
       ...(kind === 'quotation'
         ? {
@@ -251,6 +274,8 @@ export function SalesDocFormPage({ kind }: { kind: SalesDocKind }) {
             onChange={(e) => { setCustomerId(e.target.value); setInvoiceId(''); }}
             options={[{ label: 'Select customer…', value: '' }, ...customers.map((c) => ({ label: `${c.party.code} · ${c.party.name}`, value: c.party.id }))]} />
           <Input label="Date" type="date" required value={date} max={kind === 'quotation' ? undefined : todayISO()} onChange={(e) => e.target.value && setDate(e.target.value)} />
+          <CurrencyFields value={fx} onChange={setFx} date={date} partyCurrency={kind === 'credit-note' ? undefined : customer?.currencyCode}
+            locked={kind === 'credit-note'} />
           {meta.dueLabel && (
             <Input label={meta.dueLabel} type="date" required value={dueDate} min={date} onChange={(e) => { if (e.target.value) { setDueDate(e.target.value); setDueTouched(true); } }} />
           )}
@@ -323,15 +348,23 @@ export function SalesDocFormPage({ kind }: { kind: SalesDocKind }) {
         errors={errors}
         allowedItemIds={linkedInvoice ? linkedInvoice.lines.map((l) => l.itemId) : undefined}
         totalLabel={hasDiscount ? 'Total amount' : undefined}
+        currency={fx.currencyCode}
+        exchangeRate={fx.exchangeRate}
       />
 
       {hasDiscount && (
         <div className="ml-auto grid w-full max-w-sm grid-cols-[1fr_auto] items-end gap-x-4 gap-y-2 text-sm">
-          <Input label="Discount / round-off (KWD)" inputMode="decimal" value={discount} placeholder="0.000" error={discountError}
+          <Input label={`Discount / round-off (${fx.currencyCode})`} inputMode="decimal" value={discount} placeholder="0.000" error={discountError}
             onChange={(e) => setDiscount(e.target.value)} />
-          <span className="pb-2 tabular-nums text-surface-600">{discountFils > 0 ? `-${formatKwd(discountFils)}` : ''}</span>
+          <span className="pb-2 tabular-nums text-surface-600">{discountFils > 0 ? `-${formatMoney(discountFils, fx.currencyCode)}` : ''}</span>
           <span className="font-semibold text-surface-800">Net amount</span>
-          <span className="font-semibold tabular-nums text-surface-900">{formatKwd(linesTotal - Math.max(discountFils, 0))}</span>
+          <span className="font-semibold tabular-nums text-surface-900">{formatMoney(linesTotal - Math.max(discountFils, 0), fx.currencyCode)}</span>
+          {foreign && (
+            <>
+              <span className="text-xs text-surface-500">In KWD at {fx.exchangeRate}</span>
+              <span className="text-xs tabular-nums text-surface-500">≈ {formatKwd(Math.round((linesTotal - Math.max(discountFils, 0)) * fx.exchangeRate))}</span>
+            </>
+          )}
         </div>
       )}
 

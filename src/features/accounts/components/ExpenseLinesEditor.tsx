@@ -2,7 +2,7 @@ import { Plus, Trash2 } from 'lucide-react';
 import type { Account } from '@/types/accounts';
 import { sumFils } from '@/lib/money';
 import { Button } from '@/components/ui/Button';
-import { DecimalInput, Kwd } from './Money';
+import { Amount, DecimalInput } from './Money';
 import { blankExpense, type EditableExpense } from './expenses';
 
 interface Props {
@@ -14,7 +14,7 @@ interface Props {
 }
 
 /** Bill lines for costs that are not items (rent, transport, subcontractors), each posted to an account. */
-export function ExpenseLinesEditor({ lines, onChange, accounts, errors = {} }: Props) {
+export function ExpenseLinesEditor({ lines, onChange, accounts, errors = {}, currency = 'KWD' }: Props & { currency?: string }) {
   const update = (key: string, patch: Partial<EditableExpense>) => onChange(lines.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   const total = sumFils(lines.map((l) => l.amount));
 
@@ -28,7 +28,7 @@ export function ExpenseLinesEditor({ lines, onChange, accounts, errors = {} }: P
                 <th className="table-th px-3 w-8">#</th>
                 <th className="table-th px-3 min-w-[240px]">Account</th>
                 <th className="table-th px-3 min-w-[240px]">Description</th>
-                <th className="table-th px-3 w-36 text-right">Amount (KWD)</th>
+                <th className="table-th px-3 w-36 text-right">Amount ({currency})</th>
                 <th className="table-th px-3 w-10 text-right" aria-label="Remove" />
               </tr>
             </thead>
@@ -82,7 +82,7 @@ export function ExpenseLinesEditor({ lines, onChange, accounts, errors = {} }: P
             <tfoot className="bg-surface-50 font-semibold">
               <tr>
                 <td colSpan={3} className="table-td px-3 text-right text-surface-600">Expenses total</td>
-                <td className="table-td px-3 text-right text-surface-900"><Kwd value={total} /></td>
+                <td className="table-td px-3 text-right text-surface-900"><Amount value={total} currency={currency} /></td>
                 <td />
               </tr>
             </tfoot>

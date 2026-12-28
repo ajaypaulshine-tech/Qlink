@@ -120,6 +120,8 @@ export interface Party {
   /** Positive = they owe us (customer) / we owe them (vendor), as of the cut-over date. */
   openingBalance: Fils;
   status: 'ACTIVE' | 'INACTIVE';
+  /** Default currency of its documents (KWD unless set). */
+  currencyCode?: string;
   createdAt: string;
 }
 
@@ -148,6 +150,10 @@ export interface Item {
   /** Live stock and weighted average cost per unit (maintained by postings). */
   stockQty: Qty;
   avgCost: Fils;
+  /** Reorder alert: listed under Low stock when stock + on order is at or below this. */
+  reorderLevel?: Qty;
+  reorderQty?: Qty;
+  preferredVendorId?: string;
   status: 'ACTIVE' | 'INACTIVE';
   createdAt: string;
 }
@@ -244,7 +250,7 @@ export type PaymentStatus = 'UNPAID' | 'PARTIAL' | 'PAID' | 'OVERDUE';
 export type QuotationStatus = 'DRAFT' | 'SENT' | 'ACCEPTED' | 'REJECTED' | 'CONVERTED';
 
 /** A line on a quotation, invoice, credit note, bill or return. */
-export interface DocLine {
+export interface DocLine extends FxLineFields {
   id: string;
   itemId: string;
   /** Snapshots taken when the line is saved, so later item edits don't change old documents. */
@@ -261,7 +267,7 @@ export interface DocLine {
   estUnitCost?: Fils;
 }
 
-interface DocBase {
+interface DocBase extends FxFields {
   id: string;
   number: string;
   date: string;
@@ -357,7 +363,7 @@ export interface DeliveryNote {
 }
 
 /** A bill line for a cost that is not an item (rent, transport, a subcontractor), posted to an account. */
-export interface ExpenseLine {
+export interface ExpenseLine extends FxLineFields {
   id: string;
   accountId: string;
   /** Snapshots, like item lines. */
@@ -399,9 +405,11 @@ export interface Allocation {
   amount: Fils;
   /** What this part of the receipt or payment is for; printed on the voucher. */
   narration?: string;
+  /** In the document's currency (foreign-currency documents only). */
+  fxAmount?: Fils;
 }
 
-export interface Receipt {
+export interface Receipt extends FxFields {
   id: string;
   number: string;
   date: string;
@@ -564,7 +572,7 @@ export interface MaterialIssueInput {
 export type PurchaseOrderStatus = 'DRAFT' | 'SENT' | 'CONVERTED' | 'CANCELLED';
 
 /** An order sent to a vendor. No posting and no stock movement; converted into a draft bill later. */
-export interface PurchaseOrder {
+export interface PurchaseOrder extends FxFields {
   id: string;
   number: string;
   vendorId: string;
@@ -584,7 +592,7 @@ export interface PurchaseOrder {
   createdBy: string;
 }
 
-export interface PurchaseOrderInput {
+export interface PurchaseOrderInput extends FxInput {
   vendorId: string;
   date: string;
   expectedDate: string;
@@ -601,7 +609,7 @@ export interface DocLineInput {
   rate: Fils;
 }
 
-export interface SalesDocInput extends InvoiceCommercial {
+export interface SalesDocInput extends InvoiceCommercial, FxInput {
   customerId: string;
   date: string;
   /** Invoice due date / quotation valid-until. */
@@ -629,7 +637,7 @@ export interface CreditNoteInput {
   lines: DocLineInput[];
 }
 
-export interface ReceiptInput {
+export interface ReceiptInput extends FxInput {
   customerId: string;
   date: string;
   method: PayMethod;
@@ -640,7 +648,7 @@ export interface ReceiptInput {
   allocations: Array<{ documentId: string; amount: Fils; narration?: string }>;
 }
 
-export interface PurchaseBillInput {
+export interface PurchaseBillInput extends FxInput {
   vendorId: string;
   vendorRef?: string;
   date: string;
@@ -691,7 +699,7 @@ export interface LedgerRow {
   balance: Fils;
 }
 
-export interface OpenDocument {
+export interface OpenDocument extends FxFields {
   id: string;
   number: string;
   date: string;
@@ -726,6 +734,8 @@ export interface PartyInput {
   paymentTermsDays: number;
   openingBalance: Fils;
   status?: 'ACTIVE' | 'INACTIVE';
+  /** Sent only with the multi-currency add-on. */
+  currencyCode?: string;
 }
 
 export interface ItemInput {
@@ -740,6 +750,10 @@ export interface ItemInput {
   openingQty?: Qty;
   openingRate?: Fils;
   status?: Item['status'];
+  /** Sent only when the key is present (the reorder add-on is on); undefined then clears it. */
+  reorderLevel?: Qty;
+  reorderQty?: Qty;
+  preferredVendorId?: string;
 }
 
 export interface InvoiceView extends SalesInvoice {
@@ -802,8 +816,13 @@ export interface AvailableCredit {
   id: string;
   number: string;
   date: string;
-  /** Not yet matched to any document. */
+  /** Not yet matched to any document (KWD). */
   available: Fils;
+  /** The credit's currency; it applies only to documents in the same currency. */
+  currencyCode?: string;
+  exchangeRate?: number;
+  /** Unused, in the credit's currency (foreign credits only). */
+  fxAvailable?: Fils;
 }
 
 export interface ApplyCreditInput {
@@ -1072,4 +1091,236 @@ export interface Attachment {
   sizeBytes: number;
   createdBy?: string;
   createdAt?: string;
+}
+
+// ── Payroll ──────────────────────────────────────────────────────────────────
+
+export interface PayrollSettings {
+  absenceDivisor: number;
+  otDayDivisor: number;
+  hoursPerDay: number;
+  otRate: number;
+  restDayRate: number;
+  holidayRate: number;
+  deductLate: boolean;
+  pifssEmployeePct: number;
+  pifssEmployerPct: number;
+  pifssCeiling: Fils;
+  indemnityOnAllowances: boolean;
+}
+
+export interface PayProfileInput {
+  basicSalary: Fils;
+  housingAllowance: Fils;
+  transportAllowance: Fils;
+  otherAllowance: Fils;
+  pifssCovered: boolean;
+  pifssSalary?: Fils;
+  indemnityEligible: boolean;
+  serviceStartDate?: string;
+  civilId?: string;
+  paymentMethod: PayMethod;
+  bankName?: string;
+  iban?: string;
+}
+
+/** An active employee and their pay set-up (`configured` false = nothing saved yet). */
+export interface PayProfile extends PayProfileInput {
+  employeeId: string;
+  employeeCode: string;
+  employeeName: string;
+  department: string;
+  designation?: string;
+  subCompanyId: string;
+  subCompanyName: string;
+  joiningDate: string;
+  configured: boolean;
+}
+
+export type PayrollStatus = 'DRAFT' | 'POSTED' | 'PAID' | 'CANCELLED';
+
+export interface PayrollRun {
+  id: string;
+  subCompanyId?: string;
+  subCompanyName?: string;
+  periodStart: string;
+  number?: string;
+  status: PayrollStatus;
+  postingDate: string;
+  paidDate?: string;
+  payAccountId?: string;
+  note?: string;
+  employeeCount: number;
+  totalGross: Fils;
+  totalDeductions: Fils;
+  totalNet: Fils;
+  totalPifssEmployer: Fils;
+  totalIndemnity: Fils;
+  createdAt?: string;
+}
+
+export interface PayrollLine {
+  id: string;
+  employeeId: string;
+  employeeCode: string;
+  employeeName: string;
+  department: string;
+  designation?: string;
+  basicSalary: Fils;
+  housingAllowance: Fils;
+  transportAllowance: Fils;
+  otherAllowance: Fils;
+  pifssCovered: boolean;
+  indemnityEligible: boolean;
+  serviceStartDate: string;
+  civilId?: string;
+  paymentMethod: PayMethod;
+  bankName?: string;
+  iban?: string;
+  daysInMonth: number;
+  unpaidDays: number;
+  otMinutes: number;
+  restDayMinutes: number;
+  holidayMinutes: number;
+  lateMinutes: number;
+  absenceDeduction: Fils;
+  lateDeduction: Fils;
+  overtimePay: Fils;
+  bonus: Fils;
+  advanceRecovery: Fils;
+  otherDeduction: Fils;
+  grossPay: Fils;
+  pifssEmployee: Fils;
+  pifssEmployer: Fils;
+  netPay: Fils;
+  indemnityOpening: Fils;
+  indemnityBalance: Fils;
+  indemnityAccrual: Fils;
+  note?: string;
+}
+
+export interface PayrollRunDetail {
+  run: PayrollRun;
+  lines: PayrollLine[];
+  warnings: string[];
+}
+
+// ── Payment reminders ────────────────────────────────────────────────────────
+
+export interface ReminderSettings {
+  daysBefore: number;
+  repeatDays: number;
+  message: string;
+  defaultMessage: string;
+}
+
+export interface DueInvoice {
+  id: string;
+  number: string;
+  docDate: string;
+  dueDate: string;
+  balance: Fils;
+  /** Negative while not yet due. */
+  daysOverdue: number;
+}
+
+export interface DueCustomer {
+  customerId: string;
+  code: string;
+  name: string;
+  contactPerson?: string;
+  phone?: string;
+  totalDue: Fils;
+  overdueAmount: Fils;
+  maxDaysOverdue: number;
+  invoices: DueInvoice[];
+  lastRemindedOn?: string;
+  lastChannel?: ReminderChannel;
+  reminderCount: number;
+  dueNow: boolean;
+}
+
+export type ReminderChannel = 'WHATSAPP' | 'PRINT' | 'OTHER';
+
+// ── Reorder alerts ───────────────────────────────────────────────────────────
+
+export interface LowStockItem {
+  itemId: string;
+  code: string;
+  nameEn: string;
+  uom: string;
+  stockQty: Qty;
+  onOrderQty: Qty;
+  reorderLevel: Qty;
+  reorderQty?: Qty;
+  suggestedQty: Qty;
+  rate: Fils;
+  vendorId?: string;
+  vendorName?: string;
+}
+
+// ── Multi-currency ───────────────────────────────────────────────────────────
+
+/** A foreign currency (KWD, the book currency, is not listed). `rate` is KWD for one unit. */
+export interface Currency {
+  code: string;
+  name: string;
+  decimals: number;
+  status: 'ACTIVE' | 'INACTIVE';
+  rate?: number;
+  rateDate?: string;
+}
+
+export interface ExchangeRate {
+  currencyCode: string;
+  date: string;
+  rate: number;
+  createdBy?: string;
+}
+
+export interface RevaluationLine {
+  docType: 'SALES_INVOICE' | 'PURCHASE_BILL';
+  docId: string;
+  docNumber: string;
+  partyName: string;
+  currencyCode: string;
+  fxBalance: Fils;
+  bookBalance: Fils;
+  closingRate: number;
+  revaluedBalance: Fils;
+  difference: Fils;
+}
+
+export interface Revaluation {
+  id?: string;
+  periodEnd: string;
+  number?: string;
+  status?: 'POSTED' | 'CANCELLED';
+  totalDifference: Fils;
+  documentCount: number;
+  createdAt?: string;
+  lines: RevaluationLine[];
+}
+
+/** Currency of a priced document. KWD documents: 'KWD', rate 1, no foreign amounts. Foreign amounts are thousandths. */
+export interface FxFields {
+  currencyCode?: string;
+  /** KWD for one unit of the document currency, as booked. */
+  exchangeRate?: number;
+  fxTotal?: Fils;
+  fxDiscount?: Fils;
+  fxPaid?: Fils;
+  /** Receipts / payments: realised exchange gain (+) or loss (-) in KWD. */
+  fxGain?: Fils;
+}
+
+export interface FxLineFields {
+  fxRate?: Fils;
+  fxAmount?: Fils;
+}
+
+/** Currency chosen on a document form; left out = the party's currency. */
+export interface FxInput {
+  currencyCode?: string;
+  exchangeRate?: number;
 }

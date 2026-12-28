@@ -7,6 +7,8 @@ from decimal import Decimal
 from src.app.api.accounts import engine
 from src.app.api.accounts.access import Books
 from src.app.api.accounts.credits import service as credits
+from src.app.api.accounts.fx import documents as fxdocs
+from src.app.api.accounts.fx.schemas import fx_fields, fx_line_fields
 from src.app.api.accounts.purchases import schemas as s
 from src.app.api.accounts.setup import service as setup
 from src.app.api.common import activity
@@ -186,6 +188,7 @@ async def _expense_lines(tx: query.Runner, books: Books, inputs: list[s.ExpenseI
 def _line_out(books: Books, row: AccPurchaseBillLine | AccPurchaseReturnLine) -> s.LineOut:
     """Pure mapping; cost is hidden from users without `accounts:viewMargin`."""
     return s.LineOut(
+        **fx_line_fields(row),
         id=row.id, item_id=row.item_id, item_code=row.item_code, name_en=row.name_en, name_ar=row.name_ar,
         uom=row.uom, qty=row.qty, rate=row.rate, amount=row.amount,
         unit_cost=row.unit_cost if books.can(ACCOUNTS.PERM_VIEW_MARGIN) else None,
@@ -201,11 +204,13 @@ def _bill_out(
     """Pure mapping with the computed payment status and balance (spec 5)."""
     posted = bill.status == ACCOUNTS.POSTED
     return s.BillOut(
+        **fx_fields(bill),
         id=bill.id, number=bill.number, vendor_id=bill.vendor_id, vendor_ref=bill.vendor_ref, date=bill.doc_date,
         due_date=bill.due_date, job_id=bill.job_id, reference=bill.reference, notes=bill.notes,
         lines=[_line_out(books, x) for x in lines],
         expense_lines=[
             s.ExpenseOut(
+                fx_amount=x.fx_amount,
                 id=x.id, account_id=x.account_id, account_code=x.account_code, account_name=x.account_name,
                 description=x.description, amount=x.amount,
             )
@@ -305,7 +310,9 @@ async def get_bill(books: Books, bill_id: str) -> s.BillOut:
         m.done()
 
 
-async def _bill_content(tx: query.Runner, books: Books, body: s.BillIn) -> tuple[dict, list[dict], list[dict]]:
+async def _bill_content(
+    tx: query.Runner, books: Books, body: s.BillIn
+) -> tuple[dict, list[dict], list[dict], fxdocs.DocFx]:
     """Checks the form and returns the header values and the built item and expense lines."""
     m = Meter(P.METER_BILL_CONTENT)
     try:
@@ -315,15 +322,42 @@ async def _bill_content(tx: query.Runner, books: Books, body: s.BillIn) -> tuple
             raise BadRequestError(P.MSG_DUE_BEFORE)
         if not body.lines and not body.expense_lines:
             raise BadRequestError(P.MSG_NEED_LINES)
-        lines = await _item_lines(tx, books, body.lines) if body.lines else []
-        expenses = await _expense_lines(tx, books, body.expense_lines)
+        doc = await fxdocs.resolve(
+            books, body.currency_code, body.exchange_rate, body.date, tx, default=vendor.currency_code
+        )
+        # A foreign bill's prices become KWD here: the KWD rate is also the stock cost.
+        lines = await _item_lines(tx, books, fxdocs.lines_in_kwd(body.lines, doc)) if body.lines else []
+        expenses = await _expense_lines(tx, books, fxdocs.amounts_in_kwd(body.expense_lines, doc))
         total = round3(sum((x[COL.AMOUNT] for x in [*lines, *expenses]), ZERO))
         header = {
             COL.VENDOR_ID: vendor.id, COL.VENDOR_REF: (body.vendor_ref or TEXT.EMPTY).strip() or None,
             COL.DOC_DATE: body.date, COL.DUE_DATE: body.due_date, COL.JOB_ID: body.job_id or None,
             COL.REFERENCE: body.reference, COL.NOTES: body.notes, COL.TOTAL: total,
         }  # fmt: skip
-        return header, lines, expenses
+        return header, lines, expenses, doc
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()
+
+
+async def _store_fx(tx: query.Runner, books: Books, bill_id: str, doc: fxdocs.DocFx, body: s.BillIn) -> None:
+    """The currency, rate and foreign amounts of a saved bill and its item and expense lines."""
+    m = Meter(P.METER_BILL_FX)
+    try:
+        extra = [round3(x.amount) for x in body.expense_lines]
+        await fxdocs.store(
+            tx, books, AccPurchaseBill, bill_id, doc, line_model=AccPurchaseBillLine,
+            fk_column=COL.PURCHASE_BILL_ID, lines=body.lines, fx_total=fxdocs.foreign_total(body.lines, extra=extra),
+        )  # fmt: skip
+        if doc.foreign:
+            for position, amount in enumerate(extra, start=1):
+                await query.update(
+                    AccPurchaseBillExpense, {COL.FX_AMOUNT: amount},
+                    [query.eq(COL.PURCHASE_BILL_ID, bill_id), query.eq(COL.LINE_NO, position)],
+                    actor=books.actor, tx=tx,
+                )  # fmt: skip
     except Exception as exc:
         m.error(exc)
         raise
@@ -435,7 +469,9 @@ async def _post_bill(tx: query.Runner, books: Books, bill: AccPurchaseBill) -> N
         )
         # A return or advance the vendor still holds settles the new bill straight away.
         details = P.DETAIL_AMOUNT.format(vendor=vendor.name, amount=bill.total)
-        applied = await credits.auto_apply(tx, books, ACC_SETUP.KIND_VENDOR, vendor.id, bill.id, bill.total - bill.paid)
+        applied = await credits.auto_apply(
+            tx, books, ACC_SETUP.KIND_VENDOR, vendor.id, bill.id, bill.total - bill.paid, bill
+        )
         if applied:
             details = ACC_CREDITS.DETAILS_WITH_CREDITS.format(details=details, credits=applied)
         await _log(books, ACTION.CREATED, P.TARGET_BILL.format(number=number), tx, details)
@@ -450,7 +486,7 @@ async def insert_draft_bill(tx: query.Runner, books: Books, body: s.BillIn) -> t
     """Checks the form and saves it as a draft bill (no number, no posting). Returns its id and total."""
     m = Meter(P.METER_DRAFT_BILL)
     try:
-        header, lines, expenses = await _bill_content(tx, books, body)
+        header, lines, expenses, doc = await _bill_content(tx, books, body)
         bill_id = new_id(IDS.ACC_BILL_PREFIX)
         await query.insert(
             AccPurchaseBill,
@@ -462,6 +498,7 @@ async def insert_draft_bill(tx: query.Runner, books: Books, body: s.BillIn) -> t
             tx=tx,
         )  # fmt: skip
         await _save_lines(tx, books, bill_id, lines, expenses)
+        await _store_fx(tx, books, bill_id, doc, body)
         return bill_id, header[COL.TOTAL]
     except Exception as exc:
         m.error(exc)
@@ -495,9 +532,10 @@ async def update_bill(books: Books, bill_id: str, body: s.BillIn, post: bool) ->
             bill = await _get_bill_row(books, bill_id, tx)
             if bill.status != ACCOUNTS.DRAFT:
                 raise ConflictError(P.MSG_BILL_EDIT)
-            header, lines, expenses = await _bill_content(tx, books, body)
+            header, lines, expenses, doc = await _bill_content(tx, books, body)
             await query.update(AccPurchaseBill, header, [query.eq(COL.ID, bill_id)], actor=books.actor, tx=tx)
             await _save_lines(tx, books, bill_id, lines, expenses)
+            await _store_fx(tx, books, bill_id, doc, body)
             if post:
                 await _post_bill(tx, books, await _get_bill_row(books, bill_id, tx))
             else:
@@ -620,6 +658,7 @@ async def open_bills(books: Books, vendor_id: str) -> list[s.OpenDocumentOut]:
         )  # fmt: skip
         return [
             s.OpenDocumentOut(
+                **fx_fields(b),
                 id=b.id, number=b.number or P.NO_NUMBER, date=b.doc_date, due_date=b.due_date, total=b.total,
                 paid=b.paid, balance=b.total - b.paid, days_overdue=max(0, (today - b.due_date).days),
             )
@@ -668,6 +707,7 @@ async def _allocations(
                     document_id=r.document_id,
                     document_number=numbers.get(r.document_id, P.NO_NUMBER),
                     amount=r.amount,
+                    fx_amount=r.fx_amount,
                     narration=r.narration,
                 )
             )
@@ -692,6 +732,7 @@ def _return_out(
         if first is not None:
             applications.pop(first)
     return s.ReturnOut(
+        **fx_fields(row),
         id=row.id, number=row.number, vendor_id=row.vendor_id, bill_id=row.bill_id, date=row.doc_date,
         job_id=row.job_id, reference=row.reference, notes=row.notes, lines=[_line_out(books, x) for x in lines],
         total=row.total, allocated=row.allocated, applications=applications, status=row.status,
@@ -822,7 +863,6 @@ async def create_return(books: Books, body: s.ReturnIn) -> s.ReturnOut:
             vendor = await _vendor(books, body.vendor_id, tx)
             job = await engine.open_job(tx, books, body.job_id)
             await engine.assert_open_period(tx, books, body.date)
-            lines = await _item_lines(tx, books, body.lines)
             bill: AccPurchaseBill | None = None
             costs: dict[str, Decimal] = {}
             if body.bill_id:
@@ -832,6 +872,13 @@ async def create_return(books: Books, body: s.ReturnIn) -> s.ReturnOut:
                     raise BadRequestError(P.MSG_RETURN_OTHER_VENDOR)
                 if bill.status != ACCOUNTS.POSTED:
                     raise ConflictError(P.MSG_RETURN_NOT_POSTED)
+            # A return is in the currency, and at the rate, of its bill; rates are entered in that currency.
+            doc = (
+                fxdocs.of(bill) if bill
+                else await fxdocs.resolve(books, None, None, body.date, tx, default=vendor.currency_code)
+            )  # fmt: skip
+            lines = await _item_lines(tx, books, fxdocs.lines_in_kwd(body.lines, doc))
+            if bill:
                 costs = await _check_return_quantities(tx, books, bill, lines)
             total = round3(sum((x[COL.AMOUNT] for x in lines), ZERO))
             if total <= 0:
@@ -907,13 +954,22 @@ async def create_return(books: Books, body: s.ReturnIn) -> s.ReturnOut:
                 tx, books, date=body.date, doc_type=ACCOUNTS.PURCHASE_RETURN, source_id=return_id, number=number,
                 narration=P.NARRATION_RETURN.format(vendor=vendor.name), lines=entry,
             )  # fmt: skip
+            await fxdocs.store(
+                tx, books, AccPurchaseReturn, return_id, doc, line_model=AccPurchaseReturnLine,
+                fk_column=COL.PURCHASE_RETURN_ID, lines=body.lines,
+            )  # fmt: skip
             if bill:
                 bill = await _get_bill_row(books, bill.id, tx)
+                fx_amount = None
                 amount = min(total, bill.total - bill.paid)
+                if doc.foreign:
+                    fx_amount = min(fxdocs.foreign_total(body.lines), fxdocs.open_fx(bill))
+                    amount = min(total, fxdocs.kwd_share(bill, fx_amount))
                 if amount > 0:
                     await engine.allocate(
                         tx, books, payment_type=ACCOUNTS.ALLOC_PURCHASE_RETURN, payment_id=return_id,
-                        document_type=ACCOUNTS.DOC_BILL, document_id=bill.id, amount=amount,
+                        document_type=ACCOUNTS.DOC_BILL, document_id=bill.id, amount=amount, fx_amount=fx_amount,
+                        date=body.date,
                     )  # fmt: skip
             await _log(
                 books, ACTION.CREATED, P.TARGET_RETURN.format(number=number), tx,
@@ -978,6 +1034,7 @@ async def _payment_views(books: Books, rows: list[AccVendorPayment], tx: query.R
         allocations = await _allocations(books, ACCOUNTS.ALLOC_VENDOR_PAYMENT, [r.id for r in rows], tx)
         return [
             s.PaymentOut(
+                **fx_fields(r),
                 id=r.id, number=r.number, date=r.doc_date, vendor_id=r.vendor_id, method=r.method,
                 account_id=r.account_id, amount=r.amount, reference=r.reference, notes=r.notes,
                 allocations=allocations[r.id], status=r.status, created_at=r.creation_date, created_by=r.created_by,
@@ -1039,9 +1096,11 @@ async def get_payment(books: Books, payment_id: str) -> s.PaymentOut:
 
 
 async def _resolve_allocations(
-    tx: query.Runner, books: Books, vendor_id: str, body: s.PaymentIn
+    tx: query.Runner, books: Books, vendor_id: str, body: s.PaymentIn, doc: fxdocs.DocFx = fxdocs.KWD
 ) -> list[tuple[AccPurchaseBill, Decimal]]:
-    """Checks each allocation against its bill (the vendor's, posted, within the balance) and the amount paid."""
+    """Checks each allocation against its bill (the vendor's, posted, within the balance) and the amount paid.
+    Amounts are in the payment's currency; a foreign payment pays bills in its currency, against their foreign
+    balance."""
     m = Meter(P.METER_ALLOCATIONS)
     try:
         merged: dict[str, Decimal] = {}
@@ -1060,8 +1119,10 @@ async def _resolve_allocations(
                 raise BadRequestError(P.MSG_PAYMENT_OTHER_VENDOR.format(number=number))
             if bill.status != ACCOUNTS.POSTED:
                 raise ConflictError(P.MSG_PAYMENT_NOT_POSTED.format(number=number))
-            if amount > bill.total - bill.paid:
-                raise ConflictError(P.MSG_PAYMENT_OUTSTANDING.format(number=number, balance=bill.total - bill.paid))
+            fxdocs.check_same_currency(doc, bill, number)
+            balance = fxdocs.open_fx(bill) if doc.foreign else bill.total - bill.paid
+            if amount > balance:
+                raise ConflictError(P.MSG_PAYMENT_OUTSTANDING.format(number=number, balance=balance))
             resolved.append((bill, amount))
         return resolved
     except Exception as exc:
@@ -1069,6 +1130,14 @@ async def _resolve_allocations(
         raise
     finally:
         m.done()
+
+
+async def _gain_lines(tx: query.Runner, books: Books, gain: Decimal) -> list[engine.EntryLine]:
+    """Realised exchange gain (credit) or loss (debit) of a foreign payment. Thin: runs inside the caller's try."""
+    if not gain:
+        return []
+    account = await engine.fx_account(tx, books, ACCOUNTS.SYS_FX_REALISED)
+    return [engine.EntryLine(account, credit=gain) if gain > 0 else engine.EntryLine(account, debit=-gain)]
 
 
 async def create_payment(books: Books, body: s.PaymentIn) -> s.PaymentOut:
@@ -1087,7 +1156,15 @@ async def create_payment(books: Books, body: s.PaymentIn) -> s.PaymentOut:
                 raise BadRequestError(P.MSG_PAYMENT_CASH)
             if body.method == ACCOUNTS.METHOD_BANK and not account.is_bank:
                 raise BadRequestError(P.MSG_PAYMENT_BANK)
-            resolved = await _resolve_allocations(tx, books, vendor.id, body)
+            doc = await fxdocs.resolve(
+                books, body.currency_code, body.exchange_rate, body.date, tx, default=vendor.currency_code
+            )
+            resolved = await _resolve_allocations(tx, books, vendor.id, body, doc)
+            # Foreign payment: bills are cleared at the rates they were booked at, the bank at today's rate; paying
+            # fewer KWD than booked is a gain.
+            shares = [fxdocs.kwd_share(bill, fx) if doc.foreign else fx for bill, fx in resolved]
+            money = fxdocs.split(doc, body.amount, shares, sum((fx for _, fx in resolved), ZERO))
+            gain = money.party - money.bank
             doc_type = ACCOUNTS.CASH_PAYMENT if body.method == ACCOUNTS.METHOD_CASH else ACCOUNTS.BANK_PAYMENT
             number = await engine.next_number(tx, books, doc_type)
             payment_id = new_id(IDS.ACC_PAYMENT_PREFIX)
@@ -1096,7 +1173,7 @@ async def create_payment(books: Books, body: s.PaymentIn) -> s.PaymentOut:
                 {
                     COL.ID: payment_id, COL.COMPANY_ID: books.company_id, COL.NUMBER: number,
                     COL.VENDOR_ID: vendor.id, COL.DOC_DATE: body.date, COL.METHOD: body.method,
-                    COL.ACCOUNT_ID: account.id, COL.AMOUNT: round3(body.amount), COL.REFERENCE: body.reference,
+                    COL.ACCOUNT_ID: account.id, COL.AMOUNT: money.party, COL.REFERENCE: body.reference,
                     COL.NOTES: body.notes, COL.STATUS: ACCOUNTS.POSTED,
                 },
                 actor=books.actor,
@@ -1113,21 +1190,27 @@ async def create_payment(books: Books, body: s.PaymentIn) -> s.PaymentOut:
                 narration=narration,
                 lines=[
                     engine.EntryLine(
-                        account_id=accounts[ACCOUNTS.SYS_PAYABLES].id, debit=body.amount, vendor_id=vendor.id
+                        account_id=accounts[ACCOUNTS.SYS_PAYABLES].id, debit=money.party, vendor_id=vendor.id
                     ),
-                    engine.EntryLine(account_id=account.id, credit=body.amount),
+                    engine.EntryLine(account_id=account.id, credit=money.bank),
+                    *await _gain_lines(tx, books, gain),
                 ],
             )  # fmt: skip
+            await fxdocs.store(tx, books, AccVendorPayment, payment_id, doc, fx_total=round3(body.amount))
+            if gain:
+                await query.update(
+                    AccVendorPayment, {COL.FX_GAIN: gain}, [query.eq(COL.ID, payment_id)], actor=books.actor, tx=tx
+                )
             narrations = engine.allocation_narrations(body.allocations)
-            for bill, amount in resolved:
+            for (bill, fx_amount), share in zip(resolved, shares, strict=True):
                 await engine.allocate(
                     tx, books, payment_type=ACCOUNTS.ALLOC_VENDOR_PAYMENT, payment_id=payment_id,
-                    document_type=ACCOUNTS.DOC_BILL, document_id=bill.id, amount=amount,
-                    narration=narrations.get(bill.id),
+                    document_type=ACCOUNTS.DOC_BILL, document_id=bill.id, amount=share,
+                    narration=narrations.get(bill.id), fx_amount=fx_amount if doc.foreign else None, date=body.date,
                 )  # fmt: skip
             await _log(
                 books, ACTION.CREATED, P.TARGET_PAYMENT.format(number=number), tx,
-                P.DETAIL_AMOUNT.format(vendor=vendor.name, amount=round3(body.amount)),
+                P.DETAIL_AMOUNT.format(vendor=vendor.name, amount=money.bank),
             )  # fmt: skip
             return (await _payment_views(books, [await _get_payment_row(books, payment_id, tx)], tx))[0]
     except Exception as exc:

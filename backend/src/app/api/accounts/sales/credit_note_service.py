@@ -9,6 +9,7 @@ from decimal import Decimal
 
 from src.app.api.accounts import engine
 from src.app.api.accounts.access import Books
+from src.app.api.accounts.fx import documents as fxdocs
 from src.app.api.accounts.sales import common
 from src.app.api.accounts.sales import schemas as s
 from src.core.artifacts.constants.default import ACC_SALES, ACCOUNTS, ACTION, COL, IDS, TEXT
@@ -55,6 +56,7 @@ async def _outs(books: Books, rows: list[AccCreditNote], tx: query.Runner = None
                         document_id=a.document_id,
                         document_number=numbers.get(a.document_id) or TEXT.EMPTY,
                         amount=a.amount,
+                        fx_amount=a.fx_amount,
                     )
                 )
         margin = books.can(ACCOUNTS.PERM_VIEW_MARGIN)
@@ -138,7 +140,6 @@ async def create_note(books: Books, body: s.CreditNoteIn) -> s.CreditNoteOut:
             customer = await common.get_customer(books, body.customer_id, tx)
             await engine.open_job(tx, books, body.job_id)
             await engine.assert_open_period(tx, books, body.date)
-            lines = await common.build_lines(tx, books, body.lines)
             invoice: AccSalesInvoice | None = None
             sold_lines: list[AccSalesInvoiceLine] = []
             if body.invoice_id:
@@ -152,10 +153,17 @@ async def create_note(books: Books, body: s.CreditNoteIn) -> s.CreditNoteOut:
                     raise BadRequestError(ACC_SALES.MSG_CN_OTHER_CUSTOMER)
                 if invoice.status != ACCOUNTS.POSTED:
                     raise BadRequestError(ACC_SALES.MSG_CN_ONLY_POSTED)
-                await _check_returns(tx, books, invoice, lines)
                 sold_lines = (
                     await common.load_lines(books, AccSalesInvoiceLine, COL.SALES_INVOICE_ID, [invoice.id], tx)
                 )[invoice.id]
+            # A credit note is in the currency, and at the rate, of its invoice; rates are entered in that currency.
+            doc = (
+                fxdocs.of(invoice) if invoice
+                else await fxdocs.resolve(books, None, None, body.date, tx, default=customer.currency_code)
+            )  # fmt: skip
+            lines = await common.build_lines(tx, books, fxdocs.lines_in_kwd(body.lines, doc))
+            if invoice:
+                await _check_returns(tx, books, invoice, lines)
             total = common.total_of(lines)
             if total <= 0:
                 raise BadRequestError(ACC_SALES.MSG_CN_TOTAL)
@@ -209,16 +217,25 @@ async def create_note(books: Books, body: s.CreditNoteIn) -> s.CreditNoteOut:
             await common.save_lines(
                 tx, books, AccCreditNoteLine, COL.CREDIT_NOTE_ID, note_id, lines, unit_costs=unit_costs
             )
+            await fxdocs.store(
+                tx, books, AccCreditNote, note_id, doc, line_model=AccCreditNoteLine, fk_column=COL.CREDIT_NOTE_ID,
+                lines=body.lines,
+            )  # fmt: skip
             await engine.post(
                 tx, books, date=body.date, doc_type=ACCOUNTS.SALES_RETURN, source_id=note_id, number=number,
                 narration=ACC_SALES.NARRATION_RETURN.format(name=customer.name), lines=entry,
             )  # fmt: skip
             if invoice:
+                fx_amount = None
                 amount = min(total, invoice.total - invoice.paid)
+                if doc.foreign:
+                    fx_amount = min(fxdocs.foreign_total(body.lines), fxdocs.open_fx(invoice))
+                    amount = min(total, fxdocs.kwd_share(invoice, fx_amount))
                 if amount > 0:
                     await engine.allocate(
                         tx, books, payment_type=ACCOUNTS.ALLOC_CREDIT_NOTE, payment_id=note_id,
                         document_type=ACCOUNTS.DOC_INVOICE, document_id=invoice.id, amount=amount,
+                        fx_amount=fx_amount, date=body.date,
                     )  # fmt: skip
             await common.log(
                 books, ACTION.CREATED, ACC_SALES.TARGET_CREDIT_NOTE.format(number=number), tx,

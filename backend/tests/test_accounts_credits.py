@@ -39,7 +39,7 @@ async def test_purchase_return_settles_next_bill(monkeypatch):
     assert allocations == [
         dict(
             payment_type=ACCOUNTS.ALLOC_PURCHASE_RETURN, payment_id="r3", document_type=ACCOUNTS.DOC_BILL,
-            document_id="b5", amount=Decimal("40"),
+            document_id="b5", amount=Decimal("40"), fx_amount=None,
         )
     ]  # fmt: skip
     assert "PR-0003" in applied

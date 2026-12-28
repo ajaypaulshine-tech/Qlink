@@ -16,7 +16,7 @@ import type {
 } from '@/types/accounts';
 import type { Qty } from '@/lib/money';
 import { get, post, put, del } from '../http';
-import { fromFils, fromQty, nullToUndefined, toFils, toQty, unwrap } from './convert';
+import { fromFils, fromQty, fxBody, nullToUndefined, optFils, toFils, toQty, unwrap, withFx } from './convert';
 import type { InvoiceView } from '@/types/accounts';
 
 /** Sales over HTTP. */
@@ -50,19 +50,20 @@ interface ApiAllocation {
 type Wire<T extends object, Overrides> = Omit<T, keyof Overrides> & Overrides;
 
 const toLine = (l: ApiLine): DocLine =>
-  nullToUndefined({
+  withFx(nullToUndefined({
     ...l,
     qty: toQty(l.qty),
     rate: toFils(l.rate),
     amount: toFils(l.amount),
     unitCost: l.unitCost == null ? undefined : toFils(l.unitCost),
     estUnitCost: l.estUnitCost == null ? undefined : toFils(l.estUnitCost),
-  });
+  }), l as unknown as Record<string, unknown>);
 
-const toAllocation = (a: ApiAllocation): Allocation => ({ ...a, amount: toFils(a.amount), narration: a.narration ?? undefined });
+const toAllocation = (a: ApiAllocation): Allocation => ({ ...a, amount: toFils(a.amount), narration: a.narration ?? undefined, fxAmount: optFils((a as { fxAmount?: string | null }).fxAmount) });
 
-const toBody = (input: SalesDocInput) => ({
+const toBody = ({ currencyCode, exchangeRate, ...input }: SalesDocInput) => ({
   ...input,
+  ...fxBody({ currencyCode, exchangeRate }),
   jobId: input.jobId || null,
   discount: fromFils(input.discount ?? 0),
   lines: input.lines.map((l) => ({ itemId: l.itemId, qty: fromQty(l.qty), rate: fromFils(l.rate) })),
@@ -75,14 +76,14 @@ const toLineBody = (lines: CreditNoteInput['lines']) => lines.map((l) => ({ item
 type ApiQuotation = Wire<Quotation, { lines: ApiLine[]; discount: string; total: string }>;
 
 const toQuotation = (q: ApiQuotation): Quotation =>
-  nullToUndefined({ ...q, lines: q.lines.map(toLine), discount: toFils(q.discount), total: toFils(q.total) });
+  withFx(nullToUndefined({ ...q, lines: q.lines.map(toLine), discount: toFils(q.discount), total: toFils(q.total) }), q as unknown as Record<string, unknown>);
 
 // ── Invoices ─────────────────────────────────────────────────────────────────
 
 type ApiInvoice = Wire<InvoiceView, { number?: string | null; lines: ApiLine[]; discount: string; total: string; paid: string; balance: string; cost?: string | null; margin?: string | null }>;
 
 const toInvoice = (i: ApiInvoice): InvoiceView =>
-  nullToUndefined({
+  withFx(nullToUndefined({
     ...i,
     number: i.number ?? '',
     lines: i.lines.map(toLine),
@@ -92,7 +93,7 @@ const toInvoice = (i: ApiInvoice): InvoiceView =>
     balance: toFils(i.balance),
     cost: toFils(i.cost),
     margin: toFils(i.margin),
-  });
+  }), i as unknown as Record<string, unknown>);
 
 interface ApiOpenDocument {
   id: string;
@@ -103,14 +104,19 @@ interface ApiOpenDocument {
   paid: string;
   balance: string;
   daysOverdue: number;
+  currencyCode?: string | null;
+  exchangeRate?: string | number | null;
+  fxTotal?: string | null;
+  fxPaid?: string | null;
 }
 
-const toOpenDocument = (d: ApiOpenDocument): OpenDocument => ({
-  ...d,
-  total: toFils(d.total),
-  paid: toFils(d.paid),
-  balance: toFils(d.balance),
-});
+const toOpenDocument = (d: ApiOpenDocument): OpenDocument =>
+  withFx({
+    ...nullToUndefined(d),
+    total: toFils(d.total),
+    paid: toFils(d.paid),
+    balance: toFils(d.balance),
+  } as unknown as OpenDocument, d as unknown as Record<string, unknown>);
 
 export const quotationService = {
   async list(params?: { customerId?: string; status?: QuotationStatus; search?: string }): Promise<Quotation[]> {
@@ -223,13 +229,13 @@ export const deliveryNoteService = {
 type ApiCreditNote = Wire<CreditNote, { lines: ApiLine[]; total: string; allocated: string; applications?: ApiAllocation[] }>;
 
 const toCreditNote = (c: ApiCreditNote): CreditNote =>
-  nullToUndefined({
+  withFx(nullToUndefined({
     ...c,
     lines: c.lines.map(toLine),
     total: toFils(c.total),
     allocated: toFils(c.allocated),
     applications: c.applications?.map(toAllocation),
-  });
+  }), c as unknown as Record<string, unknown>);
 
 export const creditNoteService = {
   async list(params?: { customerId?: string; invoiceId?: string }): Promise<CreditNote[]> {
@@ -254,7 +260,8 @@ export const creditNoteService = {
 
 type ApiReceipt = Wire<Receipt, { amount: string; allocations: ApiAllocation[] }>;
 
-const toReceipt = (r: ApiReceipt): Receipt => nullToUndefined({ ...r, amount: toFils(r.amount), allocations: r.allocations.map(toAllocation) });
+const toReceipt = (r: ApiReceipt): Receipt =>
+  withFx(nullToUndefined({ ...r, amount: toFils(r.amount), allocations: r.allocations.map(toAllocation) }), r as unknown as Record<string, unknown>);
 
 export const receiptService = {
   async list(params?: { customerId?: string; from?: string; to?: string }): Promise<Receipt[]> {
@@ -267,8 +274,10 @@ export const receiptService = {
 
   /** Posted when saved; allocations mark invoices paid, the rest stays on account. */
   async create(input: ReceiptInput): Promise<Receipt> {
+    const { currencyCode, exchangeRate, ...rest } = input;
     const body = {
-      ...input,
+      ...rest,
+      ...fxBody({ currencyCode, exchangeRate }),
       amount: fromFils(input.amount),
       allocations: input.allocations.map((a) => ({ documentId: a.documentId, amount: fromFils(a.amount), narration: a.narration })),
     };

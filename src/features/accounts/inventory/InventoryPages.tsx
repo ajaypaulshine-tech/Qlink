@@ -20,12 +20,14 @@ import { formatDate } from '@/utils/date';
 import { formatKwd, sumFils, valueOf, type Fils, type Qty } from '@/lib/money';
 import type { Item, StockMovement } from '@/types/accounts';
 import { itemService } from '@/services/accounts';
-import { useItemLedger, useItems, useSaveItem } from '../hooks/useAccounts';
+import { useItemLedger, useItems, useSaveItem, useVendors } from '../hooks/useAccounts';
 import { useAccountsAccess } from '../hooks/useAccountsAccess';
 import { ArabicText, DecimalInput, DocStatus, Kwd, QtyText } from '../components/Money';
 import { ACC, Field } from '../components/shared';
 import { sourcePath } from '../components/paths';
+import { useFeatureAccess } from '@/features/modules/hooks/useModules';
 import { AdjustmentList } from './AdjustmentPages';
+import { LowStockList } from './LowStockList';
 import { MaterialIssueList } from './MaterialIssuePages';
 
 const ARABIC = /[؀-ۿ]/;
@@ -38,6 +40,7 @@ const TABS = [
 
 /** Item master with live stock and valuation (BR-INV-01), and stock adjustments (BR-INV-02). */
 export function InventoryPage() {
+  const reorderOn = useFeatureAccess().isFeatureEnabled('accounts.reorder');
   const { tab = 'items' } = useParams<{ tab?: string }>();
   const navigate = useNavigate();
   const { canManage } = useAccountsAccess();
@@ -77,8 +80,8 @@ export function InventoryPage() {
           : tab === 'issues'
             ? <Button leftIcon={<Plus className="h-4 w-4" />} onClick={() => navigate(`${ACC}/inventory/issues/new`)}>Issue to job</Button>
             : <Button leftIcon={<Plus className="h-4 w-4" />} onClick={() => setDialog({ open: true })}>New item</Button>)} />
-      <Tabs tabs={TABS} activeTab={tab} onChange={(t) => navigate(`${ACC}/inventory/${t}`, { replace: true })} />
-      {tab === 'adjustments' ? <AdjustmentList /> : tab === 'issues' ? <MaterialIssueList /> : <>
+      <Tabs tabs={reorderOn ? [...TABS, { id: 'low-stock', label: 'Low stock' }] : TABS} activeTab={tab} onChange={(t) => navigate(`${ACC}/inventory/${t}`, { replace: true })} />
+      {tab === 'adjustments' ? <AdjustmentList /> : tab === 'issues' ? <MaterialIssueList /> : tab === 'low-stock' && reorderOn ? <LowStockList /> : <>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatCard title="Stock items" value={stock.length} />
         <StatCard title="Items out of stock" value={outOfStock.length} subtitle={level === 'out' ? 'Showing these below' : 'Select to list them'}
@@ -113,6 +116,12 @@ type FormData = z.infer<typeof schema>;
 function ItemFormDialog({ open, onClose, item }: { open: boolean; onClose: () => void; item?: Item }) {
   const toast = useToast();
   const save = useSaveItem();
+  const reorderOn = useFeatureAccess().isFeatureEnabled('accounts.reorder');
+  const { data: vendors = [] } = useVendors({ status: 'ACTIVE' });
+  const [alert, setAlert] = useState(false);
+  const [reorderLevel, setReorderLevel] = useState<Qty>(0);
+  const [reorderQty, setReorderQty] = useState<Qty>(0);
+  const [vendorId, setVendorId] = useState('');
   const [purchase, setPurchase] = useState<Fils>(0);
   const [selling, setSelling] = useState<Fils>(0);
   const [openingQty, setOpeningQty] = useState<Qty>(0);
@@ -132,6 +141,10 @@ function ItemFormDialog({ open, onClose, item }: { open: boolean; onClose: () =>
     setSelling(item?.sellingPrice ?? 0);
     setOpeningQty(0);
     setOpeningRate(0);
+    setAlert(item?.reorderLevel !== undefined);
+    setReorderLevel(item?.reorderLevel ?? 0);
+    setReorderQty(item?.reorderQty ?? 0);
+    setVendorId(item?.preferredVendorId ?? '');
     setAuto({ en: '', ar: '' });
     setTranslateError('');
   }, [open, item, reset]);
@@ -156,7 +169,10 @@ function ItemFormDialog({ open, onClose, item }: { open: boolean; onClose: () =>
 
   async function onSubmit(data: FormData) {
     try {
-      await save.mutateAsync({ id: item?.id, input: { ...data, purchasePrice: purchase, sellingPrice: selling, openingQty, openingRate: openingRate || purchase } });
+      const reorder = reorderOn
+        ? { reorderLevel: alert && data.kind === 'STOCK' ? reorderLevel : undefined, reorderQty: alert ? reorderQty || undefined : undefined, preferredVendorId: vendorId || undefined }
+        : {};
+      await save.mutateAsync({ id: item?.id, input: { ...data, purchasePrice: purchase, sellingPrice: selling, openingQty, openingRate: openingRate || purchase, ...reorder } });
       toast.success(item ? 'Item updated' : 'Item created', data.code);
       onClose();
     } catch (err) {
@@ -207,6 +223,30 @@ function ItemFormDialog({ open, onClose, item }: { open: boolean; onClose: () =>
               <p className="mt-1 text-xs text-surface-400">Posted against Opening Balance Equity at the cut-over date.</p>
             </div>
           </>
+        )}
+        {reorderOn && kind === 'STOCK' && (
+          <div className="sm:col-span-2 space-y-3 rounded-lg border border-surface-200 p-4">
+            <label className="flex items-center gap-2 text-sm font-medium text-surface-800">
+              <input type="checkbox" className="h-4 w-4 rounded border-surface-300" checked={alert} onChange={(e) => setAlert(e.target.checked)} />
+              Alert me when stock runs low
+            </label>
+            {alert && (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <div>
+                  <label htmlFor="item-rl" className="form-label">Reorder level</label>
+                  <DecimalInput id="item-rl" kind="qty" value={reorderLevel} onValueChange={setReorderLevel} />
+                  <p className="mt-1 text-xs text-surface-400">Listed when stock + on order is this or less</p>
+                </div>
+                <div>
+                  <label htmlFor="item-rq" className="form-label">Order quantity</label>
+                  <DecimalInput id="item-rq" kind="qty" value={reorderQty} onValueChange={setReorderQty} />
+                  <p className="mt-1 text-xs text-surface-400">0 = enough to reach twice the level</p>
+                </div>
+                <Select label="Usual vendor" value={vendorId} onChange={(e) => setVendorId(e.target.value)}
+                  options={[{ label: 'None', value: '' }, ...vendors.map(({ party: v }) => ({ label: `${v.name} (${v.code})`, value: v.id }))]} />
+              </div>
+            )}
+          </div>
         )}
         {item && <p className="sm:col-span-2 text-xs text-surface-400">Stock changes only through documents (bills, invoices, returns, adjustments), so it cannot be edited here.</p>}
       </form>

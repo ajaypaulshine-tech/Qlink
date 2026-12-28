@@ -28,6 +28,11 @@ export { JournalVoucherFormPage } from './accounting/JournalVoucherPages';
 export { AccountsReportsPage } from './reports/ReportsPage';
 export { AccountsDashboardPage } from './dashboard/AccountsDashboardPage';
 export { AccountingPage } from './accounting/AccountingPage';
+export { PayrollPage } from './payroll/PayrollPage';
+export { PayrollRunPage } from './payroll/PayrollRunPage';
+export { PayslipsPage } from './payroll/PayslipsPage';
+export { RemindersPage } from './reminders/RemindersPage';
+export { ReminderLetterPage } from './reminders/ReminderLetterPage';
 export { PrintDocumentPage } from './print/PrintDocumentPage';
 
 export const InvoiceFormPage = () => <SalesDocFormPage kind="invoice" />;

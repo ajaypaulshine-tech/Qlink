@@ -26,7 +26,8 @@ import {
 } from '../hooks/useAccounts';
 import { useAccountsAccess, useLookups } from '../hooks/useAccountsAccess';
 import { AttachmentsCard } from '../components/Attachments';
-import { ArabicText, DocStatus, Kwd, QtyText } from '../components/Money';
+import { Amount, ArabicText, DocStatus, Kwd, QtyText } from '../components/Money';
+import { isForeign } from '../components/fx';
 import { ACC, CancelDialog, Field } from '../components/shared';
 import type { SalesDocKind } from './SalesDocFormPage';
 import { PrintLink } from '../print/PrintLink';
@@ -91,6 +92,11 @@ export function SalesDocViewPage({ kind }: { kind: SalesDocKind }) {
     ? customerCredits.filter((c) => c.status === 'POSTED' && c.invoiceId !== inv.id && c.applications?.some((a) => a.documentId === inv.id))
     : [];
   const printPath = `/print/accounts/${kind}/${doc.id}`;
+  // A foreign document shows its own currency; the KWD it was booked at is shown beside it.
+  const foreign = isForeign(doc);
+  const cur = doc.currencyCode ?? 'KWD';
+  const discountShown = foreign ? doc.fxDiscount ?? 0 : 'discount' in doc ? doc.discount : 0;
+  const totalShown = foreign ? doc.fxTotal ?? 0 : doc.total;
 
   return (
     <div className="page-container">
@@ -168,6 +174,7 @@ export function SalesDocViewPage({ kind }: { kind: SalesDocKind }) {
             {cn && <Field label="Against invoice">{cn.invoiceId ? <Link className="text-brand-600 hover:underline" to={`${ACC}/sales/invoices/${cn.invoiceId}`}>Open invoice</Link> : 'None'}</Field>}
             <Field label="Job / project">{jobCode(doc.jobId)}</Field>
             <Field label={q ? 'RFQ ref' : 'Reference'}>{doc.reference}</Field>
+            {foreign && <Field label="Currency">{`${cur} at ${doc.exchangeRate} KWD`}</Field>}
             {inv?.rfqReference && <Field label="RFQ reference">{inv.rfqReference}</Field>}
             {header?.rfqDate && <Field label="RFQ date">{formatDate(header.rfqDate)}</Field>}
             {header?.attention && <Field label="Attn">{header.attention}</Field>}
@@ -218,8 +225,8 @@ export function SalesDocViewPage({ kind }: { kind: SalesDocKind }) {
                     <td className="table-td text-surface-900">{l.nameEn}</td>
                     <td className="table-td text-right"><ArabicText>{l.nameAr}</ArabicText></td>
                     <td className="table-td text-right"><QtyText value={l.qty} uom={l.uom} /></td>
-                    <td className="table-td text-right"><Kwd value={l.rate} /></td>
-                    <td className="table-td text-right font-medium"><Kwd value={l.amount} /></td>
+                    <td className="table-td text-right"><Amount value={foreign ? l.fxRate ?? l.rate : l.rate} currency={cur} /></td>
+                    <td className="table-td text-right font-medium"><Amount value={foreign ? l.fxAmount ?? l.amount : l.amount} currency={cur} /></td>
                     {lineMargin && <td className="table-td text-right"><Kwd value={m} /> <span className="text-2xs text-surface-400">{marginPercent(m, l.amount)}</span></td>}
                   </tr>
                 );
@@ -228,17 +235,19 @@ export function SalesDocViewPage({ kind }: { kind: SalesDocKind }) {
           </table>
         </div>
         <CardBody className="flex flex-col items-end gap-1 border-t border-surface-100 text-sm">
-          {'discount' in doc && doc.discount > 0 && (
+          {discountShown > 0 && (
             <>
-              <div className="flex w-full max-w-xs justify-between text-surface-500"><span>Total amount</span><Kwd value={doc.total + doc.discount} /></div>
-              <div className="flex w-full max-w-xs justify-between text-surface-500"><span>Discount / round-off</span><span>-<Kwd value={doc.discount} /></span></div>
+              <div className="flex w-full max-w-xs justify-between text-surface-500"><span>Total amount</span><Amount value={totalShown + discountShown} currency={cur} /></div>
+              <div className="flex w-full max-w-xs justify-between text-surface-500"><span>Discount / round-off</span><span>-<Amount value={discountShown} currency={cur} /></span></div>
             </>
           )}
-          <div className="flex w-full max-w-xs justify-between font-semibold text-surface-900"><span>{'discount' in doc && doc.discount > 0 ? 'Net amount' : 'Total'}</span><Kwd value={doc.total} code /></div>
+          <div className="flex w-full max-w-xs justify-between font-semibold text-surface-900"><span>{discountShown > 0 ? 'Net amount' : 'Total'}</span><Amount value={totalShown} currency={cur} code /></div>
+          {foreign && <div className="flex w-full max-w-xs justify-between text-xs text-surface-500"><span>Booked in KWD at {doc.exchangeRate}</span><Kwd value={doc.total} code /></div>}
           {inv?.status === 'POSTED' && (
             <>
-              <div className="flex w-full max-w-xs justify-between text-surface-500"><span>Paid / credited</span><Kwd value={inv.paid} /></div>
-              <div className="flex w-full max-w-xs justify-between font-semibold text-surface-900"><span>Balance due</span><Kwd value={inv.balance} code /></div>
+              <div className="flex w-full max-w-xs justify-between text-surface-500"><span>Paid / credited</span><Amount value={foreign ? inv.fxPaid ?? 0 : inv.paid} currency={cur} /></div>
+              <div className="flex w-full max-w-xs justify-between font-semibold text-surface-900"><span>Balance due</span><Amount value={foreign ? (inv.fxTotal ?? 0) - (inv.fxPaid ?? 0) : inv.balance} currency={cur} code /></div>
+              {foreign && <div className="flex w-full max-w-xs justify-between text-xs text-surface-500"><span>Balance in KWD (books)</span><Kwd value={inv.balance} code /></div>}
             </>
           )}
           {canSeeMargin && kind !== 'credit-note' && !inv?.opening && (

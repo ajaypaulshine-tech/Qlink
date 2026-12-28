@@ -31,6 +31,8 @@ const ACCOUNTS_NAV: NavItem[] = [
   { label: 'Purchases', path: '/admin/accounts/purchases', icon: 'ShoppingCart', module: 'accounts', features: ['accounts.purchases'], section: 'Accounts' },
   { label: 'Banking', path: '/admin/accounts/banking', icon: 'Landmark', module: 'accounts', features: ['accounts.banking'], section: 'Accounts' },
   { label: 'Inventory', path: '/admin/accounts/inventory', icon: 'Package', module: 'accounts', features: ['accounts.inventory'], section: 'Accounts' },
+  { label: 'Reminders', path: '/admin/accounts/reminders', icon: 'BellRing', module: 'accounts', features: ['accounts.reminders'], section: 'Accounts' },
+  { label: 'Payroll', path: '/admin/accounts/payroll', icon: 'Wallet', module: 'accounts', features: ['accounts.payroll'], section: 'Accounts' },
   { label: 'Accounting', path: '/admin/accounts/accounting', icon: 'BookOpen', module: 'accounts', features: ['accounts.accounting'], section: 'Accounts' },
   { label: 'Reports', path: '/admin/accounts/reports', icon: 'FileSpreadsheet', module: 'accounts', features: ['accounts.reports'], section: 'Accounts' },
 ];

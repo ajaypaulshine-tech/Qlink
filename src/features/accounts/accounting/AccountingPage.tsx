@@ -42,6 +42,8 @@ import { DataImportPanel } from '../migration/DataImportPanel';
 import { RenumberCard } from './RenumberCard';
 import { sourcePath } from '../components/paths';
 import { PrintBrandingCard } from '../print/PrintBrandingCard';
+import { CurrenciesTab } from './CurrenciesTab';
+import { useMultiCurrency } from '../hooks/useFx';
 
 const TABS = [
   { id: 'chart', label: 'Chart of Accounts' },
@@ -57,6 +59,7 @@ const TABS = [
 const TYPE_LABEL: Record<AccountType, string> = { ASSET: 'Asset', LIABILITY: 'Liability', EQUITY: 'Equity', INCOME: 'Income', EXPENSE: 'Expense' };
 
 export function AccountingPage() {
+  const fxOn = useMultiCurrency();
   const { tab = 'chart' } = useParams<{ tab?: string }>();
   const navigate = useNavigate();
   const { canManage } = useAccountsAccess();
@@ -64,7 +67,7 @@ export function AccountingPage() {
     <div className="page-container">
       <PageHeader title="Accounting" subtitle="General ledger, chart of accounts and controls" breadcrumbs={[{ label: 'Accounts' }, { label: 'Accounting' }]}
         action={tab === 'vouchers' && canManage && <Button leftIcon={<Plus className="h-4 w-4" />} onClick={() => navigate(`${ACC}/accounting/vouchers/new`)}>New journal</Button>} />
-      <Tabs tabs={TABS} activeTab={tab} onChange={(t) => navigate(`${ACC}/accounting/${t}`, { replace: true })} />
+      <Tabs tabs={fxOn ? [...TABS, { id: 'currencies', label: 'Currencies' }] : TABS} activeTab={tab} onChange={(t) => navigate(`${ACC}/accounting/${t}`, { replace: true })} />
       {tab === 'chart' && <ChartTab />}
       {tab === 'vouchers' && <JournalVoucherList />}
       {tab === 'journals' && <JournalsTab />}
@@ -72,6 +75,7 @@ export function AccountingPage() {
       {tab === 'ledger' && <LedgerTab />}
       {tab === 'series' && <SeriesTab />}
       {tab === 'settings' && <SettingsTab />}
+      {tab === 'currencies' && fxOn && <CurrenciesTab />}
       {tab === 'import' && <DataImportPanel />}
     </div>
   );

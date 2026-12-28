@@ -11,6 +11,7 @@ import { ErrorState } from '@/components/feedback/ErrorState';
 import { useToast } from '@/components/feedback/ToastContext';
 import { todayISO, addDaysToDate } from '@/utils/date';
 import { formatKwd, lineAmount, sumFils } from '@/lib/money';
+import { fxService } from '@/services/api/accounts';
 import type { DocLineInput } from '@/types/accounts';
 import { useAttachPicked, useBill, useBills, useChart, useCreatePurchaseReturn, useItems, useJobs, useSaveBill, useVendors } from '../hooks/useAccounts';
 import { AttachmentPicker } from '../components/Attachments';
@@ -19,7 +20,9 @@ import { ExpenseLinesEditor } from '../components/ExpenseLinesEditor';
 import { expenseErrors, isExpenseTarget, type EditableExpense } from '../components/expenses';
 import { blankLine, fromDocLines, lineErrors, newLineKey, type EditableLine } from '../components/lines';
 import { ACC } from '../components/shared';
-import { Kwd } from '../components/Money';
+import { Amount, Kwd } from '../components/Money';
+import { CurrencyFields, type CurrencyValue } from '../components/CurrencyFields';
+import { isForeign } from '../components/fx';
 
 export type PurchaseDocKind = 'bill' | 'return';
 
@@ -53,6 +56,9 @@ export function PurchaseDocFormPage({ kind }: { kind: PurchaseDocKind }) {
   const [notes, setNotes] = useState('');
   const [lines, setLines] = useState<EditableLine[]>([blankLine()]);
   const [expenses, setExpenses] = useState<EditableExpense[]>([]);
+  // Document currency; a return takes its bill's.
+  const [fx, setFx] = useState<CurrencyValue>({ currencyCode: 'KWD', exchangeRate: 1 });
+  const code = fx.currencyCode;
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(!sourceBillId);
@@ -63,7 +69,8 @@ export function PurchaseDocFormPage({ kind }: { kind: PurchaseDocKind }) {
     const src = source.data;
     setVendorId(src.vendorId);
     setJobId(src.jobId ?? '');
-    setLines(fromDocLines(src.lines));
+    setLines(fromDocLines(src.lines, isForeign(src)));
+    setFx({ currencyCode: src.currencyCode ?? 'KWD', exchangeRate: src.exchangeRate ?? 1 });
     if (isBill) {
       setVendorRef(src.vendorRef ?? '');
       setDate(src.date);
@@ -71,7 +78,10 @@ export function PurchaseDocFormPage({ kind }: { kind: PurchaseDocKind }) {
       setDueTouched(true);
       setReference(src.reference ?? '');
       setNotes(src.notes ?? '');
-      setExpenses((src.expenseLines ?? []).map((e) => ({ key: newLineKey(), accountId: e.accountId, description: e.description, amount: e.amount })));
+      setExpenses((src.expenseLines ?? []).map((e) => ({
+        key: newLineKey(), accountId: e.accountId, description: e.description,
+        amount: isForeign(src) && e.fxAmount !== undefined ? e.fxAmount : e.amount,
+      })));
     }
     setLoaded(true);
   }, [loaded, source.data, isBill]);
@@ -83,6 +93,16 @@ export function PurchaseDocFormPage({ kind }: { kind: PurchaseDocKind }) {
     if (!isBill || dueTouched) return;
     setDueDate(addDaysToDate(date, vendor?.paymentTermsDays ?? 30));
   }, [vendor, date, dueTouched, isBill]);
+
+  // A return with no bill is in the vendor's currency, at the rate on its date (shown for the KWD total).
+  useEffect(() => {
+    if (isBill || billId || !loaded) return;
+    const vendorCode = vendor?.currencyCode ?? 'KWD';
+    if (vendorCode === 'KWD') { setFx({ currencyCode: 'KWD', exchangeRate: 1 }); return; }
+    let alive = true;
+    fxService.rateOn(vendorCode, date).then((rate) => alive && setFx({ currencyCode: vendorCode, exchangeRate: rate })).catch(() => alive && setFx({ currencyCode: vendorCode, exchangeRate: 1 }));
+    return () => { alive = false; };
+  }, [isBill, billId, loaded, vendor?.currencyCode, date]);
 
   const { data: vendorBills = [] } = useBills(!isBill && vendorId ? { vendorId } : undefined);
   const postedBills = vendorBills.filter((b) => b.status === 'POSTED');
@@ -101,7 +121,8 @@ export function PurchaseDocFormPage({ kind }: { kind: PurchaseDocKind }) {
     setBillId(next);
     const bill = postedBills.find((b) => b.id === next);
     if (bill) {
-      setLines(fromDocLines(bill.lines));
+      setLines(fromDocLines(bill.lines, isForeign(bill)));
+      setFx({ currencyCode: bill.currencyCode ?? 'KWD', exchangeRate: bill.exchangeRate ?? 1 });
       setJobId(bill.jobId ?? '');
     }
   }
@@ -118,7 +139,7 @@ export function PurchaseDocFormPage({ kind }: { kind: PurchaseDocKind }) {
           id: id || undefined,
           post,
           input: {
-            vendorId, date, dueDate,
+            vendorId, date, dueDate, currencyCode: code, exchangeRate: fx.exchangeRate,
             vendorRef: vendorRef.trim() || undefined,
             jobId: jobId || undefined,
             reference: reference.trim() || undefined,
@@ -171,6 +192,7 @@ export function PurchaseDocFormPage({ kind }: { kind: PurchaseDocKind }) {
               hint="Their number, so the same invoice is not entered twice" />
           )}
           <Input label="Date" type="date" required value={date} max={todayISO()} onChange={(e) => e.target.value && setDate(e.target.value)} />
+          <CurrencyFields value={fx} onChange={setFx} date={date} partyCurrency={isBill ? vendor?.currencyCode : undefined} locked={!isBill} />
           {isBill && (
             <Input label="Due date" type="date" required value={dueDate} min={date} onChange={(e) => { if (e.target.value) { setDueDate(e.target.value); setDueTouched(true); } }} />
           )}
@@ -197,6 +219,8 @@ export function PurchaseDocFormPage({ kind }: { kind: PurchaseDocKind }) {
             allowEmpty={isBill}
             totalLabel={isBill ? 'Items total' : 'Total'}
             allowedItemIds={linkedBill ? linkedBill.lines.map((l) => l.itemId) : undefined}
+            currency={code}
+            exchangeRate={fx.exchangeRate}
           />
         </CardBody>
       </Card>
@@ -205,7 +229,7 @@ export function PurchaseDocFormPage({ kind }: { kind: PurchaseDocKind }) {
         <Card>
           <CardHeader title="Expenses" subtitle="Costs that are not items, such as rent, transport or a subcontractor. Each posts to the account you choose." />
           <CardBody>
-            <ExpenseLinesEditor lines={expenses} onChange={setExpenses} accounts={expenseAccounts} errors={expenseProblems} />
+            <ExpenseLinesEditor lines={expenses} onChange={setExpenses} accounts={expenseAccounts} errors={expenseProblems} currency={code} />
           </CardBody>
         </Card>
       )}
@@ -213,9 +237,12 @@ export function PurchaseDocFormPage({ kind }: { kind: PurchaseDocKind }) {
       {isBill && (
         <div className="flex justify-end">
           <div className="w-full max-w-xs space-y-1 rounded-xl border border-surface-200 bg-card p-4 text-sm">
-            <div className="flex justify-between text-surface-500"><span>Items</span><Kwd value={itemsTotal} /></div>
-            <div className="flex justify-between text-surface-500"><span>Expenses</span><Kwd value={expensesTotal} /></div>
-            <div className="flex justify-between border-t border-surface-100 pt-1 font-semibold text-surface-900"><span>Bill total</span><Kwd value={itemsTotal + expensesTotal} code /></div>
+            <div className="flex justify-between text-surface-500"><span>Items</span><Amount value={itemsTotal} currency={code} /></div>
+            <div className="flex justify-between text-surface-500"><span>Expenses</span><Amount value={expensesTotal} currency={code} /></div>
+            <div className="flex justify-between border-t border-surface-100 pt-1 font-semibold text-surface-900"><span>Bill total</span><Amount value={itemsTotal + expensesTotal} currency={code} code /></div>
+            {code !== 'KWD' && (
+              <div className="flex justify-between text-xs text-surface-500"><span>In KWD at {fx.exchangeRate}</span><Kwd value={Math.round((itemsTotal + expensesTotal) * fx.exchangeRate)} code /></div>
+            )}
           </div>
         </div>
       )}

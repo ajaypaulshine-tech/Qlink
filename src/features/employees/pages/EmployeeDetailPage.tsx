@@ -124,7 +124,7 @@ export function EmployeeDetailPage() {
               <InfoRow icon={<Briefcase className="h-4 w-4" />} label="Department" value={employee.department} />
               <InfoRow icon={<Briefcase className="h-4 w-4" />} label="Designation" value={employee.designation} />
               <InfoRow icon={<Calendar className="h-4 w-4" />} label="Joining Date" value={formatDate(employee.joiningDate)} />
-              <InfoRow icon={<Clock className="h-4 w-4" />} label="Assigned Shift" value={employee.shiftName ?? '—'} />
+              {access.isModuleEnabled('time') && <InfoRow icon={<Clock className="h-4 w-4" />} label="Assigned Shift" value={employee.shiftName ?? '—'} />}
               <InfoRow icon={<Briefcase className="h-4 w-4" />} label="Sub Company" value={employee.subCompanyName} />
             </CardBody>
           </Card>

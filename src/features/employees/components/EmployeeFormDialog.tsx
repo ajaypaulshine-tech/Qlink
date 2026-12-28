@@ -12,10 +12,13 @@ import { useShifts } from '@/features/shifts/hooks/useShifts';
 import { useDepartments } from '@/features/configuration/hooks/useDepartments';
 import { useSubCompanyScope } from '@/hooks/useSubCompanyScope';
 import { useAuthStore } from '@/store/authStore';
+import { useFeatureAccess } from '@/features/modules/hooks/useModules';
 import type { Employee } from '@/types/employee';
 import { requiredText, personName, codeField, emailField, phoneField, birthDateField, dateWithinFuture, joiningDateProblem, MIN_EMPLOYEE_AGE } from '@/lib/validation';
 
-const schema = z.object({
+// Shifts are part of Time Management. Without it the shift is left out and the server gives the employee the sub
+// company's default shift.
+const makeSchema = (timeOn: boolean) => z.object({
   employeeCode: codeField('Employee code', 2, 20),
   firstName: personName('First name'),
   lastName: personName('Last name'),
@@ -29,7 +32,7 @@ const schema = z.object({
   joiningDate: dateWithinFuture('Joining date', 90),
   status: z.enum(['ACTIVE', 'INACTIVE']),
   subCompanyId: z.string().min(1, 'Select a sub company'),
-  shiftId: z.string().min(1, 'Select a shift'),
+  shiftId: timeOn ? z.string().min(1, 'Select a shift') : z.string().optional(),
 })
   .superRefine((v, ctx) => {
     // Cross-field: joining after birth, and old enough on the joining date.
@@ -37,7 +40,7 @@ const schema = z.object({
     if (problem) ctx.addIssue({ code: 'custom', path: ['joiningDate'], message: problem });
   });
 
-type FormData = z.infer<typeof schema>;
+type FormData = z.infer<ReturnType<typeof makeSchema>>;
 
 const TYPE_OPTIONS = [
   { label: 'Full Time', value: 'FULL_TIME' }, { label: 'Part Time', value: 'PART_TIME' },
@@ -52,6 +55,7 @@ export function EmployeeFormDialog({ open, onClose, employee }: { open: boolean;
   const scope = useSubCompanyScope();
   const { data: departments = [] } = useDepartments(user?.companyId);
   const isEdit = !!employee;
+  const timeOn = useFeatureAccess().isModuleEnabled('time');
 
   const deptOptions = [
     { label: 'Select Department', value: '' },
@@ -62,7 +66,7 @@ export function EmployeeFormDialog({ open, onClose, employee }: { open: boolean;
 
 
   const { register, handleSubmit, reset, watch, setValue, formState: { errors, isSubmitting } } = useForm<FormData>({
-    resolver: zodResolver(schema),
+    resolver: zodResolver(makeSchema(timeOn)),
     mode: 'onTouched',
     defaultValues: { status: 'ACTIVE', employeeType: 'FULL_TIME', subCompanyId: scope.subCompanyId ?? '' },
   });
@@ -88,7 +92,7 @@ export function EmployeeFormDialog({ open, onClose, employee }: { open: boolean;
   async function onSubmit(data: FormData) {
     try {
       // Weekly off is not edited here: the service keeps the current one or derives it from the sub company.
-      const payload = { ...data };
+      const payload = { ...data, shiftId: timeOn ? data.shiftId : undefined };
       if (isEdit && employee) {
         await update.mutateAsync({ id: employee.id, payload });
         toast.success('Employee updated', `${data.firstName} ${data.lastName}`);
@@ -138,14 +142,14 @@ export function EmployeeFormDialog({ open, onClose, employee }: { open: boolean;
             <Select label="Employee Type" required options={TYPE_OPTIONS} error={errors.employeeType?.message} {...register('employeeType')} />
             <Input label="Joining Date" type="date" required error={errors.joiningDate?.message} {...register('joiningDate', { deps: ['dateOfBirth'] })} />
             <Select label="Status" required options={[{ label: 'Active', value: 'ACTIVE' }, { label: 'Inactive', value: 'INACTIVE' }]} error={errors.status?.message} {...register('status')} />
-            <div>
+            {timeOn && <div>
               <Select label="Assigned Shift" required options={shiftOptions} error={errors.shiftId?.message} {...register('shiftId')} />
               {selectedSub && activeShifts.length === 0 && (
                 <p className="form-hint text-warning-600">
                   This sub company has no active shifts yet — add one under Configuration → Shifts first.
                 </p>
               )}
-            </div>
+            </div>}
           </div>
         </div>
       </form>

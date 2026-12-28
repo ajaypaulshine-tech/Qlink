@@ -20,7 +20,8 @@ import {
 } from '../hooks/useAccounts';
 import { useAccountsAccess, useLookups } from '../hooks/useAccountsAccess';
 import { AttachmentsCard } from '../components/Attachments';
-import { ArabicText, DocStatus, Kwd, QtyText } from '../components/Money';
+import { Amount, ArabicText, DocStatus, Kwd, QtyText } from '../components/Money';
+import { isForeign } from '../components/fx';
 import { ACC, CancelDialog, Field } from '../components/shared';
 import type { PurchaseDocKind } from './PurchaseDocFormPage';
 import { PrintLink } from '../print/PrintLink';
@@ -63,6 +64,9 @@ export function PurchaseDocViewPage({ kind }: { kind: PurchaseDocKind }) {
 
   if (query.isLoading) return <PageLoader />;
   if (query.error || !doc) return <div className="page-container"><ErrorState title="Document not found" message={(query.error as Error | null)?.message} onRetry={query.refetch} /></div>;
+  // A foreign document shows its own currency; the KWD it was booked at is shown beside it.
+  const foreign = isForeign(doc);
+  const cur = doc.currencyCode ?? 'KWD';
 
   const status = bill?.paymentStatus ?? ret?.status ?? '';
   const expenseLines = bill?.expenseLines ?? [];
@@ -118,6 +122,7 @@ export function PurchaseDocViewPage({ kind }: { kind: PurchaseDocKind }) {
             {ret && <Field label="Against bill">{ret.billId ? <Link className="text-brand-600 hover:underline" to={`${ACC}/purchases/bills/${ret.billId}`}>Open bill</Link> : 'None'}</Field>}
             <Field label="Job / project">{jobCode(doc.jobId)}</Field>
             <Field label="Reference">{doc.reference}</Field>
+            {foreign && <Field label="Currency">{`${cur} at ${doc.exchangeRate} KWD`}</Field>}
             {bill?.opening && <Field label="Source">Imported from the old system</Field>}
           </div>
           {doc.cancelReason && (
@@ -148,8 +153,8 @@ export function PurchaseDocViewPage({ kind }: { kind: PurchaseDocKind }) {
                     <td className="table-td text-surface-900">{l.nameEn}</td>
                     <td className="table-td text-right"><ArabicText>{l.nameAr}</ArabicText></td>
                     <td className="table-td text-right"><QtyText value={l.qty} uom={l.uom} /></td>
-                    <td className="table-td text-right"><Kwd value={l.rate} /></td>
-                    <td className="table-td text-right font-medium"><Kwd value={l.amount} /></td>
+                    <td className="table-td text-right"><Amount value={foreign ? l.fxRate ?? l.rate : l.rate} currency={cur} /></td>
+                    <td className="table-td text-right font-medium"><Amount value={foreign ? l.fxAmount ?? l.amount : l.amount} currency={cur} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -171,7 +176,7 @@ export function PurchaseDocViewPage({ kind }: { kind: PurchaseDocKind }) {
                   <tr key={e.id}>
                     <td className="table-td"><span className="font-mono text-xs text-surface-500">{e.accountCode}</span> {e.accountName}</td>
                     <td className="table-td text-surface-700">{e.description}</td>
-                    <td className="table-td text-right font-medium"><Kwd value={e.amount} /></td>
+                    <td className="table-td text-right font-medium"><Amount value={foreign ? e.fxAmount ?? e.amount : e.amount} currency={cur} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -182,11 +187,13 @@ export function PurchaseDocViewPage({ kind }: { kind: PurchaseDocKind }) {
 
       <Card>
         <CardBody className="flex flex-col items-end gap-1 text-sm">
-          <div className="flex w-full max-w-xs justify-between font-semibold text-surface-900"><span>Total</span><Kwd value={doc.total} code /></div>
+          <div className="flex w-full max-w-xs justify-between font-semibold text-surface-900"><span>Total</span><Amount value={foreign ? doc.fxTotal ?? 0 : doc.total} currency={cur} code /></div>
+          {foreign && <div className="flex w-full max-w-xs justify-between text-xs text-surface-500"><span>Booked in KWD at {doc.exchangeRate}</span><Kwd value={doc.total} code /></div>}
           {bill?.status === 'POSTED' && (
             <>
-              <div className="flex w-full max-w-xs justify-between text-surface-500"><span>Paid / returned</span><Kwd value={bill.paid} /></div>
-              <div className="flex w-full max-w-xs justify-between font-semibold text-surface-900"><span>Balance to pay</span><Kwd value={bill.balance} code /></div>
+              <div className="flex w-full max-w-xs justify-between text-surface-500"><span>Paid / returned</span><Amount value={foreign ? bill.fxPaid ?? 0 : bill.paid} currency={cur} /></div>
+              <div className="flex w-full max-w-xs justify-between font-semibold text-surface-900"><span>Balance to pay</span><Amount value={foreign ? (bill.fxTotal ?? 0) - (bill.fxPaid ?? 0) : bill.balance} currency={cur} code /></div>
+              {foreign && <div className="flex w-full max-w-xs justify-between text-xs text-surface-500"><span>Balance in KWD (books)</span><Kwd value={bill.balance} code /></div>}
             </>
           )}
           {ret?.status === 'POSTED' && (

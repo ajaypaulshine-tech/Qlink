@@ -23,7 +23,9 @@ import {
 import { useAccountsAccess, useLookups } from '../hooks/useAccountsAccess';
 import { LineItemsEditor } from '../components/LineItemsEditor';
 import { blankLine, fromDocLines, lineErrors, type EditableLine } from '../components/lines';
-import { ArabicText, DocStatus, Kwd, QtyText } from '../components/Money';
+import { Amount, ArabicText, DocStatus, Kwd, QtyText } from '../components/Money';
+import { CurrencyFields, type CurrencyValue } from '../components/CurrencyFields';
+import { isForeign } from '../components/fx';
 import { ACC, CancelDialog, Field } from '../components/shared';
 import { PrintLink } from '../print/PrintLink';
 
@@ -51,6 +53,7 @@ export function PurchaseOrderFormPage() {
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [notes, setNotes] = useState('');
   const [lines, setLines] = useState<EditableLine[]>([blankLine()]);
+  const [fx, setFx] = useState<CurrencyValue>({ currencyCode: 'KWD', exchangeRate: 1 });
   const [submitted, setSubmitted] = useState(false);
   const [loaded, setLoaded] = useState(!id);
 
@@ -65,7 +68,8 @@ export function PurchaseOrderFormPage() {
     setReference(o.reference ?? '');
     setDeliveryAddress(o.deliveryAddress ?? '');
     setNotes(o.notes ?? '');
-    setLines(fromDocLines(o.lines));
+    setLines(fromDocLines(o.lines, isForeign(o)));
+    setFx({ currencyCode: o.currencyCode ?? 'KWD', exchangeRate: o.exchangeRate ?? 1 });
     setLoaded(true);
   }, [loaded, source.data]);
 
@@ -80,7 +84,7 @@ export function PurchaseOrderFormPage() {
       const order = await save.mutateAsync({
         id: id || undefined,
         input: {
-          vendorId, date, expectedDate,
+          vendorId, date, expectedDate, currencyCode: fx.currencyCode, exchangeRate: fx.exchangeRate,
           jobId: jobId || undefined,
           reference: reference.trim() || undefined,
           deliveryAddress: deliveryAddress.trim() || undefined,
@@ -113,6 +117,7 @@ export function PurchaseOrderFormPage() {
           <Select label="Vendor" required value={vendorId} error={vendorError} onChange={(e) => setVendorId(e.target.value)}
             options={[{ label: 'Select vendor…', value: '' }, ...vendors.map((v) => ({ label: `${v.party.code} · ${v.party.name}`, value: v.party.id }))]} />
           <Input label="Order date" type="date" required value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
+          <CurrencyFields value={fx} onChange={setFx} date={date} partyCurrency={vendors.find((v) => v.party.id === vendorId)?.party.currencyCode} />
           <Input label="Expected delivery" type="date" required value={expectedDate} min={date} onChange={(e) => e.target.value && setExpectedDate(e.target.value)} />
           <Select label="Job / project" value={jobId} onChange={(e) => setJobId(e.target.value)}
             options={[{ label: 'No job', value: '' }, ...jobOptions.map((j) => ({ label: `${j.code} · ${j.name}`, value: j.id }))]} />
@@ -124,7 +129,8 @@ export function PurchaseOrderFormPage() {
       <Card>
         <CardHeader title="Items" subtitle="What you are ordering and the agreed price. Prices default to each item's purchase price." />
         <CardBody>
-          <LineItemsEditor lines={lines} onChange={setLines} items={items} priceField="purchasePrice" errors={lineProblems} totalLabel="Order total" />
+          <LineItemsEditor lines={lines} onChange={setLines} items={items} priceField="purchasePrice" errors={lineProblems} totalLabel="Order total"
+            currency={fx.currencyCode} exchangeRate={fx.exchangeRate} />
         </CardBody>
       </Card>
 
@@ -167,6 +173,7 @@ export function PurchaseOrderViewPage() {
 
   if (isLoading) return <PageLoader />;
   if (error || !order) return <div className="page-container"><ErrorState title="Purchase order not found" message={(error as Error | null)?.message} onRetry={refetch} /></div>;
+  const foreign = isForeign(order);
   const open = order.status === 'DRAFT' || order.status === 'SENT';
 
   return (
@@ -208,6 +215,7 @@ export function PurchaseOrderViewPage() {
             <Field label="Job / project">{jobCode(order.jobId)}</Field>
             <Field label="Reference">{order.reference}</Field>
             <Field label="Deliver to">{order.deliveryAddress}</Field>
+            {foreign && <Field label="Currency">{`${order.currencyCode} at ${order.exchangeRate} KWD`}</Field>}
             {order.billId && <Field label="Bill"><Link className="text-brand-600 hover:underline" to={`${ACC}/purchases/bills/${order.billId}`}>Open bill</Link></Field>}
           </div>
         </CardBody>
@@ -234,15 +242,16 @@ export function PurchaseOrderViewPage() {
                   <td className="table-td text-surface-900">{l.nameEn}</td>
                   <td className="table-td text-right"><ArabicText>{l.nameAr}</ArabicText></td>
                   <td className="table-td text-right"><QtyText value={l.qty} uom={l.uom} /></td>
-                  <td className="table-td text-right"><Kwd value={l.rate} /></td>
-                  <td className="table-td text-right font-medium"><Kwd value={l.amount} /></td>
+                  <td className="table-td text-right"><Amount value={foreign ? l.fxRate ?? l.rate : l.rate} currency={order.currencyCode} /></td>
+                  <td className="table-td text-right font-medium"><Amount value={foreign ? l.fxAmount ?? l.amount : l.amount} currency={order.currencyCode} /></td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
         <CardBody className="flex justify-end border-t border-surface-100">
-          <div className="flex w-full max-w-xs justify-between font-semibold text-surface-900"><span>Order total</span><Kwd value={order.total} code /></div>
+          <div className="flex w-full max-w-xs justify-between font-semibold text-surface-900"><span>Order total</span>{foreign ? <Amount value={order.fxTotal ?? 0} currency={order.currencyCode} code /> : <Kwd value={order.total} code />}</div>
+          {foreign && <div className="flex w-full max-w-xs justify-between text-xs text-surface-500"><span>In KWD at {order.exchangeRate}</span><Kwd value={order.total} code /></div>}
         </CardBody>
       </Card>
 

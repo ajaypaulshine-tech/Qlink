@@ -5,11 +5,12 @@ import { Dialog } from '@/components/ui/Dialog';
 import { Select } from '@/components/ui/Select';
 import { useToast } from '@/components/feedback/ToastContext';
 import { formatDate } from '@/utils/date';
-import { formatKwd, type Fils } from '@/lib/money';
+import { formatMoney, type Fils } from '@/lib/money';
 import type { AvailableCredit } from '@/services/accounts';
 import { useApplyCredit, useAvailableCredits, useOpenBills, useOpenInvoices } from '../hooks/useAccounts';
 import { useAccountsAccess } from '../hooks/useAccountsAccess';
-import { DecimalInput, Kwd } from './Money';
+import { Amount, DecimalInput } from './Money';
+import { isForeign, openBalance } from './fx';
 
 const SOURCE_LABEL: Record<AvailableCredit['source'], string> = {
   RECEIPT: 'Receipt on account',
@@ -36,7 +37,7 @@ export function CreditsCard({ side, partyId }: { side: 'customer' | 'vendor'; pa
           <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
             <span><span className="font-medium">{c.number}</span> <span className="text-xs text-surface-400">{SOURCE_LABEL[c.source]} · {formatDate(c.date)}</span></span>
             <span className="flex items-center gap-3">
-              <Kwd value={c.available} />
+              <Amount value={isForeign(c) ? c.fxAvailable ?? 0 : c.available} currency={c.currencyCode} code={isForeign(c)} />
               {canManage && <Button size="xs" variant="outline" onClick={() => setApplying(c)}>Apply</Button>}
             </span>
           </div>
@@ -52,22 +53,27 @@ function ApplyDialog({ side, partyId, credit, onClose }: { side: 'customer' | 'v
   const apply = useApplyCredit();
   const invoices = useOpenInvoices(side === 'customer' ? partyId : '');
   const bills = useOpenBills(side === 'vendor' ? partyId : '');
-  const open = (side === 'customer' ? invoices.data : bills.data) ?? [];
+  // A credit settles documents in its own currency only; a foreign one is applied in that currency.
+  const cur = credit.currencyCode ?? 'KWD';
+  const available = isForeign(credit) ? credit.fxAvailable ?? 0 : credit.available;
+  const open = ((side === 'customer' ? invoices.data : bills.data) ?? [])
+    .filter((d) => (d.currencyCode ?? 'KWD') === cur)
+    .map((d) => ({ ...d, balance: openBalance(d, cur) }));
   const [documentId, setDocumentId] = useState('');
   const [amount, setAmount] = useState<Fils>(0);
   const doc = open.find((d) => d.id === documentId);
-  const max = doc ? Math.min(doc.balance, credit.available) : credit.available;
+  const max = doc ? Math.min(doc.balance, available) : available;
 
   function pick(id: string) {
     setDocumentId(id);
     const d = open.find((x) => x.id === id);
-    setAmount(d ? Math.min(d.balance, credit.available) : 0);
+    setAmount(d ? Math.min(d.balance, available) : 0);
   }
 
   async function submit() {
     try {
       await apply.mutateAsync({ source: credit.source, sourceId: credit.id, documentId, amount });
-      toast.success(`${formatKwd(amount)} applied to ${doc?.number}`);
+      toast.success(`${formatMoney(amount, cur)} applied to ${doc?.number}`);
       onClose();
     } catch (err) {
       toast.error('Could not apply credit', err instanceof Error ? err.message : '');
@@ -75,16 +81,16 @@ function ApplyDialog({ side, partyId, credit, onClose }: { side: 'customer' | 'v
   }
 
   return (
-    <Dialog open onClose={onClose} size="sm" title={`Apply ${credit.number}`} description={`${formatKwd(credit.available)} available`} dismissible={!apply.isPending}
+    <Dialog open onClose={onClose} size="sm" title={`Apply ${credit.number}`} description={`${formatMoney(available, cur)} available`} dismissible={!apply.isPending}
       footer={<><Button variant="outline" onClick={onClose} disabled={apply.isPending}>Cancel</Button>
         <Button onClick={submit} loading={apply.isPending} disabled={!documentId || !(amount > 0) || amount > max}>Apply</Button></>}>
       <div className="space-y-4">
         <Select label={side === 'customer' ? 'Invoice' : 'Bill'} value={documentId} onChange={(e) => pick(e.target.value)}
-          options={[{ label: open.length ? 'Choose…' : 'Nothing open to apply to', value: '' }, ...open.map((d) => ({ label: `${d.number} · due ${formatDate(d.dueDate)} · balance ${formatKwd(d.balance)}`, value: d.id }))]} />
+          options={[{ label: open.length ? 'Choose…' : 'Nothing open to apply to', value: '' }, ...open.map((d) => ({ label: `${d.number} · due ${formatDate(d.dueDate)} · balance ${formatMoney(d.balance, cur)}`, value: d.id }))]} />
         <div>
-          <label htmlFor="apply-amount" className="form-label">Amount (KWD)</label>
+          <label htmlFor="apply-amount" className="form-label">Amount ({cur})</label>
           <DecimalInput id="apply-amount" value={amount} onValueChange={setAmount} invalid={amount > max} />
-          {documentId && <p className="mt-1 text-xs text-surface-400">Up to {formatKwd(max)}</p>}
+          {documentId && <p className="mt-1 text-xs text-surface-400">Up to {formatMoney(max, cur)}</p>}
         </div>
       </div>
     </Dialog>

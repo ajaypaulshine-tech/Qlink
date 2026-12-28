@@ -20,12 +20,18 @@ export type FeatureKey =
   | 'accounts.banking'
   | 'accounts.accounting'
   | 'accounts.inventory'
-  | 'accounts.reports';
+  | 'accounts.reports'
+  | 'accounts.payroll'
+  | 'accounts.reminders'
+  | 'accounts.reorder'
+  | 'accounts.multicurrency';
 
 export interface FeatureDefinition {
   key: FeatureKey;
   name: string;
   description: string;
+  /** A paid add-on: off until a Super Admin switches it on (others are on unless switched off). */
+  optIn?: boolean;
 }
 
 export interface ModuleDefinition {
@@ -61,13 +67,17 @@ export const MODULES: ModuleDefinition[] = [
       { key: 'accounts.accounting', name: 'Accounting', description: 'Chart of accounts, journal and contra vouchers, number series and settings.' },
       { key: 'accounts.inventory', name: 'Inventory', description: 'Item master, stock report, stock adjustments and item ledger.' },
       { key: 'accounts.reports', name: 'Reports', description: 'Financial statements, ageing, analysis, debtors/creditors and job costing.' },
+      { key: 'accounts.payroll', name: 'Payroll', description: 'Paid add-on: salaries from attendance, overtime, PIFSS, indemnity, payslips and bank list.', optIn: true },
+      { key: 'accounts.reminders', name: 'Payment reminders', description: 'Paid add-on: who to chase for unpaid invoices, WhatsApp messages and reminder letters.', optIn: true },
+      { key: 'accounts.reorder', name: 'Reorder alerts', description: 'Paid add-on: low-stock alerts by reorder level and one-click draft purchase orders per vendor.', optIn: true },
+      { key: 'accounts.multicurrency', name: 'Multi-currency', description: 'Paid add-on: documents in USD, AED and other currencies, exchange rates, realised gain/loss and month-end revaluation.', optIn: true },
     ],
   },
 ];
 
 export interface ModuleSetting {
   enabled: boolean;
-  /** Missing entries count as on, so a newly added feature is available to existing subscribers. */
+  /** Missing entries count as on (except paid add-ons), so a newly added feature reaches existing subscribers. */
   features: Partial<Record<FeatureKey, boolean>>;
 }
 
@@ -97,7 +107,14 @@ export function isModuleOn(modules: CompanyModules | undefined, module: ModuleKe
   return !!modules?.[module]?.enabled;
 }
 
+/** Whether a feature is switched on in its module's setting, ignoring whether the module itself is on. */
+export function featureSwitchedOn(setting: ModuleSetting | undefined, feature: FeatureKey): boolean {
+  const value = setting?.features[feature];
+  if (value !== undefined) return value;
+  return !MODULES.flatMap((m) => m.features).find((f) => f.key === feature)?.optIn;
+}
+
 export function isFeatureOn(modules: CompanyModules | undefined, feature: FeatureKey): boolean {
   const setting = modules?.[moduleOf(feature)];
-  return !!setting?.enabled && setting.features[feature] !== false;
+  return !!setting?.enabled && featureSwitchedOn(setting, feature);
 }

@@ -9,6 +9,7 @@ from typing import Self
 
 from pydantic import Field
 
+from src.app.api.accounts.fx.schemas import FxIn, FxLineOut, FxOut, fx_fields, fx_line_fields
 from src.core.artifacts.constants.default import ACC_SALES, ACCOUNTS, PayMethodName, QuotationSetStatusName
 from src.db.models._base import ApiModel
 from src.db.models.accounts import (
@@ -35,7 +36,7 @@ class LineIn(ApiModel):
     rate: Decimal = Field(**_AMOUNT)
 
 
-class SalesDocIn(ApiModel):
+class SalesDocIn(FxIn):
     """Quotation or invoice body. `due_date` is the valid-until date on a quotation."""
 
     customer_id: str
@@ -112,7 +113,7 @@ class ReceiptAllocationIn(ApiModel):
     narration: str | None = Field(default=None, max_length=ACCOUNTS.ALLOC_NARRATION_MAX)
 
 
-class ReceiptIn(ApiModel):
+class ReceiptIn(FxIn):
     customer_id: str
     date: dt.date
     method: PayMethodName
@@ -126,7 +127,7 @@ class ReceiptIn(ApiModel):
 # ── Responses ────────────────────────────────────────────────────────────────
 
 
-class LineOut(ApiModel):
+class LineOut(FxLineOut):
     id: str
     item_id: str
     item_code: str
@@ -142,6 +143,7 @@ class LineOut(ApiModel):
     @classmethod
     def of(cls, row: AccQuotationLine | AccSalesInvoiceLine | AccCreditNoteLine, margin: bool) -> Self:
         return cls(
+            **fx_line_fields(row),
             id=row.id, item_id=row.item_id, item_code=row.item_code, name_en=row.name_en, name_ar=row.name_ar,
             uom=row.uom, qty=row.qty, rate=row.rate, amount=row.amount,
             unit_cost=row.unit_cost if margin else None, est_unit_cost=row.est_unit_cost if margin else None,
@@ -165,7 +167,7 @@ class DeliveryLineOut(ApiModel):
         )  # fmt: skip
 
 
-class QuotationOut(ApiModel):
+class QuotationOut(FxOut):
     id: str
     number: str
     customer_id: str
@@ -193,6 +195,7 @@ class QuotationOut(ApiModel):
     @classmethod
     def of(cls, row: AccQuotation, lines: list[AccQuotationLine], margin: bool) -> Self:
         return cls(
+            **fx_fields(row),
             id=row.id, number=row.number, customer_id=row.customer_id, date=row.doc_date, valid_until=row.valid_until,
             job_id=row.job_id, reference=row.reference, notes=row.notes, attention=row.attention,
             contact=row.contact, doc_title=row.doc_title, rfq_date=row.rfq_date, quote_by=row.quote_by,
@@ -203,7 +206,7 @@ class QuotationOut(ApiModel):
         )  # fmt: skip
 
 
-class InvoiceOut(ApiModel):
+class InvoiceOut(FxOut):
     """The invoice read model (`InvoiceView` in the mock): payment status, balance and, with margin rights, cost."""
 
     id: str
@@ -247,6 +250,7 @@ class InvoiceOut(ApiModel):
         cost: Decimal | None, margin: bool,
     ) -> Self:  # fmt: skip
         return cls(
+            **fx_fields(row),
             id=row.id, number=row.number, customer_id=row.customer_id, date=row.doc_date, due_date=row.due_date,
             job_id=row.job_id, reference=row.reference, notes=row.notes, discount=row.discount,
             lines=[LineOut.of(x, margin) for x in lines], total=row.total, paid=row.paid, status=row.status,
@@ -260,7 +264,7 @@ class InvoiceOut(ApiModel):
         )  # fmt: skip
 
 
-class OpenInvoiceOut(ApiModel):
+class OpenInvoiceOut(FxOut):
     id: str
     number: str
     date: dt.date
@@ -307,9 +311,11 @@ class AllocationOut(ApiModel):
     document_number: str
     amount: Decimal
     narration: str | None = None
+    #: In the document's currency (foreign-currency documents only).
+    fx_amount: Decimal | None = None
 
 
-class CreditNoteOut(ApiModel):
+class CreditNoteOut(FxOut):
     id: str
     number: str
     customer_id: str
@@ -335,6 +341,7 @@ class CreditNoteOut(ApiModel):
         cls, row: AccCreditNote, lines: list[AccCreditNoteLine], applications: list[AllocationOut], margin: bool
     ) -> Self:  # fmt: skip
         return cls(
+            **fx_fields(row),
             id=row.id, number=row.number, customer_id=row.customer_id, invoice_id=row.invoice_id, date=row.doc_date,
             job_id=row.job_id, reference=row.reference, notes=row.notes, restock=row.restock,
             lines=[LineOut.of(x, margin) for x in lines], total=row.total, allocated=row.allocated,
@@ -343,7 +350,7 @@ class CreditNoteOut(ApiModel):
         )  # fmt: skip
 
 
-class ReceiptOut(ApiModel):
+class ReceiptOut(FxOut):
     id: str
     number: str
     date: dt.date
@@ -363,6 +370,7 @@ class ReceiptOut(ApiModel):
     @classmethod
     def of(cls, row: AccReceipt, allocations: list[AllocationOut]) -> Self:
         return cls(
+            **fx_fields(row),
             id=row.id, number=row.number, date=row.doc_date, customer_id=row.customer_id, method=row.method,
             account_id=row.account_id, amount=row.amount, reference=row.reference, notes=row.notes,
             allocations=allocations, status=row.status, created_at=row.creation_date, created_by=row.created_by,

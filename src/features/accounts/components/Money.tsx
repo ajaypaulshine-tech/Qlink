@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { formatKwd, formatQty, parseKwd, parseQty, toKwdString, type Fils, type Qty } from '@/lib/money';
+import { formatKwd, formatMoney, formatQty, parseKwd, parseQty, toKwdString, type Fils, type Qty } from '@/lib/money';
 import { Badge } from '@/components/ui/Badge';
 import { cn } from '@/lib/utils';
 
@@ -13,6 +13,16 @@ export function Kwd({ value, code = false, className, muted }: { value: Fils; co
 }
 
 /** Arabic item name: right-to-left, Arabic font (BRD 4: RTL only for this cell). */
+/** An amount in a document's currency: KWD looks like `Kwd`; others print with their code ("1,234.500 USD"). */
+export function Amount({ value, currency = 'KWD', code = false, className, muted }: { value: Fils; currency?: string; code?: boolean; className?: string; muted?: boolean }) {
+  if (currency === 'KWD') return <Kwd value={value} code={code} className={className} muted={muted} />;
+  return (
+    <span className={cn('tabular-nums whitespace-nowrap', value < 0 && 'text-danger-600', muted && !value && 'text-surface-400', className)}>
+      {code ? formatMoney(value, currency) : formatMoney(value, '').trim()}
+    </span>
+  );
+}
+
 export function ArabicText({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
     <span dir="rtl" lang="ar" className={cn('font-arabic block text-right', className)}>

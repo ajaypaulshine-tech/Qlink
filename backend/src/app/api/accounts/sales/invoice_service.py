@@ -8,6 +8,8 @@ from typing import Any
 from src.app.api.accounts import engine
 from src.app.api.accounts.access import Books
 from src.app.api.accounts.credits import service as credits
+from src.app.api.accounts.fx import documents as fxdocs
+from src.app.api.accounts.fx.schemas import fx_fields
 from src.app.api.accounts.sales import common
 from src.app.api.accounts.sales import schemas as s
 from src.core.artifacts.constants.default import ACC_CREDITS, ACC_SALES, ACC_SETUP, ACCOUNTS, ACTION, COL, IDS, TEXT
@@ -244,7 +246,7 @@ async def _post(tx: query.Runner, books: Books, invoice_id: str) -> str:
         if inv.proforma_number:
             details = ACC_SALES.DETAIL_FROM_PROFORMA.format(details=details, number=inv.proforma_number)
         applied = await credits.auto_apply(
-            tx, books, ACC_SETUP.KIND_CUSTOMER, customer.id, inv.id, inv.total - inv.paid
+            tx, books, ACC_SETUP.KIND_CUSTOMER, customer.id, inv.id, inv.total - inv.paid, inv
         )
         if applied:
             details = ACC_CREDITS.DETAILS_WITH_CREDITS.format(details=details, credits=applied)
@@ -257,6 +259,22 @@ async def _post(tx: query.Runner, books: Books, invoice_id: str) -> str:
         m.done()
 
 
+async def _currency(tx: query.Runner, books: Books, body: s.InvoiceIn) -> fxdocs.DocFx:
+    """The invoice's currency and rate (the customer's currency when none is chosen). Thin: runs inside the
+    caller's try."""
+    customer = await common.get_customer(books, body.customer_id, tx)
+    return await fxdocs.resolve(
+        books, body.currency_code, body.exchange_rate, body.date, tx, default=customer.currency_code
+    )
+
+
+async def _store_fx(tx: query.Runner, books: Books, invoice_id: str, doc: fxdocs.DocFx, body: s.InvoiceIn) -> None:
+    await fxdocs.store(
+        tx, books, AccSalesInvoice, invoice_id, doc, line_model=AccSalesInvoiceLine, fk_column=COL.SALES_INVOICE_ID,
+        lines=body.lines, discount=body.discount,
+    )  # fmt: skip
+
+
 async def create_invoice(books: Books, body: s.InvoiceIn, post: bool) -> s.InvoiceOut:
     """A draft, a posted invoice, or (with `proforma`) a proforma that takes its PI- number and posts nothing."""
     m = Meter(ACC_SALES.METER_INV_CREATE)
@@ -265,14 +283,16 @@ async def create_invoice(books: Books, body: s.InvoiceIn, post: bool) -> s.Invoi
             raise BadRequestError(ACC_SALES.MSG_PROFORMA_POST)
         async with db.transaction() as tx:
             await _validate(tx, books, body)
-            lines = await common.build_lines(tx, books, body.lines)
-            total = common.net_of(lines, body.discount)
+            doc = await _currency(tx, books, body)
+            lines = await common.build_lines(tx, books, fxdocs.lines_in_kwd(body.lines, doc))
+            total = common.net_of(lines, doc.kwd(body.discount))
             proforma_number = await engine.next_number(tx, books, ACCOUNTS.PROFORMA_INVOICE) if body.proforma else None
             invoice_id = await insert_draft(
                 tx, books, customer_id=body.customer_id, date=body.date, due_date=body.due_date,
-                job_id=body.job_id, reference=body.reference, notes=body.notes, lines=lines, discount=body.discount,
-                proforma_number=proforma_number, commercial=commercial_of(body),
+                job_id=body.job_id, reference=body.reference, notes=body.notes, lines=lines,
+                discount=doc.kwd(body.discount), proforma_number=proforma_number, commercial=commercial_of(body),
             )  # fmt: skip
+            await _store_fx(tx, books, invoice_id, doc, body)
             if post:
                 await _post(tx, books, invoice_id)
             elif proforma_number:
@@ -303,13 +323,15 @@ async def update_invoice(books: Books, invoice_id: str, body: s.InvoiceIn, post:
             if inv.status != ACCOUNTS.DRAFT:
                 raise ConflictError(ACC_SALES.MSG_INV_EDIT)
             await _validate(tx, books, body)
-            lines = await common.build_lines(tx, books, body.lines)
+            doc = await _currency(tx, books, body)
+            lines = await common.build_lines(tx, books, fxdocs.lines_in_kwd(body.lines, doc))
+            discount = doc.kwd(body.discount)
             await query.update(
                 AccSalesInvoice,
                 {
                     COL.CUSTOMER_ID: body.customer_id, COL.DOC_DATE: body.date, COL.DUE_DATE: body.due_date,
                     COL.JOB_ID: body.job_id or None, COL.REFERENCE: body.reference, COL.NOTES: body.notes,
-                    COL.DISCOUNT: body.discount, COL.TOTAL: common.net_of(lines, body.discount),
+                    COL.DISCOUNT: discount, COL.TOTAL: common.net_of(lines, discount),
                     **commercial_of(body),
                 },
                 [query.eq(COL.ID, invoice_id)],
@@ -318,6 +340,7 @@ async def update_invoice(books: Books, invoice_id: str, body: s.InvoiceIn, post:
             )  # fmt: skip
             await common.drop_lines(tx, books, AccSalesInvoiceLine, COL.SALES_INVOICE_ID, invoice_id)
             await common.save_lines(tx, books, AccSalesInvoiceLine, COL.SALES_INVOICE_ID, invoice_id, lines)
+            await _store_fx(tx, books, invoice_id, doc, body)
             if post:
                 await _post(tx, books, invoice_id)
             else:
@@ -439,6 +462,7 @@ async def open_for_customer(books: Books, customer_id: str) -> list[s.OpenInvoic
         open_rows = sorted((r for r in rows if r.total > r.paid), key=lambda r: (r.doc_date, r.number or TEXT.EMPTY))
         return [
             s.OpenInvoiceOut(
+                **fx_fields(r),
                 id=r.id, number=r.number or TEXT.EMPTY, date=r.doc_date, due_date=r.due_date, total=r.total,
                 paid=r.paid,
                 balance=r.total - r.paid, days_overdue=max(0, (today - r.due_date).days),

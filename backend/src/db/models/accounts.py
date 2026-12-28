@@ -10,7 +10,7 @@ from typing import ClassVar
 
 from pydantic import Field
 
-from src.core.artifacts.constants.default import ACC_TABLES, ACCOUNTS, STATE
+from src.core.artifacts.constants.default import ACC_FX, ACC_TABLES, ACCOUNTS, STATE
 from src.db.models._base import Entity
 
 
@@ -31,6 +31,9 @@ class AccSettings(Entity):
     print_footer: str | None = None
     print_accent: str | None = None
     print_bank_account_id: str | None = None
+    reminder_days_before: int = ACCOUNTS.DEFAULT_REMINDER_DAYS_BEFORE
+    reminder_repeat_days: int = ACCOUNTS.DEFAULT_REMINDER_REPEAT_DAYS
+    reminder_message: str | None = None
     created_by: str | None = None
     creation_date: dt.datetime | None = None
 
@@ -95,6 +98,7 @@ class AccCustomer(Entity):
     payment_terms_days: int = 0
     opening_balance: Decimal = Decimal(0)
     status: str = STATE.ACTIVE
+    currency_code: str = ACC_FX.BASE
     created_by: str | None = None
     creation_date: dt.datetime | None = None
 
@@ -117,6 +121,7 @@ class AccVendor(Entity):
     payment_terms_days: int = 0
     opening_balance: Decimal = Decimal(0)
     status: str = STATE.ACTIVE
+    currency_code: str = ACC_FX.BASE
     created_by: str | None = None
     creation_date: dt.datetime | None = None
 
@@ -140,6 +145,9 @@ class AccItem(Entity):
     opening_rate: Decimal = Decimal(0)
     stock_qty: Decimal = Decimal(0)
     avg_cost: Decimal = Decimal(0)
+    reorder_level: Decimal | None = None
+    reorder_qty: Decimal | None = None
+    preferred_vendor_id: str | None = None
     status: str = STATE.ACTIVE
     created_by: str | None = None
     creation_date: dt.datetime | None = None
@@ -299,6 +307,10 @@ class AccQuotation(Entity):
     total: Decimal = Decimal(0)
     status: str = ACCOUNTS.DRAFT
     invoice_id: str | None = None
+    currency_code: str = ACC_FX.BASE
+    exchange_rate: Decimal = Decimal(1)
+    fx_total: Decimal | None = None
+    fx_discount: Decimal | None = None
     created_by: str | None = None
     creation_date: dt.datetime | None = None
 
@@ -323,6 +335,8 @@ class AccQuotationLine(Entity):
     amount: Decimal = Decimal(0)
     unit_cost: Decimal | None = None
     est_unit_cost: Decimal | None = None
+    fx_rate: Decimal | None = None
+    fx_amount: Decimal | None = None
     created_by: str | None = None
     creation_date: dt.datetime | None = None
 
@@ -359,6 +373,11 @@ class AccSalesInvoice(Entity):
     posted_at: dt.datetime | None = None
     cancelled_at: dt.datetime | None = None
     cancel_reason: str | None = None
+    currency_code: str = ACC_FX.BASE
+    exchange_rate: Decimal = Decimal(1)
+    fx_total: Decimal | None = None
+    fx_discount: Decimal | None = None
+    fx_paid: Decimal = Decimal(0)
     created_by: str | None = None
     creation_date: dt.datetime | None = None
 
@@ -383,6 +402,8 @@ class AccSalesInvoiceLine(Entity):
     amount: Decimal = Decimal(0)
     unit_cost: Decimal | None = None
     est_unit_cost: Decimal | None = None
+    fx_rate: Decimal | None = None
+    fx_amount: Decimal | None = None
     created_by: str | None = None
     creation_date: dt.datetime | None = None
 
@@ -447,6 +468,9 @@ class AccCreditNote(Entity):
     posted_at: dt.datetime | None = None
     cancelled_at: dt.datetime | None = None
     cancel_reason: str | None = None
+    currency_code: str = ACC_FX.BASE
+    exchange_rate: Decimal = Decimal(1)
+    fx_total: Decimal | None = None
     created_by: str | None = None
     creation_date: dt.datetime | None = None
 
@@ -471,6 +495,8 @@ class AccCreditNoteLine(Entity):
     amount: Decimal = Decimal(0)
     unit_cost: Decimal | None = None
     est_unit_cost: Decimal | None = None
+    fx_rate: Decimal | None = None
+    fx_amount: Decimal | None = None
     created_by: str | None = None
     creation_date: dt.datetime | None = None
 
@@ -494,6 +520,10 @@ class AccReceipt(Entity):
     status: str = ACCOUNTS.POSTED
     cancelled_at: dt.datetime | None = None
     cancel_reason: str | None = None
+    currency_code: str = ACC_FX.BASE
+    exchange_rate: Decimal = Decimal(1)
+    fx_total: Decimal | None = None
+    fx_gain: Decimal = Decimal(0)
     created_by: str | None = None
     creation_date: dt.datetime | None = None
 
@@ -517,6 +547,10 @@ class AccVendorPayment(Entity):
     status: str = ACCOUNTS.POSTED
     cancelled_at: dt.datetime | None = None
     cancel_reason: str | None = None
+    currency_code: str = ACC_FX.BASE
+    exchange_rate: Decimal = Decimal(1)
+    fx_total: Decimal | None = None
+    fx_gain: Decimal = Decimal(0)
     created_by: str | None = None
     creation_date: dt.datetime | None = None
 
@@ -535,6 +569,8 @@ class AccAllocation(Entity):
     document_id: str
     amount: Decimal
     narration: str | None = None
+    fx_amount: Decimal | None = None
+    fx_adjustment: Decimal = Decimal(0)
     created_by: str | None = None
     creation_date: dt.datetime | None = None
 
@@ -562,6 +598,10 @@ class AccPurchaseBill(Entity):
     posted_at: dt.datetime | None = None
     cancelled_at: dt.datetime | None = None
     cancel_reason: str | None = None
+    currency_code: str = ACC_FX.BASE
+    exchange_rate: Decimal = Decimal(1)
+    fx_total: Decimal | None = None
+    fx_paid: Decimal = Decimal(0)
     created_by: str | None = None
     creation_date: dt.datetime | None = None
 
@@ -586,6 +626,8 @@ class AccPurchaseBillLine(Entity):
     amount: Decimal = Decimal(0)
     unit_cost: Decimal | None = None
     est_unit_cost: Decimal | None = None
+    fx_rate: Decimal | None = None
+    fx_amount: Decimal | None = None
     created_by: str | None = None
     creation_date: dt.datetime | None = None
 
@@ -605,6 +647,7 @@ class AccPurchaseBillExpense(Entity):
     account_name: str
     description: str
     amount: Decimal
+    fx_amount: Decimal | None = None
     created_by: str | None = None
     creation_date: dt.datetime | None = None
 
@@ -630,6 +673,9 @@ class AccPurchaseReturn(Entity):
     posted_at: dt.datetime | None = None
     cancelled_at: dt.datetime | None = None
     cancel_reason: str | None = None
+    currency_code: str = ACC_FX.BASE
+    exchange_rate: Decimal = Decimal(1)
+    fx_total: Decimal | None = None
     created_by: str | None = None
     creation_date: dt.datetime | None = None
 
@@ -654,6 +700,8 @@ class AccPurchaseReturnLine(Entity):
     amount: Decimal = Decimal(0)
     unit_cost: Decimal | None = None
     est_unit_cost: Decimal | None = None
+    fx_rate: Decimal | None = None
+    fx_amount: Decimal | None = None
     created_by: str | None = None
     creation_date: dt.datetime | None = None
 
@@ -677,6 +725,9 @@ class AccPurchaseOrder(Entity):
     total: Decimal = Decimal(0)
     status: str = ACCOUNTS.DRAFT
     purchase_bill_id: str | None = None
+    currency_code: str = ACC_FX.BASE
+    exchange_rate: Decimal = Decimal(1)
+    fx_total: Decimal | None = None
     created_by: str | None = None
     creation_date: dt.datetime | None = None
 
@@ -699,6 +750,8 @@ class AccPurchaseOrderLine(Entity):
     qty: Decimal
     rate: Decimal = Decimal(0)
     amount: Decimal = Decimal(0)
+    fx_rate: Decimal | None = None
+    fx_amount: Decimal | None = None
     created_by: str | None = None
     creation_date: dt.datetime | None = None
 
@@ -829,3 +882,202 @@ class AccRenumber(Entity):
     new_number: str
     created_by: str | None = None
     creation_date: dt.datetime | None = None
+
+
+class AccPayProfile(Entity):
+    """What an employee is paid: basic, fixed allowances, PIFSS / indemnity cover and where the salary goes."""
+
+    has_view: ClassVar[bool] = False
+    table: ClassVar[str | None] = ACC_TABLES.PAY_PROFILE
+
+    id: str
+    company_id: str
+    employee_id: str
+    basic_salary: Decimal = Decimal(0)
+    housing_allowance: Decimal = Decimal(0)
+    transport_allowance: Decimal = Decimal(0)
+    other_allowance: Decimal = Decimal(0)
+    pifss_covered: bool = False
+    pifss_salary: Decimal | None = None
+    indemnity_eligible: bool = True
+    service_start_date: dt.date | None = None
+    civil_id: str | None = None
+    payment_method: str = ACCOUNTS.METHOD_BANK
+    bank_name: str | None = None
+    iban: str | None = None
+
+
+class AccPayrollSettings(Entity):
+    """A company's payroll rules, one row per company."""
+
+    has_view: ClassVar[bool] = False
+    table: ClassVar[str | None] = ACC_TABLES.PAYROLL_SETTINGS
+
+    id: str
+    company_id: str
+    absence_divisor: int
+    ot_day_divisor: int
+    hours_per_day: Decimal
+    ot_rate: Decimal
+    rest_day_rate: Decimal
+    holiday_rate: Decimal
+    deduct_late: bool
+    pifss_employee_pct: Decimal
+    pifss_employer_pct: Decimal
+    pifss_ceiling: Decimal
+    indemnity_on_allowances: bool
+
+
+class AccPayrollRun(Entity):
+    """A month of payroll for the company or one sub company."""
+
+    has_view: ClassVar[bool] = False
+    table: ClassVar[str | None] = ACC_TABLES.PAYROLL_RUN
+
+    id: str
+    company_id: str
+    sub_company_id: str | None = None
+    period_start: dt.date
+    number: str | None = None
+    status: str
+    posting_date: dt.date
+    paid_date: dt.date | None = None
+    pay_account_id: str | None = None
+    note: str | None = None
+    employee_count: int = 0
+    total_gross: Decimal = Decimal(0)
+    total_deductions: Decimal = Decimal(0)
+    total_net: Decimal = Decimal(0)
+    total_pifss_employer: Decimal = Decimal(0)
+    total_indemnity: Decimal = Decimal(0)
+    created_by: str | None = None
+    creation_date: dt.datetime | None = None
+
+
+class AccPayrollLine(Entity):
+    """An employee on a payroll run: copied pay set-up, the month's attendance figures and the amounts."""
+
+    has_view: ClassVar[bool] = False
+    table: ClassVar[str | None] = ACC_TABLES.PAYROLL_LINE
+
+    id: str
+    company_id: str
+    run_id: str
+    employee_id: str
+    basic_salary: Decimal = Decimal(0)
+    housing_allowance: Decimal = Decimal(0)
+    transport_allowance: Decimal = Decimal(0)
+    other_allowance: Decimal = Decimal(0)
+    pifss_covered: bool = False
+    pifss_salary: Decimal | None = None
+    indemnity_eligible: bool = True
+    service_start_date: dt.date
+    civil_id: str | None = None
+    payment_method: str = ACCOUNTS.METHOD_BANK
+    bank_name: str | None = None
+    iban: str | None = None
+    days_in_month: int
+    unpaid_days: int = 0
+    ot_minutes: int = 0
+    rest_day_minutes: int = 0
+    holiday_minutes: int = 0
+    late_minutes: int = 0
+    absence_deduction: Decimal = Decimal(0)
+    late_deduction: Decimal = Decimal(0)
+    overtime_pay: Decimal = Decimal(0)
+    bonus: Decimal = Decimal(0)
+    advance_recovery: Decimal = Decimal(0)
+    other_deduction: Decimal = Decimal(0)
+    gross_pay: Decimal = Decimal(0)
+    pifss_employee: Decimal = Decimal(0)
+    pifss_employer: Decimal = Decimal(0)
+    net_pay: Decimal = Decimal(0)
+    indemnity_opening: Decimal = Decimal(0)
+    indemnity_balance: Decimal = Decimal(0)
+    indemnity_accrual: Decimal = Decimal(0)
+    note: str | None = None
+
+
+class AccReminder(Entity):
+    """A payment reminder given to a customer, with what was due at the time."""
+
+    has_view: ClassVar[bool] = False
+    table: ClassVar[str | None] = ACC_TABLES.REMINDER
+
+    id: str
+    company_id: str
+    customer_id: str
+    sent_on: dt.date
+    channel: str
+    amount_due: Decimal = Decimal(0)
+    invoice_count: int = 0
+    note: str | None = None
+    created_by: str | None = None
+    creation_date: dt.datetime | None = None
+
+
+class AccCurrency(Entity):
+    """A foreign currency the company deals in (KWD, the book currency, is not listed)."""
+
+    has_view: ClassVar[bool] = False
+    table: ClassVar[str | None] = ACC_TABLES.CURRENCY
+
+    id: str
+    company_id: str
+    code: str
+    name: str
+    decimals: int = ACC_FX.DEFAULT_DECIMALS
+    status: str = STATE.ACTIVE
+
+
+class AccExchangeRate(Entity):
+    """KWD for one unit of a currency, from a date on."""
+
+    has_view: ClassVar[bool] = False
+    table: ClassVar[str | None] = ACC_TABLES.EXCHANGE_RATE
+
+    id: str
+    company_id: str
+    currency_code: str
+    rate_date: dt.date
+    rate: Decimal
+    created_by: str | None = None
+
+
+class AccFxRevaluation(Entity):
+    """A month-end revaluation of open foreign-currency invoices and bills."""
+
+    has_view: ClassVar[bool] = False
+    table: ClassVar[str | None] = ACC_TABLES.FX_REVALUATION
+
+    id: str
+    company_id: str
+    period_end: dt.date
+    number: str
+    status: str
+    total_difference: Decimal = Decimal(0)
+    document_count: int = 0
+    created_by: str | None = None
+    creation_date: dt.datetime | None = None
+
+
+class AccFxRevaluationLine(Entity):
+    """An open foreign-currency document on a revaluation."""
+
+    has_view: ClassVar[bool] = False
+    table: ClassVar[str | None] = ACC_TABLES.FX_REVALUATION_LINE
+
+    id: str
+    company_id: str
+    revaluation_id: str
+    doc_type: str
+    doc_id: str
+    doc_number: str
+    customer_id: str | None = None
+    vendor_id: str | None = None
+    currency_code: str
+    fx_balance: Decimal
+    book_balance: Decimal
+    closing_rate: Decimal
+    revalued_balance: Decimal
+    difference: Decimal

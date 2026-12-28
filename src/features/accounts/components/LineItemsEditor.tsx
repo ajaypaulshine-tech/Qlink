@@ -1,6 +1,6 @@
 import { Plus, Trash2 } from 'lucide-react';
 import type { Item } from '@/types/accounts';
-import { formatQty, lineAmount, marginPercent, sumFils, valueOf, type Fils } from '@/lib/money';
+import { formatMoney, formatQty, lineAmount, marginPercent, sumFils, valueOf, type Fils } from '@/lib/money';
 import { Button } from '@/components/ui/Button';
 import { ArabicText, DecimalInput, Kwd } from './Money';
 import { blankLine, type EditableLine } from './lines';
@@ -22,10 +22,20 @@ interface Props {
   /** Let the last line be removed (bills can be all expense lines). */
   allowEmpty?: boolean;
   totalLabel?: string;
+  /** Document currency (default KWD). Rates and amounts are entered in it; item prices are converted at `exchangeRate`. */
+  currency?: string;
+  /** KWD for one unit of `currency`. */
+  exchangeRate?: number;
 }
 
 /** Line grid shared by quotations, invoices, credit notes, bills and returns. */
-export function LineItemsEditor({ lines, onChange, items, priceField, showMargin, costOf, errors = {}, allowedItemIds, allowEmpty, totalLabel = 'Total' }: Props) {
+export function LineItemsEditor({ lines, onChange, items, priceField, showMargin, costOf, errors = {}, allowedItemIds, allowEmpty, totalLabel = 'Total', currency = 'KWD', exchangeRate = 1 }: Props) {
+  const foreign = currency !== 'KWD';
+  // Margin compares the KWD value of a foreign amount with the KWD cost.
+  const inKwd = (fils: Fils) => (foreign ? Math.round(fils * exchangeRate) : fils);
+  const money = (fils: Fils, code = false) => (foreign
+    ? <span className="tabular-nums whitespace-nowrap">{formatMoney(fils, code ? currency : '').trim()}</span>
+    : <Kwd value={fils} code={code} />);
   const byId = new Map(items.map((i) => [i.id, i]));
   const choices = items.filter((i) => i.status === 'ACTIVE' && (!allowedItemIds || allowedItemIds.includes(i.id)));
   const unitCost = (l: EditableLine) => {
@@ -38,11 +48,13 @@ export function LineItemsEditor({ lines, onChange, items, priceField, showMargin
   const update = (key: string, patch: Partial<EditableLine>) => onChange(lines.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   const pick = (key: string, itemId: string) => {
     const item = byId.get(itemId);
-    update(key, { itemId, rate: item ? item[priceField] : 0 });
+    const price = item ? item[priceField] : 0;
+    update(key, { itemId, rate: foreign && exchangeRate > 0 ? Math.round(price / exchangeRate) : price });
   };
 
   const total = sumFils(lines.map((l) => lineAmount(l.qty, l.rate)));
   const totalCost = sumFils(lines.map((l) => valueOf(l.qty, unitCost(l))));
+  const totalMargin = inKwd(total) - totalCost;
 
   return (
     <div className="space-y-3">
@@ -54,7 +66,7 @@ export function LineItemsEditor({ lines, onChange, items, priceField, showMargin
               <th className="table-th px-3 min-w-[220px]">Item (English)</th>
               <th className="table-th px-3 min-w-[170px] text-right">Item (Arabic)</th>
               <th className="table-th px-3 w-28 text-right">Qty</th>
-              <th className="table-th px-3 w-32 text-right">Rate (KWD)</th>
+              <th className="table-th px-3 w-32 text-right">Rate ({currency})</th>
               <th className="table-th px-3 w-32 text-right">Amount</th>
               {showMargin && <th className="table-th px-3 w-28 text-right">Margin</th>}
               <th className="table-th px-3 w-10 text-right" aria-label="Remove" />
@@ -67,7 +79,7 @@ export function LineItemsEditor({ lines, onChange, items, priceField, showMargin
             {lines.map((l, idx) => {
               const item = byId.get(l.itemId);
               const amount = lineAmount(l.qty, l.rate);
-              const margin = amount - valueOf(l.qty, unitCost(l));
+              const margin = inKwd(amount) - valueOf(l.qty, unitCost(l));
               const error = errors[l.key];
               return (
                 <tr key={l.key} className="align-top">
@@ -103,12 +115,12 @@ export function LineItemsEditor({ lines, onChange, items, priceField, showMargin
                     <DecimalInput value={l.rate} onValueChange={(rate) => update(l.key, { rate })} aria-label={`Line ${idx + 1} rate`} className="text-sm" />
                   </td>
                   <td className="table-td px-3 text-right font-medium text-surface-900">
-                    <Kwd value={amount} />
+                    {money(amount)}
                   </td>
                   {showMargin && (
                     <td className="table-td px-3 text-right">
                       <Kwd value={margin} className={margin < 0 ? '' : 'text-success-700'} />
-                      <p className="text-2xs text-surface-400">{marginPercent(margin, amount)}</p>
+                      <p className="text-2xs text-surface-400">{marginPercent(margin, inKwd(amount))}</p>
                     </td>
                   )}
                   <td className="px-2 py-2 text-right">
@@ -129,11 +141,14 @@ export function LineItemsEditor({ lines, onChange, items, priceField, showMargin
           <tfoot className="bg-surface-50 font-semibold">
             <tr>
               <td colSpan={5} className="table-td px-3 text-right text-surface-600">{totalLabel}</td>
-              <td className="table-td px-3 text-right text-surface-900"><Kwd value={total} code /></td>
+              <td className="table-td px-3 text-right text-surface-900">
+                {money(total, true)}
+                {foreign && <p className="text-2xs font-normal text-surface-400">≈ <Kwd value={inKwd(total)} code /></p>}
+              </td>
               {showMargin && (
                 <td className="table-td px-3 text-right">
-                  <Kwd value={total - totalCost} className="text-success-700" />
-                  <p className="text-2xs font-normal text-surface-400">{marginPercent(total - totalCost, total)}</p>
+                  <Kwd value={totalMargin} className="text-success-700" />
+                  <p className="text-2xs font-normal text-surface-400">{marginPercent(totalMargin, inKwd(total))}</p>
                 </td>
               )}
               <td />

@@ -3,6 +3,7 @@
 from src.app.api.common import activity, changes, modules, setup, tenancy
 from src.app.api.companies.service import check_status
 from src.app.api.employees.schemas import EmployeeIn, EmployeeListParams, EmployeePatch
+from src.app.api.shifts.service import derive
 from src.app.api.sub_companies.service import check_working_days
 from src.core.artifacts.constants.default import (
     ACTION,
@@ -11,6 +12,7 @@ from src.core.artifacts.constants.default import (
     IDS,
     MODULE_NAME,
     MODULES,
+    SHIFTS,
     STATE,
     TEXT,
     WEEKDAY,
@@ -82,10 +84,52 @@ async def get_employee(caller: Caller, employee_id: str) -> Employee:
         m.done()
 
 
-async def _resolve_shift(caller: Caller, shift_id: str | None, sub_company_id: str) -> Shift:
-    """The shift, which must exist, be active and belong to the sub company."""
+async def _default_shift(caller: Caller, sub: SubCompany) -> Shift:
+    """For a company without the Time module, where shifts cannot be managed: the sub company's first active
+    shift, or a new office-hours one."""
+    m = Meter(EMPLOYEES.METER_DEFAULT_SHIFT)
+    try:
+        in_sub = [query.eq(COL.SUB_COMPANY_ID, sub.id), query.eq(COL.STATUS, STATE.ACTIVE)]
+        existing = await query.fetch_all(Shift, in_sub, order_by=[(COL.NAME, False)])
+        if existing:
+            return existing[0]
+        values = dict(
+            name=EMPLOYEES.DEFAULT_SHIFT_NAME,
+            start_time=EMPLOYEES.DEFAULT_SHIFT_START,
+            end_time=EMPLOYEES.DEFAULT_SHIFT_END,
+            status=STATE.ACTIVE,
+            sub_company_id=sub.id,
+        )
+        values.update(derive(values))
+        shift_id = new_id(IDS.SHIFT_PREFIX)
+        async with db.transaction() as tx:
+            await query.insert(Shift, dict(id=shift_id, **values, company_id=sub.company_id), actor=caller.actor, tx=tx)
+            await activity.record(
+                caller,
+                action=ACTION.CREATED,
+                module=MODULE_NAME.SHIFTS,
+                target=EMPLOYEES.DEFAULT_SHIFT_NAME,
+                target_id=shift_id,
+                details=SHIFTS.DETAILS.format(start=EMPLOYEES.DEFAULT_SHIFT_START, end=EMPLOYEES.DEFAULT_SHIFT_END),
+                company_id=sub.company_id,
+                tx=tx,
+            )
+        return await query.fetch_one(Shift, [query.eq(COL.ID, shift_id)])
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()
+
+
+async def _resolve_shift(caller: Caller, shift_id: str | None, sub: SubCompany) -> Shift:
+    """The shift, which must exist, be active and belong to the sub company. Without the Time module a missing
+    shift means the default one."""
     m = Meter(EMPLOYEES.METER_RESOLVE_SHIFT)
     try:
+        sub_company_id = sub.id
+        if not shift_id and not await modules.feature_enabled(sub.company_id, MODULES.TIME):
+            return await _default_shift(caller, sub)
         if not shift_id:
             raise BadRequestError(EMPLOYEES.MSG_SELECT_SHIFT)
         shift = await query.fetch_one(Shift, [query.eq(COL.ID, shift_id)])
@@ -134,7 +178,7 @@ async def create_employee(caller: Caller, body: EmployeeIn) -> Employee:
         check_status(body.status)
         _check_type(body.employee_type)
         sub = await setup.sub_company_in_scope(caller, body.sub_company_id)
-        shift = await _resolve_shift(caller, body.shift_id, sub.id)
+        shift = await _resolve_shift(caller, body.shift_id, sub)
         department_id = await _resolve_department(sub.company_id, body.department)
         weekly_off = check_working_days(body.weekly_off) if body.weekly_off else default_weekly_off(sub)
         in_company = [query.eq(COL.COMPANY_ID, sub.company_id)]
@@ -192,7 +236,7 @@ async def update_employee(caller: Caller, employee_id: str, body: EmployeePatch)
         sub = await setup.sub_company_in_scope(caller, sub_company_id)
         shift_id = values.pop(COL.SHIFT_ID, row.shift_id)
         if moving or shift_id != row.shift_id:
-            shift = await _resolve_shift(caller, shift_id, sub.id)
+            shift = await _resolve_shift(caller, shift_id, sub)
             values[COL.SHIFT_ID] = shift.id
         if COL.DEPARTMENT in values:
             values[COL.DEPARTMENT_ID] = await _resolve_department(row.company_id, values.pop(COL.DEPARTMENT))
@@ -274,7 +318,8 @@ async def set_shift(caller: Caller, employee_id: str, shift_id: str) -> Employee
     try:
         await modules.assert_any_feature(caller, MODULES.ORGANISATION)
         row = await get_employee(caller, employee_id)
-        shift = await _resolve_shift(caller, shift_id, row.sub_company_id)
+        sub = await setup.sub_company_in_scope(caller, row.sub_company_id)
+        shift = await _resolve_shift(caller, shift_id, sub)
         if shift.id != row.shift_id:
             async with db.transaction() as tx:
                 await query.update(

@@ -9,11 +9,15 @@ from fastapi import APIRouter
 from src.app.api.accounts.attachments.routes import router as accounts_attachments_router
 from src.app.api.accounts.banking.routes import router as accounts_banking_router
 from src.app.api.accounts.credits.routes import router as accounts_credits_router
+from src.app.api.accounts.fx.routes import router as accounts_fx_router
 from src.app.api.accounts.inventory.routes import router as accounts_inventory_router
 from src.app.api.accounts.ledger.routes import router as accounts_ledger_router
 from src.app.api.accounts.migration.routes import router as accounts_migration_router
+from src.app.api.accounts.payroll.routes import router as accounts_payroll_router
 from src.app.api.accounts.purchases.routes import router as accounts_purchases_router
+from src.app.api.accounts.reminders.routes import router as accounts_reminders_router
 from src.app.api.accounts.renumber.routes import router as accounts_renumber_router
+from src.app.api.accounts.reorder.routes import router as accounts_reorder_router
 from src.app.api.accounts.reports.routes import router as accounts_reports_router
 from src.app.api.accounts.sales.routes import router as accounts_sales_router
 from src.app.api.accounts.setup.routes import router as accounts_setup_router
@@ -67,6 +71,10 @@ api_router.include_router(accounts_purchases_router)
 api_router.include_router(accounts_sales_router)
 api_router.include_router(accounts_ledger_router)
 api_router.include_router(accounts_migration_router)
+api_router.include_router(accounts_payroll_router)
+api_router.include_router(accounts_reminders_router)
+api_router.include_router(accounts_reorder_router)
+api_router.include_router(accounts_fx_router)
 api_router.include_router(accounts_reports_router)
 api_router.include_router(accounts_renumber_router)
 api_router.include_router(branding_router)

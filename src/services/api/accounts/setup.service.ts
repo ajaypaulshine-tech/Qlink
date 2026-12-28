@@ -97,6 +97,9 @@ interface ApiItem {
   openingRate?: string | null;
   stockQty: string;
   avgCost?: string | null;
+  reorderLevel?: string | null;
+  reorderQty?: string | null;
+  preferredVendorId?: string | null;
   status: 'ACTIVE' | 'INACTIVE';
   createdAt: string;
 }
@@ -109,6 +112,9 @@ const toItem = (row: ApiItem): Item => ({
   openingRate: toFils(row.openingRate),
   stockQty: toQty(row.stockQty),
   avgCost: toFils(row.avgCost),
+  reorderLevel: row.reorderLevel == null ? undefined : toQty(row.reorderLevel),
+  reorderQty: row.reorderQty == null ? undefined : toQty(row.reorderQty),
+  preferredVendorId: row.preferredVendorId ?? undefined,
 });
 
 const toItemBody = (input: ItemInput) => ({
@@ -117,6 +123,12 @@ const toItemBody = (input: ItemInput) => ({
   sellingPrice: fromFils(input.sellingPrice),
   openingQty: input.openingQty === undefined ? undefined : fromQty(input.openingQty),
   openingRate: input.openingRate === undefined ? undefined : fromFils(input.openingRate),
+  // Present keys only: an item saved without the reorder add-on leaves the reorder fields as they are.
+  ...('reorderLevel' in input ? {
+    reorderLevel: input.reorderLevel === undefined ? null : fromQty(input.reorderLevel),
+    reorderQty: input.reorderQty ? fromQty(input.reorderQty) : null,
+    preferredVendorId: input.preferredVendorId || null,
+  } : {}),
 });
 
 export const itemService = {

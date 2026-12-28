@@ -14,7 +14,7 @@ import type {
   VendorPaymentInput,
 } from '@/types/accounts';
 import { del, get, post, put } from '../http';
-import { fromFils, fromQty, nullToUndefined, toFils, toQty, unwrap } from './convert';
+import { fromFils, fromQty, fxBody, nullToUndefined, optFils, toFils, toQty, unwrap, withFx } from './convert';
 import type { BillView } from '@/types/accounts';
 
 /** Purchases over HTTP. */
@@ -130,18 +130,22 @@ interface ApiOpenDocument {
   paid: string;
   balance: string;
   daysOverdue: number;
+  currencyCode?: string | null;
+  exchangeRate?: string | number | null;
+  fxTotal?: string | null;
+  fxPaid?: string | null;
 }
 
 const toLine = (row: ApiLine): DocLine =>
-  nullToUndefined({ ...row, qty: toQty(row.qty), rate: toFils(row.rate), amount: toFils(row.amount), unitCost: row.unitCost == null ? undefined : toFils(row.unitCost) }) as DocLine;
+  withFx(nullToUndefined({ ...row, qty: toQty(row.qty), rate: toFils(row.rate), amount: toFils(row.amount), unitCost: row.unitCost == null ? undefined : toFils(row.unitCost) }) as DocLine, row as unknown as Record<string, unknown>);
 
-const toExpense = (row: ApiExpense): ExpenseLine => ({ ...row, amount: toFils(row.amount) });
+const toExpense = (row: ApiExpense): ExpenseLine => withFx(nullToUndefined({ ...row, amount: toFils(row.amount) }) as ExpenseLine, row as unknown as Record<string, unknown>);
 
-const toAllocation = (row: ApiAllocation): Allocation => ({ ...row, amount: toFils(row.amount), narration: row.narration ?? undefined });
+const toAllocation = (row: ApiAllocation): Allocation => ({ ...row, amount: toFils(row.amount), narration: row.narration ?? undefined, fxAmount: optFils((row as { fxAmount?: string | null }).fxAmount) });
 
 /** A draft has no number: the UI expects an empty string. */
 const toBill = (row: ApiBill): BillView =>
-  nullToUndefined({
+  withFx(nullToUndefined({
     ...row,
     number: row.number ?? '',
     lines: row.lines.map(toLine),
@@ -149,28 +153,29 @@ const toBill = (row: ApiBill): BillView =>
     total: toFils(row.total),
     paid: toFils(row.paid),
     balance: toFils(row.balance),
-  }) as unknown as BillView;
+  }) as unknown as BillView, row as unknown as Record<string, unknown>);
 
 const toReturn = (row: ApiReturn): PurchaseReturn =>
-  nullToUndefined({
+  withFx(nullToUndefined({
     ...row,
     number: row.number ?? '',
     lines: row.lines.map(toLine),
     total: toFils(row.total),
     allocated: toFils(row.allocated),
     applications: row.applications.map(toAllocation),
-  }) as unknown as PurchaseReturn;
+  }) as unknown as PurchaseReturn, row as unknown as Record<string, unknown>);
 
 const toPayment = (row: ApiPayment): VendorPayment =>
-  nullToUndefined({ ...row, amount: toFils(row.amount), allocations: row.allocations.map(toAllocation) }) as unknown as VendorPayment;
+  withFx(nullToUndefined({ ...row, amount: toFils(row.amount), allocations: row.allocations.map(toAllocation) }) as unknown as VendorPayment, row as unknown as Record<string, unknown>);
 
 const toOrder = (row: ApiOrder): PurchaseOrder =>
-  nullToUndefined({ ...row, lines: row.lines.map(toLine), total: toFils(row.total) }) as unknown as PurchaseOrder;
+  withFx(nullToUndefined({ ...row, lines: row.lines.map(toLine), total: toFils(row.total) }) as unknown as PurchaseOrder, row as unknown as Record<string, unknown>);
 
 const toLineBody = (lines: PurchaseBillInput['lines']) => lines.map((l) => ({ itemId: l.itemId, qty: fromQty(l.qty), rate: fromFils(l.rate) }));
 
-const toBillBody = (input: PurchaseBillInput) => ({
+const toBillBody = ({ currencyCode, exchangeRate, ...input }: PurchaseBillInput) => ({
   ...input,
+  ...fxBody({ currencyCode, exchangeRate }),
   lines: toLineBody(input.lines),
   expenseLines: input.expenseLines.map((e) => ({ ...e, amount: fromFils(e.amount) })),
 });
@@ -207,7 +212,7 @@ export const billService = {
   /** Unpaid posted bills of a vendor, oldest first (for payments and returns). */
   async openForVendor(vendorId: string): Promise<OpenDocument[]> {
     const rows = unwrap(await get<ApiOpenDocument[] | { data: ApiOpenDocument[] }>(`${BASE}/vendors/${vendorId}/open-bills`));
-    return rows.map((r) => ({ ...r, total: toFils(r.total), paid: toFils(r.paid), balance: toFils(r.balance) }));
+    return rows.map((r) => withFx({ ...nullToUndefined(r), total: toFils(r.total), paid: toFils(r.paid), balance: toFils(r.balance) } as unknown as OpenDocument, r as unknown as Record<string, unknown>));
   },
 };
 
@@ -242,6 +247,9 @@ export const vendorPaymentService = {
     return toPayment(
       await post<ApiPayment>(`${BASE}/vendor-payments`, {
         ...input,
+        currencyCode: undefined,
+        exchangeRate: undefined,
+        ...fxBody(input),
         amount: fromFils(input.amount),
         allocations: input.allocations.map((a) => ({ documentId: a.documentId, amount: fromFils(a.amount), narration: a.narration })),
       })
@@ -263,11 +271,11 @@ export const purchaseOrderService = {
   },
 
   async create(input: PurchaseOrderInput): Promise<PurchaseOrder> {
-    return toOrder(await post<ApiOrder>(`${BASE}/purchase-orders`, { ...input, lines: toLineBody(input.lines) }));
+    return toOrder(await post<ApiOrder>(`${BASE}/purchase-orders`, { ...input, exchangeRate: undefined, ...fxBody(input), lines: toLineBody(input.lines) }));
   },
 
   async update(id: string, input: PurchaseOrderInput): Promise<PurchaseOrder> {
-    return toOrder(await put<ApiOrder>(`${BASE}/purchase-orders/${id}`, { ...input, lines: toLineBody(input.lines) }));
+    return toOrder(await put<ApiOrder>(`${BASE}/purchase-orders/${id}`, { ...input, exchangeRate: undefined, ...fxBody(input), lines: toLineBody(input.lines) }));
   },
 
   async setStatus(id: string, status: 'DRAFT' | 'SENT'): Promise<PurchaseOrder> {

@@ -40,14 +40,15 @@ def normalise(config: dict[str, Any] | None) -> dict[str, Any]:
 
 def is_on(config: dict[str, Any], key: str) -> bool:
     """A module key (`time`) is on when enabled; a feature key (`time.leaves`) when its module is
-    enabled and it is not explicitly false."""
+    enabled and it is not explicitly false. A paid add-on (`MODULES.OPT_IN`) must be explicitly true."""
     module = key.split(MODULES.KEY_SEPARATOR)[0]
     entry = config.get(module) or {}
     if not entry.get(MODULES.KEY_ENABLED):
         return False
     if key == module:
         return True
-    return (entry.get(MODULES.KEY_FEATURES) or {}).get(key, True) is not False
+    default = key not in MODULES.OPT_IN
+    return (entry.get(MODULES.KEY_FEATURES) or {}).get(key, default) is not False
 
 
 async def load_config(company_id: str, *, tx: query.Runner = None) -> dict[str, Any]:

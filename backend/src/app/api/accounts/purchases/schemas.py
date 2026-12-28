@@ -5,6 +5,7 @@ from decimal import Decimal
 
 from pydantic import Field
 
+from src.app.api.accounts.fx.schemas import FxIn, FxLineOut, FxOut
 from src.core.artifacts.constants.default import ACC_PURCHASES as P
 from src.core.artifacts.constants.default import ACCOUNTS, LIMITS, PurchaseOrderSetStatusName, PurchasePayMethodName
 from src.db.models._base import ApiModel
@@ -22,7 +23,7 @@ class ExpenseIn(ApiModel):
     amount: Decimal = Field(max_digits=P.MAX_DIGITS)
 
 
-class BillIn(ApiModel):
+class BillIn(FxIn):
     vendor_id: str
     vendor_ref: str | None = Field(default=None, max_length=P.VENDOR_REF_MAX)
     date: dt.date
@@ -50,7 +51,7 @@ class AllocationIn(ApiModel):
     narration: str | None = Field(default=None, max_length=ACCOUNTS.ALLOC_NARRATION_MAX)
 
 
-class PaymentIn(ApiModel):
+class PaymentIn(FxIn):
     vendor_id: str
     date: dt.date
     method: PurchasePayMethodName
@@ -61,7 +62,7 @@ class PaymentIn(ApiModel):
     allocations: list[AllocationIn] = Field(default_factory=list)
 
 
-class OrderIn(ApiModel):
+class OrderIn(FxIn):
     vendor_id: str
     date: dt.date
     expected_date: dt.date
@@ -80,7 +81,7 @@ class CancelIn(ApiModel):
     reason: str = Field(max_length=P.REASON_MAX)
 
 
-class LineOut(ApiModel):
+class LineOut(FxLineOut):
     id: str
     item_id: str
     item_code: str
@@ -93,7 +94,7 @@ class LineOut(ApiModel):
     unit_cost: Decimal | None = None
 
 
-class ExpenseOut(ApiModel):
+class ExpenseOut(FxLineOut):
     id: str
     account_id: str
     account_code: str
@@ -102,7 +103,7 @@ class ExpenseOut(ApiModel):
     amount: Decimal
 
 
-class BillOut(ApiModel):
+class BillOut(FxOut):
     id: str
     number: str | None = None
     vendor_id: str
@@ -132,9 +133,11 @@ class AllocationOut(ApiModel):
     document_number: str
     amount: Decimal
     narration: str | None = None
+    #: In the document's currency (foreign-currency documents only).
+    fx_amount: Decimal | None = None
 
 
-class ReturnOut(ApiModel):
+class ReturnOut(FxOut):
     id: str
     number: str
     vendor_id: str
@@ -155,7 +158,7 @@ class ReturnOut(ApiModel):
     cancel_reason: str | None = None
 
 
-class PaymentOut(ApiModel):
+class PaymentOut(FxOut):
     id: str
     number: str
     date: dt.date
@@ -173,7 +176,7 @@ class PaymentOut(ApiModel):
     cancel_reason: str | None = None
 
 
-class OpenDocumentOut(ApiModel):
+class OpenDocumentOut(FxOut):
     id: str
     number: str
     date: dt.date
@@ -184,7 +187,7 @@ class OpenDocumentOut(ApiModel):
     days_overdue: int
 
 
-class OrderOut(ApiModel):
+class OrderOut(FxOut):
     id: str
     number: str
     vendor_id: str

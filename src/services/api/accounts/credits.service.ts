@@ -1,5 +1,5 @@
 import { get, post } from '../http';
-import { fromFils, toFils, unwrap } from './convert';
+import { fromFils, nullToUndefined, toFils, unwrap, withFx } from './convert';
 import type { ApplyCreditInput, AvailableCredit } from '@/types/accounts';
 
 /** Applying unused credit over HTTP. */
@@ -8,7 +8,8 @@ const BASE = '/accounts';
 
 type ApiCredit = Omit<AvailableCredit, 'available'> & { available: string };
 
-const toCredit = (row: ApiCredit): AvailableCredit => ({ ...row, available: toFils(row.available) });
+const toCredit = (row: ApiCredit): AvailableCredit =>
+  withFx({ ...nullToUndefined(row), available: toFils(row.available) }, row as unknown as Record<string, unknown>);
 
 export const creditService = {
   async forCustomer(customerId: string): Promise<AvailableCredit[]> {

@@ -10,11 +10,13 @@ import { PageLoader } from '@/components/feedback/PageLoader';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { useToast } from '@/components/feedback/ToastContext';
 import { formatDate, formatDateTime, todayISO } from '@/utils/date';
-import { formatKwd, sumFils, type Fils } from '@/lib/money';
+import { formatKwd, formatMoney, sumFils, type Fils } from '@/lib/money';
 import type { PayMethod } from '@/types/accounts';
 import { useCancelReceipt, useChart, useCreateReceipt, useCustomers, useOpenInvoices, useReceipt } from '../hooks/useAccounts';
 import { useAccountsAccess, useLookups } from '../hooks/useAccountsAccess';
-import { DecimalInput, DocStatus, Kwd } from '../components/Money';
+import { Amount, DecimalInput, DocStatus, Kwd } from '../components/Money';
+import { CurrencyFields, type CurrencyValue } from '../components/CurrencyFields';
+import { isForeign, openBalance, payableDocs } from '../components/fx';
 import { ACC, CancelDialog, Field } from '../components/shared';
 import { PrintLink } from '../print/PrintLink';
 
@@ -38,8 +40,13 @@ export function ReceiptFormPage() {
   const [narr, setNarr] = useState<Record<string, string>>({});
   const [submitted, setSubmitted] = useState(false);
   const preselect = params.get('invoice');
+  const [fx, setFx] = useState<CurrencyValue>({ currencyCode: 'KWD', exchangeRate: 1 });
+  const code = fx.currencyCode;
 
-  const { data: open = [], isLoading: loadingOpen } = useOpenInvoices(customerId);
+  const { data: allOpen = [], isLoading: loadingOpen } = useOpenInvoices(customerId);
+  // A foreign receipt settles invoices in its currency only, against their foreign balance.
+  const open = useMemo(() => payableDocs(allOpen, code).map((o) => ({ ...o, balance: openBalance(o, code) })), [allOpen, code]);
+  const customer = customers.find((c) => c.party.id === customerId)?.party;
   const moneyAccounts = useMemo(
     () => chart.filter((a) => !a.isGroup && a.status === 'ACTIVE' && (method === 'CASH' ? a.isCash : a.isBank)),
     [chart, method]
@@ -53,12 +60,18 @@ export function ReceiptFormPage() {
   const [prefilled, setPrefilled] = useState(false);
   useEffect(() => {
     if (prefilled || !preselect) return;
+    const source = allOpen.find((o) => o.id === preselect);
+    if (!source) return;
+    if (isForeign(source) && source.currencyCode !== code) {
+      setFx({ currencyCode: source.currencyCode!, exchangeRate: fx.exchangeRate });
+      return;
+    }
     const inv = open.find((o) => o.id === preselect);
     if (!inv) return;
     setAmount(inv.balance);
     setAlloc({ [inv.id]: inv.balance });
     setPrefilled(true);
-  }, [open, preselect, prefilled]);
+  }, [open, allOpen, preselect, prefilled, code, fx.exchangeRate]);
 
   const allocated = sumFils(Object.values(alloc));
   const onAccount = amount - allocated;
@@ -80,7 +93,7 @@ export function ReceiptFormPage() {
     !customerId && 'Choose a customer',
     !accountId && `Choose a ${method === 'CASH' ? 'cash' : 'bank'} account`,
     !(amount > 0) && 'Enter the amount received',
-    allocated > amount && `Matched ${formatKwd(allocated)} is more than the amount received`,
+    allocated > amount && `Matched ${formatMoney(allocated, code)} is more than the amount received`,
     ...open.filter((o) => (alloc[o.id] ?? 0) > o.balance).map((o) => `${o.number}: more than its balance`),
   ].filter(Boolean) as string[];
 
@@ -89,7 +102,7 @@ export function ReceiptFormPage() {
     if (problems.length) return;
     try {
       const r = await create.mutateAsync({
-        customerId, date, method, accountId, amount,
+        customerId, date, method, accountId, amount, currencyCode: code, exchangeRate: fx.exchangeRate,
         reference: reference.trim() || undefined,
         notes: notes.trim() || undefined,
         allocations: Object.entries(alloc).filter(([, v]) => v > 0)
@@ -111,13 +124,14 @@ export function ReceiptFormPage() {
           <Select label="Customer" required value={customerId} onChange={(e) => { setCustomerId(e.target.value); setAlloc({}); setNarr({}); }}
             options={[{ label: 'Select customer…', value: '' }, ...customers.map((c) => ({ label: `${c.party.code} · ${c.party.name} (${formatKwd(c.balance)})`, value: c.party.id }))]} />
           <Input label="Date" type="date" required value={date} max={todayISO()} onChange={(e) => e.target.value && setDate(e.target.value)} />
+          <CurrencyFields value={fx} onChange={(next) => { if (next.currencyCode !== code) setAlloc({}); setFx(next); }} date={date} partyCurrency={customer?.currencyCode} />
           <Select label="Received by" value={method} onChange={(e) => setMethod(e.target.value as PayMethod)}
             options={[{ label: 'Bank (cheque / transfer / K-Net)', value: 'BANK' }, { label: 'Cash', value: 'CASH' }]}
             hint={method === 'CASH' ? 'Numbered in the Cash Receipts series' : 'Numbered in the Bank Receipts series'} />
           <Select label={method === 'CASH' ? 'Cash account' : 'Bank account'} required value={accountId} onChange={(e) => setAccountId(e.target.value)}
             options={moneyAccounts.map((a) => ({ label: `${a.code} · ${a.name}`, value: a.id }))} />
           <div>
-            <label htmlFor="rc-amount" className="form-label">Amount received (KWD) <span className="text-danger-500">*</span></label>
+            <label htmlFor="rc-amount" className="form-label">Amount received ({code}) <span className="text-danger-500">*</span></label>
             <DecimalInput id="rc-amount" value={amount} onValueChange={setAmount} invalid={submitted && !(amount > 0)} />
           </div>
           <Input label="Reference" value={reference} maxLength={60} onChange={(e) => setReference(e.target.value)} placeholder="Cheque or transfer number" />
@@ -143,7 +157,7 @@ export function ReceiptFormPage() {
                   <td className="table-td font-medium">{o.number}</td>
                   <td className="table-td">{formatDate(o.date)}</td>
                   <td className={`table-td ${o.daysOverdue ? 'text-danger-600' : ''}`}>{formatDate(o.dueDate)}{o.daysOverdue ? ` (${o.daysOverdue}d overdue)` : ''}</td>
-                  <td className="table-td text-right"><Kwd value={o.balance} /></td>
+                  <td className="table-td text-right"><Amount value={o.balance} currency={code} /></td>
                   <td className="table-td">
                     <input className="form-input text-sm" value={narr[o.id] ?? ''} maxLength={300} placeholder="Optional"
                       onChange={(e) => setNarr((n) => ({ ...n, [o.id]: e.target.value }))} aria-label={`Narration for ${o.number}`} />
@@ -157,8 +171,11 @@ export function ReceiptFormPage() {
           </table>
         </div>
         <CardBody className="flex flex-col items-end gap-1 border-t border-surface-100 text-sm">
-          <div className="flex w-full max-w-xs justify-between"><span className="text-surface-500">Matched</span><Kwd value={allocated} /></div>
-          <div className="flex w-full max-w-xs justify-between font-semibold"><span>On account</span><Kwd value={onAccount} code /></div>
+          <div className="flex w-full max-w-xs justify-between"><span className="text-surface-500">Matched</span><Amount value={allocated} currency={code} /></div>
+          <div className="flex w-full max-w-xs justify-between font-semibold"><span>On account</span><Amount value={onAccount} currency={code} code /></div>
+          {code !== 'KWD' && (
+            <div className="flex w-full max-w-xs justify-between text-xs text-surface-500"><span>Received in KWD</span><Kwd value={Math.round(amount * fx.exchangeRate)} code /></div>
+          )}
         </CardBody>
       </Card>
 
@@ -216,9 +233,19 @@ export function ReceiptViewPage() {
             <Field label="Date">{formatDate(r.date)}</Field>
             <Field label="Into">{account ? `${account.code} · ${account.name}` : ''}</Field>
             <Field label="Reference">{r.reference}</Field>
-            <Field label="Amount"><Kwd value={r.amount} code /></Field>
-            <Field label="Matched"><Kwd value={allocated} /></Field>
-            <Field label="On account"><Kwd value={r.amount - allocated} /></Field>
+            {isForeign(r) ? (
+              <>
+                <Field label="Amount"><Amount value={r.fxTotal ?? 0} currency={r.currencyCode} code /></Field>
+                <Field label="Rate">{`${r.exchangeRate} KWD per ${r.currencyCode}`}</Field>
+                <Field label="Banked (KWD)"><Kwd value={r.amount + (r.fxGain ?? 0)} code /></Field>
+                <Field label="Cleared from receivables"><Kwd value={r.amount} code /></Field>
+                {!!r.fxGain && <Field label={r.fxGain > 0 ? 'Exchange gain' : 'Exchange loss'}><Kwd value={Math.abs(r.fxGain)} code /></Field>}
+              </>
+            ) : (
+              <Field label="Amount"><Kwd value={r.amount} code /></Field>
+            )}
+            <Field label={isForeign(r) ? 'Matched (KWD)' : 'Matched'}><Kwd value={allocated} /></Field>
+            <Field label={isForeign(r) ? 'On account (KWD)' : 'On account'}><Kwd value={r.amount - allocated} /></Field>
           </div>
           {r.notes && <Field label="Narration"><span className="whitespace-pre-line">{r.notes}</span></Field>}
         </CardBody>

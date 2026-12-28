@@ -11,6 +11,7 @@ import { codeField, intInRange, optionalText, requiredText, LIMITS } from '@/lib
 import type { Customer, Vendor } from '@/types/accounts';
 import type { Fils } from '@/lib/money';
 import { DecimalInput } from '../components/Money';
+import { useCurrencies, useMultiCurrency } from '../hooks/useFx';
 import { useSaveCustomer } from '../hooks/useAccounts';
 
 const schema = z.object({
@@ -45,6 +46,9 @@ export function CustomerFormDialog({ open, onClose, customer, vendor, kind = 'cu
   const record = kind === 'customer' ? customer : vendor;
   const label = kind === 'customer' ? 'Customer' : 'Vendor';
   const [opening, setOpening] = useState<Fils>(0);
+  const fxOn = useMultiCurrency();
+  const { data: currencies = [] } = useCurrencies();
+  const [currency, setCurrency] = useState('KWD');
   const { register, handleSubmit, reset, formState: { errors, isSubmitting } } = useForm<FormData>({
     resolver: zodResolver(schema),
     mode: 'onTouched',
@@ -55,11 +59,12 @@ export function CustomerFormDialog({ open, onClose, customer, vendor, kind = 'cu
     if (!open) return;
     reset(record ? { ...EMPTY, ...record } : EMPTY);
     setOpening(record?.openingBalance ?? 0);
+    setCurrency(record?.currencyCode ?? 'KWD');
   }, [open, record, reset]);
 
   async function onSubmit(data: FormData) {
     try {
-      const input = { ...data, openingBalance: opening };
+      const input = { ...data, openingBalance: opening, ...(fxOn ? { currencyCode: currency } : {}) };
       if (kind === 'vendor' && onSaveVendor) await onSaveVendor({ id: record?.id, input });
       else await save.mutateAsync({ id: record?.id, input });
       toast.success(record ? `${label} updated` : `${label} created`, data.name);
@@ -86,6 +91,10 @@ export function CustomerFormDialog({ open, onClose, customer, vendor, kind = 'cu
           <DecimalInput id="party-opening" value={opening} onValueChange={setOpening} />
           <p className="mt-1 text-xs text-surface-400">{kind === 'customer' ? 'What they owed at cut-over.' : 'What you owed them at cut-over.'}</p>
         </div>
+        {fxOn && (
+          <Select label="Currency" hint="New documents for them start in this currency" value={currency} onChange={(e) => setCurrency(e.target.value)}
+            options={[{ label: 'KWD (Kuwaiti Dinar)', value: 'KWD' }, ...currencies.filter((c) => c.status === 'ACTIVE' || c.code === currency).map((c) => ({ label: `${c.code} (${c.name})`, value: c.code }))]} />
+        )}
         {record && <Select label="Status" options={[{ label: 'Active', value: 'ACTIVE' }, { label: 'Inactive', value: 'INACTIVE' }]} {...register('status')} />}
       </form>
     </Dialog>

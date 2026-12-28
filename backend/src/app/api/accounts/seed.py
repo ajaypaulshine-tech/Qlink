@@ -60,6 +60,11 @@ async def add_missing_accounts(company_id: str, actor: str) -> None:
         rows = await query.fetch_all(AccAccount, [query.eq(COL.COMPANY_ID, company_id)])
         ids = {r.code: r.id for r in rows}
         keys = {r.system_key for r in rows if r.system_key}
+        for row in rows:
+            claim = ACCOUNTS.CLAIM_BY_CODE.get(row.code)
+            if claim and claim not in keys and not row.system_key and row.type == _chart_type(row.code):
+                await query.update(AccAccount, dict(system_key=claim), [query.eq(COL.ID, row.id)], actor=actor)
+                keys.add(claim)
         for code, name, kind, parent, system_key, flags in ACCOUNTS.CHART:
             if not system_key or system_key in keys or code in ids or (parent and parent not in ids):
                 continue
@@ -79,6 +84,11 @@ async def add_missing_accounts(company_id: str, actor: str) -> None:
         raise
     finally:
         m.done()
+
+
+def _chart_type(code: str) -> str | None:
+    """The account type the standard chart gives `code`. Pure, no I/O."""
+    return next((kind for chart_code, _, kind, *_ in ACCOUNTS.CHART if chart_code == code), None)
 
 
 async def create_books(company_id: str, actor: str) -> None:

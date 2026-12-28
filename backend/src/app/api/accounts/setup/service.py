@@ -6,9 +6,20 @@ from decimal import Decimal
 
 from src.app.api.accounts import engine
 from src.app.api.accounts.access import Books
+from src.app.api.accounts.fx import service as fx_service
 from src.app.api.accounts.setup import schemas as s
 from src.app.api.common import activity, tenancy
-from src.core.artifacts.constants.default import ACC_SETUP, ACCOUNTS, ACTION, COL, COMPANIES, IDS, MODULE_NAME, STATE
+from src.core.artifacts.constants.default import (
+    ACC_FX,
+    ACC_SETUP,
+    ACCOUNTS,
+    ACTION,
+    COL,
+    COMPANIES,
+    IDS,
+    MODULE_NAME,
+    STATE,
+)
 from src.core.exceptions import BadRequestError, ConflictError, NotFoundError, UpstreamError
 from src.core.lib import db, query
 from src.core.lib.cognitive import TranslationClient, get_llm, track_usage
@@ -349,10 +360,14 @@ async def sync_opening(
 
 def _party_values(body: s.PartyIn, code: str) -> dict[str, object]:
     """Column values of a party body. Pure mapping."""
+    currency = (
+        {COL.CURRENCY_CODE: body.currency_code or ACC_FX.BASE} if COL.CURRENCY_CODE in body.model_fields_set else {}
+    )
     return {
         COL.CODE: code, COL.NAME: body.name.strip(), COL.CONTACT_PERSON: body.contact_person, COL.PHONE: body.phone,
         COL.EMAIL: body.email, COL.ADDRESS: body.address, COL.REGISTRATION_NO: body.registration_no,
         COL.PAYMENT_TERMS_DAYS: body.payment_terms_days, COL.OPENING_BALANCE: body.opening_balance,
+        **currency,
     }  # fmt: skip
 
 
@@ -365,6 +380,8 @@ async def create_party(books: Books, kind: str, body: s.PartyIn) -> s.PartyOut:
             code = await _assert_unique_code(model, books, body.code, label, tx)
             if not body.name.strip():
                 raise BadRequestError(ACC_SETUP.MSG_NAME_REQUIRED.format(label=label))
+            if not fx_service.is_base(body.currency_code):
+                await fx_service.currency(books, body.currency_code, tx)
             party_id = new_id(prefix)
             await query.insert(
                 model,
@@ -398,6 +415,8 @@ async def update_party(books: Books, kind: str, party_id: str, body: s.PartyIn) 
         async with db.transaction() as tx:
             before = await get_party_row(books, kind, party_id, tx)
             code = await _assert_unique_code(model, books, body.code, label, tx, party_id)
+            if not fx_service.is_base(body.currency_code):
+                await fx_service.currency(books, body.currency_code, tx)
             values = {**_party_values(body, code), COL.STATUS: body.status or before.status}
             await query.update(model, values, [query.eq(COL.ID, party_id)], actor=books.actor, tx=tx)
             party = await get_party_row(books, kind, party_id, tx)
@@ -444,6 +463,27 @@ async def get_item(books: Books, item_id: str, tx: query.Runner = None) -> AccIt
     return item
 
 
+async def _reorder_values(books: Books, body: s.ItemIn, tx: query.Runner) -> dict:
+    """The reorder fields the request sent (an older client or an import sends none: they stay as they are). Service
+    items take no reorder alert; the preferred vendor must be the company's."""
+    m = Meter(ACC_SETUP.METER_ITEM_REORDER)
+    try:
+        sent = body.model_fields_set & {COL.REORDER_LEVEL, COL.REORDER_QTY, COL.PREFERRED_VENDOR_ID}
+        stock = body.kind == ACCOUNTS.KIND_STOCK
+        values = {key: getattr(body, key) if stock else None for key in sent}
+        vendor_id = values.get(COL.PREFERRED_VENDOR_ID) or None
+        if COL.PREFERRED_VENDOR_ID in values:
+            values[COL.PREFERRED_VENDOR_ID] = vendor_id
+        if vendor_id and not await query.exists(AccVendor, _company(books, query.eq(COL.ID, vendor_id)), tx=tx):
+            raise NotFoundError(ACC_SETUP.MSG_NOT_FOUND.format(label=ACC_SETUP.LABEL_VENDOR))
+        return values
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()
+
+
 async def create_item(books: Books, body: s.ItemIn) -> s.ItemOut:
     m = Meter(ACC_SETUP.METER_ITEM_CREATE)
     try:
@@ -460,7 +500,7 @@ async def create_item(books: Books, body: s.ItemIn) -> s.ItemOut:
                     COL.NAME_EN: body.name_en.strip(), COL.NAME_AR: body.name_ar.strip(), COL.KIND: body.kind,
                     COL.UOM: body.uom.strip() or ACC_SETUP.DEFAULT_UOM, COL.PURCHASE_PRICE: body.purchase_price,
                     COL.SELLING_PRICE: body.selling_price, COL.OPENING_QTY: opening_qty, COL.OPENING_RATE: opening_rate,
-                    COL.STATUS: STATE.ACTIVE,
+                    COL.STATUS: STATE.ACTIVE, **await _reorder_values(books, body, tx),
                 },
                 actor=books.actor,
                 tx=tx,
@@ -507,6 +547,7 @@ async def update_item(books: Books, item_id: str, body: s.ItemIn) -> s.ItemOut:
                     COL.CODE: code, COL.NAME_EN: body.name_en.strip(), COL.NAME_AR: body.name_ar.strip(),
                     COL.KIND: body.kind, COL.UOM: body.uom.strip() or item.uom, COL.PURCHASE_PRICE: body.purchase_price,
                     COL.SELLING_PRICE: body.selling_price, COL.STATUS: body.status or item.status,
+                    **await _reorder_values(books, body, tx),
                 },
                 [query.eq(COL.ID, item_id)],
                 actor=books.actor,

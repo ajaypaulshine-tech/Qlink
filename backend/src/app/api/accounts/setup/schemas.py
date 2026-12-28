@@ -8,6 +8,7 @@ from typing import Annotated, Self
 from pydantic import BaseModel, Field, field_validator
 
 from src.core.artifacts.constants.default import (
+    ACC_FX,
     ACC_SETUP,
     ACCOUNTS,
     LIMITS,
@@ -83,6 +84,8 @@ class PartyIn(ApiModel):
         default=Decimal(0), max_digits=ACC_SETUP.MAX_DIGITS, decimal_places=ACC_SETUP.PLACES
     )
     status: ActiveStateName | None = None
+    #: Default currency of the party's documents. Left out: unchanged (KWD for a new party).
+    currency_code: str | None = Field(default=None, pattern=ACC_FX.CODE_PATTERN)
 
 
 class PartyOut(ApiModel):
@@ -98,6 +101,7 @@ class PartyOut(ApiModel):
     payment_terms_days: int
     opening_balance: Decimal
     status: str
+    currency_code: str = ACC_FX.BASE
     created_at: dt.datetime | None = None
 
     @classmethod
@@ -106,7 +110,7 @@ class PartyOut(ApiModel):
             id=row.id, code=row.code, name=row.name, kind=kind, contact_person=row.contact_person, phone=row.phone,
             email=row.email, address=row.address, registration_no=row.registration_no,
             payment_terms_days=row.payment_terms_days, opening_balance=row.opening_balance, status=row.status,
-            created_at=row.creation_date,
+            currency_code=row.currency_code, created_at=row.creation_date,
         )  # fmt: skip
 
 
@@ -126,6 +130,10 @@ class ItemIn(ApiModel):
     opening_qty: Decimal | None = Field(default=None, ge=0, max_digits=ACC_SETUP.MAX_DIGITS)
     opening_rate: Decimal | None = Field(default=None, ge=0, max_digits=ACC_SETUP.MAX_DIGITS)
     status: ActiveStateName | None = None
+    #: Reorder alert (stock items). Left out of a request = unchanged on update.
+    reorder_level: Decimal | None = Field(default=None, ge=0, max_digits=ACC_SETUP.MAX_DIGITS)
+    reorder_qty: Decimal | None = Field(default=None, gt=0, max_digits=ACC_SETUP.MAX_DIGITS)
+    preferred_vendor_id: str | None = None
 
     @field_validator(ACC_SETUP.FIELD_NAME_AR)
     @classmethod
@@ -165,6 +173,9 @@ class ItemOut(ApiModel):
     opening_rate: Decimal | None = None
     stock_qty: Decimal
     avg_cost: Decimal | None = None
+    reorder_level: Decimal | None = None
+    reorder_qty: Decimal | None = None
+    preferred_vendor_id: str | None = None
     status: str
     created_at: dt.datetime | None = None
 
@@ -174,7 +185,8 @@ class ItemOut(ApiModel):
             id=row.id, code=row.code, name_en=row.name_en, name_ar=row.name_ar, kind=row.kind, uom=row.uom,
             selling_price=row.selling_price, purchase_price=row.purchase_price if margin else None,
             opening_qty=row.opening_qty, opening_rate=row.opening_rate if margin else None, stock_qty=row.stock_qty,
-            avg_cost=row.avg_cost if margin else None, status=row.status, created_at=row.creation_date,
+            avg_cost=row.avg_cost if margin else None, reorder_level=row.reorder_level, reorder_qty=row.reorder_qty,
+            preferred_vendor_id=row.preferred_vendor_id, status=row.status, created_at=row.creation_date,
         )  # fmt: skip
 
 

@@ -46,6 +46,8 @@ export const router = createBrowserRouter([
         element: <RoleRoute allowedRoles={['ADMIN', 'ACCOUNTANT']} />,
         children: [
           gated({ module: 'accounts' }, { path: '/print/accounts/:kind/:id', lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'PrintDocumentPage') }),
+          gated({ features: ['accounts.payroll'] }, { path: '/print/payroll/:id', lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'PayslipsPage') }),
+          gated({ features: ['accounts.reminders'] }, { path: '/print/reminder/:customerId', lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'ReminderLetterPage') }),
         ],
       },
 
@@ -168,6 +170,15 @@ export const router = createBrowserRouter([
                   { path: 'adjustments/:id', lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'AdjustmentViewPage') },
                   { path: 'issues/new', lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'MaterialIssueFormPage') },
                   { path: 'issues/:id', lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'MaterialIssueViewPage') },
+                ],
+              }),
+              gated({ features: ['accounts.reminders'] }, { path: 'accounts/reminders', lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'RemindersPage') }),
+              gated({ features: ['accounts.payroll'] }, {
+                path: 'accounts/payroll',
+                children: [
+                  { index: true, lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'PayrollPage') },
+                  { path: ':tab', lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'PayrollPage') },
+                  { path: 'runs/:id', lazy: page(() => import('@/features/accounts/AccountsRoutes'), 'PayrollRunPage') },
                 ],
               }),
               gated({ features: ['accounts.accounting'] }, {

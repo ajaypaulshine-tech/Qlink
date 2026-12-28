@@ -316,6 +316,15 @@ class IDS:
     ACC_ITEM_PREFIX: Final = "itm"
     ACC_JOB_PREFIX: Final = "job"
     ACC_VEHICLE_PREFIX: Final = "veh"
+    ACC_PAY_PROFILE_PREFIX: Final = "pps"
+    ACC_PAYROLL_SETTINGS_PREFIX: Final = "pst"
+    ACC_PAYROLL_RUN_PREFIX: Final = "pay"
+    ACC_PAYROLL_LINE_PREFIX: Final = "pyl"
+    ACC_REMINDER_PREFIX: Final = "rem"
+    ACC_CURRENCY_PREFIX: Final = "cur"
+    ACC_EXCHANGE_RATE_PREFIX: Final = "fxr"
+    ACC_FX_REVALUATION_PREFIX: Final = "rev"
+    ACC_FX_REVALUATION_LINE_PREFIX: Final = "rvl"
     ACC_ATTACHMENT_PREFIX: Final = "att"
     ACC_ENTRY_PREFIX: Final = "jen"
     ACC_ENTRY_LINE_PREFIX: Final = "jln"
@@ -823,6 +832,8 @@ AttachKindName = Literal["invoices", "bills", "vouchers"]
 PnlLayoutName = Literal["vertical", "horizontal"]
 JobStateName = Literal["OPEN", "CLOSED"]
 VehicleStateName = Literal["ACTIVE", "INACTIVE"]
+PayMethodName = Literal["BANK", "CASH"]
+ReminderChannelName = Literal["WHATSAPP", "PRINT", "OTHER"]
 
 
 class DOCINTELLIGENCE:
@@ -1271,6 +1282,10 @@ class MODULES:
     ACCOUNTS_ACCOUNTING: Final = "accounts.accounting"
     ACCOUNTS_INVENTORY: Final = "accounts.inventory"
     ACCOUNTS_REPORTS: Final = "accounts.reports"
+    ACCOUNTS_PAYROLL: Final = "accounts.payroll"
+    ACCOUNTS_REMINDERS: Final = "accounts.reminders"
+    ACCOUNTS_REORDER: Final = "accounts.reorder"
+    ACCOUNTS_MULTI_CURRENCY: Final = "accounts.multicurrency"
     FEATURES: Final = {
         TIME: (TIME_ATTENDANCE, TIME_REQUESTS, TIME_LEAVES, TIME_REPORTS, TIME_DEVICES),
         ACCOUNTS: (
@@ -1280,8 +1295,14 @@ class MODULES:
             ACCOUNTS_ACCOUNTING,
             ACCOUNTS_INVENTORY,
             ACCOUNTS_REPORTS,
+            ACCOUNTS_PAYROLL,
+            ACCOUNTS_REMINDERS,
+            ACCOUNTS_REORDER,
+            ACCOUNTS_MULTI_CURRENCY,
         ),
     }
+    #: Paid add-ons: off until a Super Admin switches them on (other features are on unless switched off).
+    OPT_IN: Final = frozenset({ACCOUNTS_PAYROLL, ACCOUNTS_REMINDERS, ACCOUNTS_REORDER, ACCOUNTS_MULTI_CURRENCY})
     #: Employees and departments are organisation data that both modules use (Accounts tags expenses to employees),
     #: so either one being on is enough to manage them.
     ORGANISATION: Final = (TIME, ACCOUNTS)
@@ -1300,6 +1321,10 @@ class MODULES:
         ACCOUNTS_ACCOUNTING: "Accounting",
         ACCOUNTS_INVENTORY: "Inventory",
         ACCOUNTS_REPORTS: "Reports",
+        ACCOUNTS_PAYROLL: "Payroll",
+        ACCOUNTS_REMINDERS: "Payment reminders",
+        ACCOUNTS_REORDER: "Reorder alerts",
+        ACCOUNTS_MULTI_CURRENCY: "Multi-currency",
     }
     #: New companies: Time on (every feature), Accounts off.
     DEFAULT_ENABLED: Final = {TIME: True, ACCOUNTS: False}
@@ -1321,6 +1346,15 @@ class ACC_TABLES:
     JOB: Final = "ACC_JOB"
     VEHICLE: Final = "ACC_VEHICLE"
     ATTACHMENT: Final = "ACC_ATTACHMENT"
+    PAY_PROFILE: Final = "ACC_PAY_PROFILE"
+    PAYROLL_SETTINGS: Final = "ACC_PAYROLL_SETTINGS"
+    PAYROLL_RUN: Final = "ACC_PAYROLL_RUN"
+    PAYROLL_LINE: Final = "ACC_PAYROLL_LINE"
+    REMINDER: Final = "ACC_REMINDER"
+    CURRENCY: Final = "ACC_CURRENCY"
+    EXCHANGE_RATE: Final = "ACC_EXCHANGE_RATE"
+    FX_REVALUATION: Final = "ACC_FX_REVALUATION"
+    FX_REVALUATION_LINE: Final = "ACC_FX_REVALUATION_LINE"
     JOURNAL_ENTRY: Final = "ACC_JOURNAL_ENTRY"
     JOURNAL_LINE: Final = "ACC_JOURNAL_LINE"
     STOCK_MOVEMENT: Final = "ACC_STOCK_MOVEMENT"
@@ -1396,6 +1430,8 @@ class ACCOUNTS:
     STOCK_ADJUSTMENT: Final = "STOCK_ADJUSTMENT"
     MATERIAL_ISSUE: Final = "MATERIAL_ISSUE"
     OPENING: Final = "OPENING"
+    PAYROLL: Final = "PAYROLL"
+    FX_REVALUATION: Final = "FX_REVALUATION"
     #: (doc type, label, prefix). Padding 5. Prefixes to be confirmed by Qlink (BRD 5.3).
     DEFAULT_SERIES: Final = (
         (QUOTATION, "Quotations", "QT-"),
@@ -1415,8 +1451,12 @@ class ACCOUNTS:
         (STOCK_ADJUSTMENT, "Stock Adjustments", "SA-"),
         (MATERIAL_ISSUE, "Material Issues", "MI-"),
         (OPENING, "Opening Balances", "OB-"),
+        (PAYROLL, "Payroll Runs", "PAY-"),
+        (FX_REVALUATION, "Exchange Revaluations", "FXR-"),
     )
     DEFAULT_PADDING: Final = 5
+    DEFAULT_REMINDER_DAYS_BEFORE: Final = 3
+    DEFAULT_REMINDER_REPEAT_DAYS: Final = 7
     DEFAULT_AGEING_BUCKETS: Final = (30, 60, 90)
     DEFAULT_FISCAL_START_MONTH: Final = 1
 
@@ -1440,6 +1480,18 @@ class ACCOUNTS:
     SYS_COGS: Final = "COGS"
     SYS_PURCHASES_EXPENSE: Final = "PURCHASES_EXPENSE"
     SYS_STOCK_ADJUSTMENT: Final = "STOCK_ADJUSTMENT"
+    SYS_SALARIES_EXPENSE: Final = "SALARIES_EXPENSE"
+    SYS_SALARIES_PAYABLE: Final = "SALARIES_PAYABLE"
+    SYS_PIFSS_PAYABLE: Final = "PIFSS_PAYABLE"
+    SYS_PIFSS_EXPENSE: Final = "PIFSS_EXPENSE"
+    SYS_INDEMNITY_PROVISION: Final = "INDEMNITY_PROVISION"
+    SYS_INDEMNITY_EXPENSE: Final = "INDEMNITY_EXPENSE"
+    SYS_EMPLOYEE_ADVANCES: Final = "EMPLOYEE_ADVANCES"
+    SYS_FX_REALISED: Final = "FX_REALISED"
+    SYS_FX_UNREALISED: Final = "FX_UNREALISED"
+    #: Seeded before payroll gave them a system key. Books that still have them at these codes, untagged and of this
+    #: type, get the key instead of a second account.
+    CLAIM_BY_CODE: Final = {"2130": SYS_SALARIES_PAYABLE, "5210": SYS_SALARIES_EXPENSE}
     #: Accounts that move only through their documents (decision D12).
     CONTROL_ACCOUNTS: Final = (SYS_RECEIVABLES, SYS_PAYABLES, SYS_INVENTORY)
     #: A bill expense line may not post to these (spec 7).
@@ -1455,6 +1507,7 @@ class ACCOUNTS:
         ("1130", "Accounts Receivable", ASSET, "1100", SYS_RECEIVABLES, ""),
         ("1140", "Inventory", ASSET, "1100", SYS_INVENTORY, ""),
         ("1150", "Prepaid Expenses", ASSET, "1100", None, ""),
+        ("1160", "Employee Advances", ASSET, "1100", SYS_EMPLOYEE_ADVANCES, ""),
         ("1200", "Fixed Assets", ASSET, "1000", None, "G"),
         ("1210", "Furniture & Fixtures", ASSET, "1200", None, ""),
         ("1220", "Vehicles", ASSET, "1200", None, ""),
@@ -1463,7 +1516,9 @@ class ACCOUNTS:
         ("2100", "Current Liabilities", LIABILITY, "2000", None, "G"),
         ("2110", "Accounts Payable", LIABILITY, "2100", SYS_PAYABLES, ""),
         ("2120", "Accrued Expenses", LIABILITY, "2100", None, ""),
-        ("2130", "Salaries Payable", LIABILITY, "2100", None, ""),
+        ("2130", "Salaries Payable", LIABILITY, "2100", SYS_SALARIES_PAYABLE, ""),
+        ("2140", "PIFSS Payable", LIABILITY, "2100", SYS_PIFSS_PAYABLE, ""),
+        ("2150", "End of Service Indemnity Provision", LIABILITY, "2100", SYS_INDEMNITY_PROVISION, ""),
         ("3000", "Equity", EQUITY, None, None, "G"),
         ("3100", "Owner's Capital", EQUITY, "3000", None, ""),
         ("3200", "Retained Earnings", EQUITY, "3000", SYS_RETAINED_EARNINGS, ""),
@@ -1474,17 +1529,21 @@ class ACCOUNTS:
         ("4120", "Sales Discounts", INCOME, "4000", SYS_SALES_DISCOUNT, "T"),
         ("4200", "Installation & Service Income", INCOME, "4000", SYS_SERVICE_INCOME, "T"),
         ("4300", "Other Income", INCOME, "4000", None, ""),
+        ("4310", "Exchange Gain / Loss (realised)", INCOME, "4000", SYS_FX_REALISED, ""),
+        ("4320", "Exchange Gain / Loss (unrealised)", INCOME, "4000", SYS_FX_UNREALISED, ""),
         ("5000", "Expenses", EXPENSE, None, None, "G"),
         ("5100", "Cost of Goods Sold", EXPENSE, "5000", SYS_COGS, "T"),
         ("5110", "Direct Job Expenses", EXPENSE, "5000", SYS_PURCHASES_EXPENSE, "T"),
         ("5120", "Stock Adjustments", EXPENSE, "5000", SYS_STOCK_ADJUSTMENT, "T"),
         ("5200", "Operating Expenses", EXPENSE, "5000", None, "G"),
-        ("5210", "Salaries & Wages", EXPENSE, "5200", None, ""),
+        ("5210", "Salaries & Wages", EXPENSE, "5200", SYS_SALARIES_EXPENSE, ""),
         ("5220", "Rent", EXPENSE, "5200", None, ""),
         ("5230", "Utilities", EXPENSE, "5200", None, ""),
         ("5240", "Transport & Fuel", EXPENSE, "5200", None, ""),
         ("5250", "Bank Charges", EXPENSE, "5200", None, ""),
         ("5260", "Office Expenses", EXPENSE, "5200", None, ""),
+        ("5270", "Social Security (PIFSS)", EXPENSE, "5200", SYS_PIFSS_EXPENSE, ""),
+        ("5280", "End of Service Indemnity", EXPENSE, "5200", SYS_INDEMNITY_EXPENSE, ""),
     )  # fmt: skip
     FLAG_GROUP: Final = "G"
     FLAG_BANK: Final = "B"
@@ -1523,6 +1582,10 @@ class ACCOUNTS:
     #: ACC_ALLOCATION.NARRATION is VARCHAR(300).
     ALLOC_NARRATION_MAX: Final = 300
     METER_RELEASE: Final = "accounts.release_allocations"
+    METER_FX_SETTLE: Final = "accounts.fx_settle"
+    METER_FX_ACCOUNT: Final = "accounts.fx_account"
+    FX_SETTLEMENT: Final = "FX_SETTLEMENT"
+    NARRATION_FX_SETTLED: Final = "Exchange difference on settling {number} ({code})"
     CODE_PERIOD_LOCKED: Final = "PERIOD_LOCKED"
     CODE_UNBALANCED: Final = "UNBALANCED"
     CODE_INSUFFICIENT_STOCK: Final = "INSUFFICIENT_STOCK"
@@ -1805,6 +1868,7 @@ class ACC_SETUP:
     METER_ITEM_LIST: Final = "accounts.item.list"
     METER_ITEM_CREATE: Final = "accounts.item.create"
     METER_ITEM_UPDATE: Final = "accounts.item.update"
+    METER_ITEM_REORDER: Final = "accounts.item.reorder_values"
     METER_ITEM_TRANSLATE: Final = "accounts.item.translate"
     METER_ITEM_TRANSLATE_LLM: Final = "accounts.item.translate_llm"
     METER_JOB_LIST: Final = "accounts.job.list"
@@ -2149,6 +2213,7 @@ class ACC_PURCHASES:
     METER_DELETE_BILL: Final = "accounts.bill.delete"
     METER_CANCEL_BILL: Final = "accounts.bill.cancel"
     METER_OPEN_BILLS: Final = "accounts.bill.open"
+    METER_BILL_FX: Final = "accounts.purchases.bill_fx"
     METER_BILL_CONTENT: Final = "accounts.bill.content"
     METER_BILL_LINES: Final = "accounts.bill.lines"
     METER_BILL_EXPENSES: Final = "accounts.bill.expenses"
@@ -2523,6 +2588,242 @@ class ACC_LEDGER:
     METER_ROUTE_TRIAL_BALANCE: Final = "accounts.ledger.route_trial_balance"
     METER_ROUTE_ACCOUNT: Final = "accounts.ledger.route_account"
     METER_ROUTE_ITEM: Final = "accounts.ledger.route_item"
+
+
+class ACC_PAYROLL:
+    """`src/app/api/accounts/payroll/` -- pay set-up, monthly runs from attendance, PIFSS, indemnity, posting."""
+
+    TAG: Final = "accounts-payroll"
+    SETTINGS_PATH: Final = "/payroll/settings"
+    PROFILES_PATH: Final = "/payroll/profiles"
+    PROFILE_PATH: Final = "/payroll/profiles/{employee_id}"
+    RUNS_PATH: Final = "/payroll/runs"
+    RUN_PATH: Final = "/payroll/runs/{run_id}"
+    RUN_RECALCULATE_PATH: Final = "/payroll/runs/{run_id}/recalculate"
+    RUN_LINE_PATH: Final = "/payroll/runs/{run_id}/lines/{line_id}"
+    RUN_POST_PATH: Final = "/payroll/runs/{run_id}/post"
+    RUN_PAY_PATH: Final = "/payroll/runs/{run_id}/pay"
+    RUN_CANCEL_PATH: Final = "/payroll/runs/{run_id}/cancel"
+
+    # Statuses
+    DRAFT: Final = "DRAFT"
+    POSTED: Final = "POSTED"
+    PAID: Final = "PAID"
+    CANCELLED: Final = "CANCELLED"
+    BOOKED: Final = (POSTED, PAID)
+
+    # Defaults of a new company's settings: Kuwait Labour Law 6/2010 and PIFSS. Confirm the PIFSS figures with the
+    # company's accountant; they change by decree and are editable in the settings.
+    DEFAULT_ABSENCE_DIVISOR: Final = 30
+    DEFAULT_OT_DAY_DIVISOR: Final = 26
+    DEFAULT_HOURS_PER_DAY: Final = "8"
+    DEFAULT_OT_RATE: Final = "1.25"
+    DEFAULT_REST_DAY_RATE: Final = "1.5"
+    DEFAULT_HOLIDAY_RATE: Final = "2"
+    DEFAULT_PIFSS_EMPLOYEE_PCT: Final = "10.5"
+    DEFAULT_PIFSS_EMPLOYER_PCT: Final = "11.5"
+    DEFAULT_PIFSS_CEILING: Final = "2750"
+    # Indemnity, art. 51 for monthly-paid staff: 15 days a year for the first 5 years, 30 after, a day being a
+    # month / 26, at most 18 months' pay.
+    INDEMNITY_FIRST_YEARS: Final = 5
+    INDEMNITY_DAYS_FIRST: Final = 15
+    INDEMNITY_DAYS_AFTER: Final = 30
+    INDEMNITY_DAY_DIVISOR: Final = 26
+    INDEMNITY_CAP_MONTHS: Final = 18
+    DAYS_PER_YEAR: Final = 365
+    MINUTES_PER_HOUR: Final = 60
+    PERCENT: Final = 100
+    #: Limits on the settings (a divisor of 0 would divide by zero; rates above 5x are typing mistakes).
+    DIVISOR_MAX: Final = 31
+    HOURS_MAX: Final = 24
+    RATE_MAX: Final = 5
+    NOTE_MAX: Final = 300
+    RUN_NOTE_MAX: Final = 500
+    CIVIL_ID_MAX: Final = 20
+    IBAN_MAX: Final = 34
+    BANK_NAME_MAX: Final = 100
+    MONTH_MAX: Final = 12
+    YEAR_MIN: Final = 2000
+    YEAR_MAX: Final = 2100
+
+    # Journal
+    NARRATION: Final = "Payroll {period:%B %Y}"
+    NARRATION_PAID: Final = "Salaries paid for {period:%B %Y}"
+    MEMO_SALARY: Final = "Salary {period:%b %Y}"
+    MEMO_INDEMNITY: Final = "Indemnity {period:%b %Y}"
+    SYSTEM_KEYS: Final = (
+        ACCOUNTS.SYS_SALARIES_EXPENSE, ACCOUNTS.SYS_SALARIES_PAYABLE, ACCOUNTS.SYS_PIFSS_PAYABLE,
+        ACCOUNTS.SYS_PIFSS_EXPENSE, ACCOUNTS.SYS_INDEMNITY_PROVISION, ACCOUNTS.SYS_INDEMNITY_EXPENSE,
+        ACCOUNTS.SYS_EMPLOYEE_ADVANCES,
+    )  # fmt: skip
+
+    # Messages
+    MSG_RUN_NOT_FOUND: Final = "Payroll run not found"
+    MSG_LINE_NOT_FOUND: Final = "Employee is not on this payroll run"
+    MSG_EMPLOYEE_NOT_FOUND: Final = "Employee not found"
+    MSG_SUB_COMPANY_NOT_FOUND: Final = "Sub company not found"
+    MSG_OVERLAP: Final = "Payroll for {period:%B %Y} already exists ({number}). Cancel it first to run it again."
+    MSG_NOT_DRAFT: Final = "Only a draft payroll can be changed"
+    MSG_NOT_POSTED: Final = "Only a posted payroll can be paid"
+    MSG_ALREADY_CANCELLED: Final = "This payroll is already cancelled"
+    MSG_NO_EMPLOYEES: Final = "No active employee has a salary set up. Set salaries under Payroll > Employees first."
+    MSG_NEGATIVE_NET: Final = "Net pay of {name} is negative ({net} KWD). Lower the deductions first."
+    MSG_PAY_ACCOUNT: Final = "Pay from a bank or cash account"
+    MSG_PAY_DATE: Final = "Payment date cannot be before the posting date"
+    MSG_FUTURE_PERIOD: Final = "Payroll cannot be run for a month that has not started"
+    MSG_SETTINGS_RANGE: Final = "{field} must be between {low} and {high}"
+    WARN_NO_PROFILE: Final = "{count} active employee(s) have no salary set up and are not on this run: {names}"
+    WARN_MONTH_OPEN: Final = "{period:%B %Y} is not over: days after today are paid in full. Recalculate at month end."
+    WARN_PAST_INDEMNITY: Final = (
+        "Indemnity for service before this first payroll ({amount} KWD) is not booked by payroll. Post it once as a "
+        "journal: debit End of Service Indemnity, credit End of Service Indemnity Provision."
+    )
+    WARN_STARTS_LATER: Final = "{count} employee(s) start after this month and are not on it: {names}"
+    NAMES_SHOWN: Final = 5
+    NAMES_MORE: Final = ", +{more} more"
+
+    # Activity
+    TARGET_RUN: Final = "Payroll {period:%B %Y}"
+    TARGET_PROFILE: Final = "Pay set-up {code}"
+    TARGET_SETTINGS: Final = "Payroll settings"
+    DETAILS_POSTED: Final = "Posted {number}: net {net} KWD, {count} employee(s)"
+    DETAILS_PAID: Final = "Paid {net} KWD on {date}"
+    DETAILS_CANCELLED: Final = "Cancelled: {reason}"
+
+    # Meters
+    METER_SETTINGS_GET: Final = "accounts.payroll.settings_get"
+    METER_SETTINGS_SAVE: Final = "accounts.payroll.settings_save"
+    METER_PROFILES: Final = "accounts.payroll.profiles"
+    METER_PROFILE_SAVE: Final = "accounts.payroll.profile_save"
+    METER_RUNS: Final = "accounts.payroll.runs"
+    METER_RUN_GET: Final = "accounts.payroll.run_get"
+    METER_RUN_CREATE: Final = "accounts.payroll.run_create"
+    METER_RUN_RECALCULATE: Final = "accounts.payroll.run_recalculate"
+    METER_RUN_LINE: Final = "accounts.payroll.run_line"
+    METER_RUN_POST: Final = "accounts.payroll.run_post"
+    METER_RUN_PAY: Final = "accounts.payroll.run_pay"
+    METER_RUN_CANCEL: Final = "accounts.payroll.run_cancel"
+    METER_RUN_DELETE: Final = "accounts.payroll.run_delete"
+    METER_BUILD_LINES: Final = "accounts.payroll.build_lines"
+    METER_ATTENDANCE: Final = "accounts.payroll.attendance"
+    METER_OPENINGS: Final = "accounts.payroll.indemnity_openings"
+    METER_ACCOUNTS: Final = "accounts.payroll.accounts"
+    METER_EMPLOYEES: Final = "accounts.payroll.employees"
+    METER_RUN_LOAD: Final = "accounts.payroll.run_load"
+    METER_TOTALS: Final = "accounts.payroll.totals"
+    METER_WARNINGS: Final = "accounts.payroll.warnings"
+    METER_DETAIL: Final = "accounts.payroll.detail"
+
+
+class ACC_REMINDERS:
+    """`src/app/api/accounts/reminders/` -- who to remind about unpaid invoices, and the reminders given."""
+
+    TAG: Final = "accounts-reminders"
+    LIST_PATH: Final = "/reminders"
+    SETTINGS_PATH: Final = "/reminders/settings"
+    PARAM_AS_OF: Final = "asOf"
+    DAYS_MAX: Final = 365
+    MESSAGE_MAX: Final = 1000
+    NOTE_MAX: Final = 300
+    #: {customer} {amount} {invoices} {company} are filled in on the screen, where the company name is known.
+    DEFAULT_MESSAGE: Final = (
+        "Dear {customer},\n\nThis is a friendly reminder that {amount} KWD is due on the following invoice(s):\n"
+        "{invoices}\n\nPlease arrange payment at your earliest convenience. If you have already paid, please ignore "
+        "this message.\n\nThank you,\n{company}"
+    )
+    MSG_CUSTOMER_NOT_FOUND: Final = "Customer not found"
+    MSG_NOTHING_DUE: Final = "{name} has nothing due"
+    TARGET_REMINDER: Final = "Reminder {code}"
+    TARGET_SETTINGS: Final = "Reminder settings"
+    DETAILS_SENT: Final = "{channel}: {amount} KWD on {count} invoice(s)"
+    METER_LIST: Final = "accounts.reminders.list"
+    METER_SETTINGS_GET: Final = "accounts.reminders.settings_get"
+    METER_SETTINGS_SAVE: Final = "accounts.reminders.settings_save"
+    METER_RECORD: Final = "accounts.reminders.record"
+    METER_OPEN_INVOICES: Final = "accounts.reminders.open_invoices"
+
+
+class ACC_REORDER:
+    """`src/app/api/accounts/reorder/` -- stock items at their reorder level and suggested purchase orders."""
+
+    TAG: Final = "accounts-reorder"
+    LIST_PATH: Final = "/reorder"
+    ORDERS_PATH: Final = "/reorder/purchase-orders"
+    #: Without a reorder quantity, order enough to get back to this many times the reorder level.
+    REFILL_TIMES: Final = 2
+    #: Suggested orders are expected this many days after today.
+    EXPECTED_DAYS: Final = 7
+    LINES_MAX: Final = 500
+    NOTES: Final = "Suggested from low stock on {date:%d %b %Y}"
+    MSG_NO_LINES: Final = "Pick at least one item to order"
+    MSG_NO_VENDOR: Final = "Choose a vendor for {code}"
+    METER_LIST: Final = "accounts.reorder.list"
+    METER_ON_ORDER: Final = "accounts.reorder.on_order"
+    METER_ORDERS: Final = "accounts.reorder.orders"
+
+
+class ACC_FX:
+    """`src/app/api/accounts/fx/` -- currencies, exchange rates, foreign documents and month-end revaluation."""
+
+    TAG: Final = "accounts-fx"
+    BASE: Final = "KWD"
+    CURRENCIES_PATH: Final = "/currencies"
+    CURRENCY_PATH: Final = "/currencies/{code}"
+    RATES_PATH: Final = "/currencies/{code}/rates"
+    RATE_ON_PATH: Final = "/currencies/{code}/rate"
+    REVALUATIONS_PATH: Final = "/fx-revaluations"
+    REVALUATION_PATH: Final = "/fx-revaluations/{revaluation_id}"
+    REVALUATION_PREVIEW_PATH: Final = "/fx-revaluations/preview"
+    REVALUATION_CANCEL_PATH: Final = "/fx-revaluations/{revaluation_id}/cancel"
+    PARAM_DATE: Final = "date"
+    CODE_PATTERN: Final = "^[A-Z]{3}$"
+    NAME_MAX: Final = 100
+    DECIMALS_MAX: Final = 3
+    DEFAULT_DECIMALS: Final = 2
+    REASON_MIN: Final = 3
+    REASON_MAX: Final = 300
+    DOC_INVOICE: Final = "SALES_INVOICE"
+    DOC_BILL: Final = "PURCHASE_BILL"
+    DETAILS_CANCELLED: Final = "Cancelled: {reason}"
+    #: NUMBER(18,8): KWD for one unit.
+    RATE_DIGITS: Final = 18
+    RATE_PLACES: Final = 8
+    RATE_QUANTUM: Final = "0.00000001"
+    MSG_NOT_FOUND: Final = "Currency {code} is not set up. Add it under Accounting > Currencies."
+    MSG_INACTIVE: Final = "Currency {code} is inactive"
+    MSG_NO_RATE: Final = "No {code} exchange rate on or before {date:%d %b %Y}. Add one under Accounting > Currencies."
+    MSG_BASE: Final = "KWD is the book currency and needs no rate"
+    MSG_PAYMENT_CURRENCY: Final = "{number} is in {code}; a {pay} payment can only pay {pay} documents"
+    MSG_PARTY_CURRENCY: Final = "{name} deals in {party}; this document is in {doc}"
+    MSG_SAME_AS_SOURCE: Final = "A {kind} must be in the currency of the document it comes from ({code})"
+    MSG_REVALUED: Final = "{date:%B %Y} is already revalued ({number}). Cancel that first."
+    MSG_REVALUATION_NOT_FOUND: Final = "Revaluation not found"
+    MSG_NOTHING_TO_REVALUE: Final = "No open foreign-currency invoice or bill on {date:%d %b %Y}"
+    MSG_NOT_MONTH_END: Final = "Revalue on the last day of a month"
+    NARRATION_REVALUE: Final = "Exchange revaluation at {date:%d %b %Y}"
+    NARRATION_REVERSE: Final = "Reversal of exchange revaluation at {date:%d %b %Y}"
+    MEMO_REVALUE: Final = "{number} {code} {fx} at {rate}"
+    TARGET_CURRENCY: Final = "Currency {code}"
+    TARGET_RATE: Final = "Exchange rate {code} {date:%d %b %Y}"
+    TARGET_REVALUATION: Final = "Exchange revaluation {date:%B %Y}"
+    DETAILS_RATE: Final = "{rate} KWD"
+    DETAILS_REVALUED: Final = "{count} document(s), difference {amount} KWD"
+    METER_CURRENCIES: Final = "accounts.fx.currencies"
+    METER_CURRENCY_SAVE: Final = "accounts.fx.currency_save"
+    METER_RATES: Final = "accounts.fx.rates"
+    METER_RATE_SAVE: Final = "accounts.fx.rate_save"
+    METER_RATE_PUT: Final = "accounts.fx.rate_put"
+    METER_RATE_ON: Final = "accounts.fx.rate_on"
+    METER_REVALUATIONS: Final = "accounts.fx.revaluations"
+    METER_REVALUATION_GET: Final = "accounts.fx.revaluation_get"
+    METER_REVALUATION_PREVIEW: Final = "accounts.fx.revaluation_preview"
+    METER_REVALUATION_POST: Final = "accounts.fx.revaluation_post"
+    METER_REVALUATION_CANCEL: Final = "accounts.fx.revaluation_cancel"
+    METER_REVALUATION_WORK: Final = "accounts.fx.revaluation_work_out"
+    METER_REVALUATION_OUT: Final = "accounts.fx.revaluation_out"
+    METER_OPEN_DOCUMENTS: Final = "accounts.fx.open_documents"
+    METER_RESOLVE: Final = "accounts.fx.resolve"
+    METER_STORE: Final = "accounts.fx.store"
 
 
 class ACC_RENUMBER:
@@ -3230,18 +3531,22 @@ class BRANDING:
 class COL:
     """Column / field names, so queries never spell one inline (R02)."""
 
+    ABSENCE_DEDUCTION: Final = "absence_deduction"
+    ABSENCE_DIVISOR: Final = "absence_divisor"
     ACCOUNT_CODE: Final = "account_code"
     ACCOUNT_ID: Final = "account_id"
     ACCOUNT_NAME: Final = "account_name"
     ACTION: Final = "action"
     ACTIVE_COMPANIES: Final = "active_companies"
     ADDRESS: Final = "address"
+    ADVANCE_RECOVERY: Final = "advance_recovery"
     AGEING_BUCKETS: Final = "ageing_buckets"
     ALLOCATED: Final = "allocated"
     ALLOCATED_AT: Final = "allocated_at"
     ALLOCATED_BY: Final = "allocated_by"
     ALLOW_NEGATIVE_STOCK: Final = "allow_negative_stock"
     AMOUNT: Final = "amount"
+    AMOUNT_DUE: Final = "amount_due"
     APPLIED: Final = "applied"
     ATTENTION: Final = "attention"
     AUTO_ABSENT: Final = "auto_absent"
@@ -3251,7 +3556,10 @@ class COL:
     BALANCE_QTY: Final = "balance_qty"
     BANK_ACCOUNT_NUMBER: Final = "bank_account_number"
     BANK_NAME: Final = "bank_name"
+    BASIC_SALARY: Final = "basic_salary"
     BILL_ID: Final = "bill_id"
+    BONUS: Final = "bonus"
+    BOOK_BALANCE: Final = "book_balance"
     BREAK_END_TIME: Final = "break_end_time"
     BREAK_START_TIME: Final = "break_start_time"
     CACHE_CREATION_TOKENS: Final = "cache_creation_tokens"
@@ -3259,8 +3567,11 @@ class COL:
     CANCEL_REASON: Final = "cancel_reason"
     CANCELLED_AT: Final = "cancelled_at"
     CASUAL_LEAVE_DAYS: Final = "casual_leave_days"
+    CHANNEL: Final = "channel"
     CITY: Final = "city"
+    CIVIL_ID: Final = "civil_id"
     CLEARED_ON: Final = "cleared_on"
+    CLOSING_RATE: Final = "closing_rate"
     CODE: Final = "code"
     COMPANIES: Final = "companies"
     COMPANY_ID: Final = "company_id"
@@ -3269,23 +3580,27 @@ class COL:
     CONTACT: Final = "contact"
     CONTACT_PERSON: Final = "contact_person"
     CONTENT: Final = "content"
+    COST: Final = "cost"
     COST_ACCOUNT_ID: Final = "cost_account_id"
     COUNTER_ACCOUNT_ID: Final = "counter_account_id"
     COUNTRY: Final = "country"
     CREATED_AT: Final = "created_at"
     CREATED_BY: Final = "created_by"
-    COST: Final = "cost"
     CREATION_DATE: Final = "creation_date"
     CREDIT: Final = "credit"
     CREDIT_NOTE_ID: Final = "credit_note_id"
+    CURRENCY_CODE: Final = "currency_code"
     CUSTOMER_ID: Final = "customer_id"
     DATA: Final = "data"
     DATE: Final = "date"
     DATE_OF_BIRTH: Final = "date_of_birth"
+    DAYS_IN_MONTH: Final = "days_in_month"
     DEALLOCATED_AT: Final = "deallocated_at"
     DEALLOCATED_BY: Final = "deallocated_by"
     DEALLOCATION_REASON: Final = "deallocation_reason"
     DEBIT: Final = "debit"
+    DECIMALS: Final = "decimals"
+    DEDUCT_LATE: Final = "deduct_late"
     DELIVERY_ADDRESS: Final = "delivery_address"
     DELIVERY_LEAD_TIME: Final = "delivery_lead_time"
     DELIVERY_NOTE_ID: Final = "delivery_note_id"
@@ -3297,12 +3612,15 @@ class COL:
     DEVICE_COUNT: Final = "device_count"
     DEVICE_ID: Final = "device_id"
     DEVICE_NAME: Final = "device_name"
+    DIFFERENCE: Final = "difference"
     DIRECTION_FIXED: Final = "direction_fixed"
     DISCOUNT: Final = "discount"
     DOC_DATE: Final = "doc_date"
     DOC_ID: Final = "doc_id"
+    DOC_NUMBER: Final = "doc_number"
     DOC_TITLE: Final = "doc_title"
     DOC_TYPE: Final = "doc_type"
+    DOCUMENT_COUNT: Final = "document_count"
     DOCUMENT_ID: Final = "document_id"
     DOCUMENT_TYPE: Final = "document_type"
     DUE_DATE: Final = "due_date"
@@ -3323,19 +3641,39 @@ class COL:
     ENTRY_DATE: Final = "entry_date"
     ENTRY_ID: Final = "entry_id"
     EST_UNIT_COST: Final = "est_unit_cost"
+    EXCHANGE_RATE: Final = "exchange_rate"
     EXPECTED_DATE: Final = "expected_date"
     FILE_NAME: Final = "file_name"
     FIRMWARE_VERSION: Final = "firmware_version"
     FIRST_NAME: Final = "first_name"
     FISCAL_YEAR_START_MONTH: Final = "fiscal_year_start_month"
     FULL_NAME: Final = "full_name"
+    FX_ADJUSTMENT: Final = "fx_adjustment"
+    FX_AMOUNT: Final = "fx_amount"
+    FX_BALANCE: Final = "fx_balance"
+    FX_DISCOUNT: Final = "fx_discount"
+    FX_GAIN: Final = "fx_gain"
+    FX_PAID: Final = "fx_paid"
+    FX_RATE: Final = "fx_rate"
+    FX_TOTAL: Final = "fx_total"
     GENERAL_NOTE: Final = "general_note"
     GRACE_PERIOD_MINUTES: Final = "grace_period_minutes"
+    GROSS_PAY: Final = "gross_pay"
     HOLIDAY_DATE: Final = "holiday_date"
+    HOLIDAY_MINUTES: Final = "holiday_minutes"
+    HOLIDAY_RATE: Final = "holiday_rate"
+    HOURS_PER_DAY: Final = "hours_per_day"
+    HOUSING_ALLOWANCE: Final = "housing_allowance"
     HR_COUNT: Final = "hr_count"
     IBAN: Final = "iban"
     ID: Final = "id"
+    INDEMNITY_ACCRUAL: Final = "indemnity_accrual"
+    INDEMNITY_BALANCE: Final = "indemnity_balance"
+    INDEMNITY_ELIGIBLE: Final = "indemnity_eligible"
+    INDEMNITY_ON_ALLOWANCES: Final = "indemnity_on_allowances"
+    INDEMNITY_OPENING: Final = "indemnity_opening"
     INPUT_TOKENS: Final = "input_tokens"
+    INVOICE_COUNT: Final = "invoice_count"
     INVOICE_ID: Final = "invoice_id"
     IP_ADDRESS: Final = "ip_address"
     IS_ACTIVE: Final = "is_active"
@@ -3362,7 +3700,9 @@ class COL:
     LAST_SEEN: Final = "last_seen"
     LAST_UPDATE_DATE: Final = "last_update_date"
     LAST_UPDATED_BY: Final = "last_updated_by"
+    LATE_DEDUCTION: Final = "late_deduction"
     LATE_GRACE_PERIOD_MINUTES: Final = "late_grace_period_minutes"
+    LATE_MINUTES: Final = "late_minutes"
     LEAVE_DATE: Final = "leave_date"
     LEAVE_DAYS: Final = "leave_days"
     LEAVE_TYPE: Final = "leave_type"
@@ -3388,35 +3728,57 @@ class COL:
     NAME_AR: Final = "name_ar"
     NAME_EN: Final = "name_en"
     NARRATION: Final = "narration"
+    NET_PAY: Final = "net_pay"
+    NEW_NUMBER: Final = "new_number"
     NEXT_NUMBER: Final = "next_number"
+    NOTE: Final = "note"
     NOTES: Final = "notes"
     NUMBER: Final = "number"
-    NEW_NUMBER: Final = "new_number"
-    OLD_NUMBER: Final = "old_number"
     OFFLINE_DEVICES: Final = "offline_devices"
+    OLD_NUMBER: Final = "old_number"
     ONLINE_DEVICES: Final = "online_devices"
     OPENING_BALANCE: Final = "opening_balance"
     OPENING_QTY: Final = "opening_qty"
     OPENING_RATE: Final = "opening_rate"
     OPERATION: Final = "operation"
+    OT_DAY_DIVISOR: Final = "ot_day_divisor"
+    OT_MINUTES: Final = "ot_minutes"
+    OT_RATE: Final = "ot_rate"
+    OTHER_ALLOWANCE: Final = "other_allowance"
+    OTHER_DEDUCTION: Final = "other_deduction"
     OUTPUT_TOKENS: Final = "output_tokens"
     OVERTIME_ENABLED: Final = "overtime_enabled"
+    OVERTIME_PAY: Final = "overtime_pay"
     OVERTIME_THRESHOLD_MINUTES: Final = "overtime_threshold_minutes"
     PADDING: Final = "padding"
     PAGE: Final = "page"
     PAGE_SIZE: Final = "page_size"
     PAID: Final = "paid"
+    PAID_DATE: Final = "paid_date"
     PARENT_ID: Final = "parent_id"
     PARTY_ID: Final = "party_id"
     PARTY_NAME: Final = "party_name"
     PASSWORD: Final = "password"
     PASSWORD_HASH: Final = "password_hash"
+    PAY_ACCOUNT_ID: Final = "pay_account_id"
     PAYMENT_ID: Final = "payment_id"
+    PAYMENT_METHOD: Final = "payment_method"
     PAYMENT_TERMS: Final = "payment_terms"
     PAYMENT_TERMS_DAYS: Final = "payment_terms_days"
     PAYMENT_TYPE: Final = "payment_type"
+    PERIOD_END: Final = "period_end"
+    PERIOD_START: Final = "period_start"
     PHONE: Final = "phone"
+    PIFSS_CEILING: Final = "pifss_ceiling"
+    PIFSS_COVERED: Final = "pifss_covered"
+    PIFSS_EMPLOYEE: Final = "pifss_employee"
+    PIFSS_EMPLOYEE_PCT: Final = "pifss_employee_pct"
+    PIFSS_EMPLOYER: Final = "pifss_employer"
+    PIFSS_EMPLOYER_PCT: Final = "pifss_employer_pct"
+    PIFSS_SALARY: Final = "pifss_salary"
     POSTED_AT: Final = "posted_at"
+    POSTING_DATE: Final = "posting_date"
+    PREFERRED_VENDOR_ID: Final = "preferred_vendor_id"
     PREFIX: Final = "prefix"
     PRINT_ACCENT: Final = "print_accent"
     PRINT_BANK_ACCOUNT_ID: Final = "print_bank_account_id"
@@ -3438,18 +3800,28 @@ class COL:
     QUOTATION_ID: Final = "quotation_id"
     QUOTE_BY: Final = "quote_by"
     RATE: Final = "rate"
+    RATE_DATE: Final = "rate_date"
     REASON: Final = "reason"
     REASONING_TOKENS: Final = "reasoning_tokens"
     REFERENCE: Final = "reference"
     REGISTRATION_NO: Final = "registration_no"
     REGISTRATION_NUMBER: Final = "registration_number"
+    REMINDER_DAYS_BEFORE: Final = "reminder_days_before"
+    REMINDER_MESSAGE: Final = "reminder_message"
+    REMINDER_REPEAT_DAYS: Final = "reminder_repeat_days"
+    REORDER_LEVEL: Final = "reorder_level"
+    REORDER_QTY: Final = "reorder_qty"
     REQUEST_DATE: Final = "request_date"
     REQUEST_ID: Final = "request_id"
     REQUESTED_AT: Final = "requested_at"
     REQUESTED_BY: Final = "requested_by"
     REQUESTED_BY_ID: Final = "requested_by_id"
     REQUESTED_BY_ROLE: Final = "requested_by_role"
+    REST_DAY_MINUTES: Final = "rest_day_minutes"
+    REST_DAY_RATE: Final = "rest_day_rate"
     RESTOCK: Final = "restock"
+    REVALUATION_ID: Final = "revaluation_id"
+    REVALUED_BALANCE: Final = "revalued_balance"
     REVERSAL_OF: Final = "reversal_of"
     REVIEW_COMMENT: Final = "review_comment"
     REVIEWED_AT: Final = "reviewed_at"
@@ -3457,11 +3829,14 @@ class COL:
     RFQ_DATE: Final = "rfq_date"
     RFQ_REFERENCE: Final = "rfq_reference"
     ROLE: Final = "role"
+    RUN_ID: Final = "run_id"
     SALES_INVOICE_ID: Final = "sales_invoice_id"
     SECRET_HASH: Final = "secret_hash"
     SELLING_PRICE: Final = "selling_price"
+    SENT_ON: Final = "sent_on"
     SERIAL_NUMBER: Final = "serial_number"
     SERVICE: Final = "service"
+    SERVICE_START_DATE: Final = "service_start_date"
     SHIFT_ID: Final = "shift_id"
     SHIFT_NAME: Final = "shift_name"
     SICK_LEAVE_DAYS: Final = "sick_leave_days"
@@ -3484,16 +3859,24 @@ class COL:
     TIMEZONE: Final = "timezone"
     TOTAL: Final = "total"
     TOTAL_COMPANIES: Final = "total_companies"
+    TOTAL_DEDUCTIONS: Final = "total_deductions"
     TOTAL_DEVICES: Final = "total_devices"
+    TOTAL_DIFFERENCE: Final = "total_difference"
     TOTAL_EMPLOYEES: Final = "total_employees"
+    TOTAL_GROSS: Final = "total_gross"
+    TOTAL_INDEMNITY: Final = "total_indemnity"
+    TOTAL_NET: Final = "total_net"
     TOTAL_PAGES: Final = "total_pages"
+    TOTAL_PIFSS_EMPLOYER: Final = "total_pifss_employer"
     TOTAL_SUB_COMPANIES: Final = "total_sub_companies"
     TOTAL_TOKENS: Final = "total_tokens"
     TOTAL_USERS: Final = "total_users"
     TOTAL_WORK_MINUTES: Final = "total_work_minutes"
+    TRANSPORT_ALLOWANCE: Final = "transport_allowance"
     TYPE: Final = "type"
     UNIQUE_EMPLOYEES_TODAY: Final = "unique_employees_today"
     UNIT_COST: Final = "unit_cost"
+    UNPAID_DAYS: Final = "unpaid_days"
     UOM: Final = "uom"
     UPDATED_AT: Final = "updated_at"
     USAGE_ID: Final = "usage_id"
@@ -3504,8 +3887,8 @@ class COL:
     USERNAME: Final = "username"
     VALID_UNTIL: Final = "valid_until"
     VALUE: Final = "value"
-    VENDOR_ID: Final = "vendor_id"
     VEHICLE_ID: Final = "vehicle_id"
+    VENDOR_ID: Final = "vendor_id"
     VENDOR_REF: Final = "vendor_ref"
     VERIFY_MODE: Final = "verify_mode"
     WEEKLY_OFF: Final = "weekly_off"
@@ -3856,6 +4239,12 @@ class EMPLOYEES:
     METER_SET_STATUS: Final = "employees.set_status"
     METER_SET_SHIFT: Final = "employees.set_shift"
     METER_RESOLVE_SHIFT: Final = "employees.resolve_shift"
+    METER_DEFAULT_SHIFT: Final = "employees.default_shift"
+    #: Without the Time module nobody can create shifts, yet every employee needs one (attendance works from it if
+    #: Time is switched on later), so the sub company gets this office-hours shift on its first employee.
+    DEFAULT_SHIFT_NAME: Final = "General"
+    DEFAULT_SHIFT_START: Final = "09:00"
+    DEFAULT_SHIFT_END: Final = "17:00"
     METER_RESOLVE_DEPARTMENT: Final = "employees.resolve_department"
     MSG_BAD_TYPE: Final = "Employee type must be one of: {values}"
     MSG_SELECT_SHIFT: Final = "Select a shift for this employee"

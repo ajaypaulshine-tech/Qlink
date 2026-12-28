@@ -8,3 +8,7 @@ export { creditService } from './credits.service';
 export { reportsService, dashboardAccountsService } from './reports.service';
 export { migrationService } from './migration.service';
 export { attachmentService } from './attachments.service';
+export { payrollService } from './payroll.service';
+export { reminderService } from './reminders.service';
+export { reorderService } from './reorder.service';
+export { fxService } from './fx.service';

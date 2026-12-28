@@ -13,8 +13,9 @@ export const newLineKey = () => `l${++keySeq}`;
 
 export const blankLine = (): EditableLine => ({ key: newLineKey(), itemId: '', qty: 1000, rate: 0 });
 
-export const fromDocLines = (lines: DocLine[]): EditableLine[] =>
-  lines.map((l) => ({ key: newLineKey(), itemId: l.itemId, qty: l.qty, rate: l.rate }));
+/** Editable copies of saved lines. `foreign`: the document is in a foreign currency, so its rates are `fxRate`. */
+export const fromDocLines = (lines: DocLine[], foreign = false): EditableLine[] =>
+  lines.map((l) => ({ key: newLineKey(), itemId: l.itemId, qty: l.qty, rate: foreign && l.fxRate !== undefined ? l.fxRate : l.rate }));
 
 /** Per-line problems a form can show before sending (the service re-checks everything). */
 export function lineErrors(lines: EditableLine[]): Record<string, string> {

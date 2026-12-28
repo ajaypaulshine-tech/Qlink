@@ -65,3 +65,13 @@ export function marginPercent(margin: Fils, amount: Fils): string {
   if (!amount) return '-';
   return `${((margin / amount) * 100).toFixed(1)}%`;
 }
+
+/**
+ * An amount in any currency, held like fils (thousandths), for display: "1,234.50 USD". `decimals` is the
+ * currency's (USD 2, KWD 3); KWD keeps formatKwd's look.
+ */
+export function formatMoney(value: Fils, code = 'KWD', decimals = 3): string {
+  if (code === 'KWD') return formatKwd(value);
+  const shown = (Math.round(value) / SCALE).toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+  return `${shown} ${code}`;
+}

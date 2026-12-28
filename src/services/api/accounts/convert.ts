@@ -28,3 +28,24 @@ export function nullToUndefined<T extends object>(row: T): T {
 export function unwrap<T>(body: T[] | { data: T[] }): T[] {
   return Array.isArray(body) ? body : body.data;
 }
+
+/** Foreign-currency fields every priced document and line may carry (see types `FxFields` / `FxLineFields`). */
+const FX_MONEY = ['fxTotal', 'fxDiscount', 'fxPaid', 'fxGain', 'fxRate', 'fxAmount', 'fxAvailable'] as const;
+
+/**
+ * Converts a document's or line's foreign amounts ("123.45" → thousandths) and its exchange rate (string → number).
+ * KWD documents come back with `currencyCode: 'KWD'`, `exchangeRate: 1` and no foreign amounts.
+ */
+export function withFx<T extends object>(row: T, raw: Record<string, unknown>): T {
+  const out = { ...row } as Record<string, unknown>;
+  for (const key of FX_MONEY) if (raw[key] != null) out[key] = parseKwd(raw[key] as string);
+  if (raw.exchangeRate != null) out.exchangeRate = Number(raw.exchangeRate);
+  return out as T;
+}
+
+/** The currency fields of a request body: omitted for KWD (the party's currency then applies server side). */
+export function fxBody(input: { currencyCode?: string; exchangeRate?: number }): Record<string, string> {
+  if (!input.currencyCode) return {};
+  if (input.currencyCode === 'KWD') return { currencyCode: 'KWD' };
+  return { currencyCode: input.currencyCode, ...(input.exchangeRate ? { exchangeRate: String(input.exchangeRate) } : {}) };
+}

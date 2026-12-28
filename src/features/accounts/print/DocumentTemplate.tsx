@@ -140,6 +140,8 @@ export interface PrintDoc {
   /** Rows under the total, e.g. paid and balance due. */
   totals?: Array<[string, string]>;
   amountInWords?: string;
+  /** Currency the amounts are printed in (default KWD). */
+  currency?: string;
   /** Commercial terms (delivery, validity, payment). */
   terms?: Array<[string, string]>;
   generalNote?: string;
@@ -287,7 +289,7 @@ export function DocumentTemplate({ doc, company, branding }: { doc: PrintDoc; co
         <th className="w-16 py-2 pr-2 text-right text-[7.5pt] font-semibold uppercase tracking-wider">Qty</th>
         <th className="w-14 py-2 pr-3 text-left text-[7.5pt] font-semibold uppercase tracking-wider">Unit</th>
         {doc.showPrices && <th className="w-24 py-2 pr-3 text-right text-[7.5pt] font-semibold uppercase tracking-wider">Unit price</th>}
-        {doc.showPrices && <th className="w-28 py-2 pr-3 text-right text-[7.5pt] font-semibold uppercase tracking-wider">Amount (KWD)</th>}
+        {doc.showPrices && <th className="w-28 py-2 pr-3 text-right text-[7.5pt] font-semibold uppercase tracking-wider">Amount ({doc.currency ?? 'KWD'})</th>}
       </tr>
     </thead>
   );
@@ -318,12 +320,13 @@ export function DocumentTemplate({ doc, company, branding }: { doc: PrintDoc; co
         <th className="w-9 py-2 pl-3 text-left text-[7.5pt] font-semibold uppercase tracking-wider">No.</th>
         <th className="w-[38%] py-2 pr-2 text-left text-[7.5pt] font-semibold uppercase tracking-wider">Particulars</th>
         <th className="py-2 pr-2 text-left text-[7.5pt] font-semibold uppercase tracking-wider">Narration</th>
-        <th className="w-28 py-2 pr-3 text-right text-[7.5pt] font-semibold uppercase tracking-wider">Amount (KWD)</th>
+        <th className="w-28 py-2 pr-3 text-right text-[7.5pt] font-semibold uppercase tracking-wider">Amount ({doc.currency ?? 'KWD'})</th>
       </tr>
     </thead>
   );
   const entryRow = (i: number) => {
-    const e = entries[i]!;
+    const e = entries[i];
+    if (!e) return null;
     return (
       <tr key={i} className="break-inside-avoid border-b border-slate-200 align-top" style={i % 2 ? { backgroundColor: tint } : undefined}>
         <td className="py-2 pl-3 tabular-nums text-slate-500">{i + 1}</td>
@@ -416,8 +419,10 @@ export function DocumentTemplate({ doc, company, branding }: { doc: PrintDoc; co
 
   const allLines = Array.from({ length: lines.length + blanks }, (_, i) => i);
   const allEntries = entries.map((_, i) => i);
-  // Until the parts are measured (the first layout pass), everything sits on one page.
-  const pages = sheets ?? [{ top: true, lines: allLines, entries: allEntries, tail: true }];
+  // Until the parts are measured (the first layout pass), everything sits on one page. Cuts measured for an earlier
+  // version of the document (more voucher rows than it has now) are not used; it is measured again straight after.
+  const current = sheets?.every((p) => p.entries.every((i) => i < entries.length) && p.lines.every((i) => i < allLines.length));
+  const pages = sheets && current ? sheets : [{ top: true, lines: allLines, entries: allEntries, tail: true }];
 
   return (
     <div className="relative mx-auto max-w-[210mm] text-[9.5pt] leading-snug text-slate-800" style={keepColour}>

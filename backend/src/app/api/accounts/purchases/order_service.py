@@ -5,6 +5,8 @@ import datetime as dt
 
 from src.app.api.accounts import engine
 from src.app.api.accounts.access import Books
+from src.app.api.accounts.fx import documents as fxdocs
+from src.app.api.accounts.fx.schemas import fx_fields, fx_line_fields
 from src.app.api.accounts.purchases import schemas as s
 from src.app.api.accounts.purchases import service as bills
 from src.core.artifacts.constants.default import ACC_PURCHASES as P
@@ -37,6 +39,7 @@ def _open(row: AccPurchaseOrder) -> None:
 def _line_out(row: AccPurchaseOrderLine) -> s.LineOut:
     """Pure helper."""
     return s.LineOut(
+        **fx_line_fields(row),
         id=row.id, item_id=row.item_id, item_code=row.item_code, name_en=row.name_en, name_ar=row.name_ar,
         uom=row.uom, qty=row.qty, rate=row.rate, amount=row.amount,
     )  # fmt: skip
@@ -56,6 +59,7 @@ async def _outs(books: Books, rows: list[AccPurchaseOrder], tx: query.Runner = N
             by_order.setdefault(line.purchase_order_id, []).append(_line_out(line))
         return [
             s.OrderOut(
+                **fx_fields(r),
                 id=r.id,
                 number=r.number,
                 vendor_id=r.vendor_id,
@@ -81,22 +85,25 @@ async def _outs(books: Books, rows: list[AccPurchaseOrder], tx: query.Runner = N
         m.done()
 
 
-async def _content(tx: query.Runner, books: Books, body: s.OrderIn) -> tuple[dict, list[dict]]:
-    """Checks the form; returns the header values and the built lines."""
+async def _content(tx: query.Runner, books: Books, body: s.OrderIn) -> tuple[dict, list[dict], fxdocs.DocFx]:
+    """Checks the form; returns the header values (KWD), the built lines and the order's currency."""
     m = Meter(P.METER_PO_CONTENT)
     try:
-        await bills._vendor(books, body.vendor_id, tx, active=True)
+        vendor = await bills._vendor(books, body.vendor_id, tx, active=True)
         await engine.open_job(tx, books, body.job_id)
         if body.expected_date < body.date:
             raise BadRequestError(P.MSG_PO_EXPECTED_BEFORE)
-        lines = await bills._item_lines(tx, books, body.lines)
+        doc = await fxdocs.resolve(
+            books, body.currency_code, body.exchange_rate, body.date, tx, default=vendor.currency_code
+        )
+        lines = await bills._item_lines(tx, books, fxdocs.lines_in_kwd(body.lines, doc))
         header = {
             COL.VENDOR_ID: body.vendor_id, COL.DOC_DATE: body.date, COL.EXPECTED_DATE: body.expected_date,
             COL.JOB_ID: body.job_id or None, COL.REFERENCE: body.reference,
             COL.DELIVERY_ADDRESS: body.delivery_address, COL.NOTES: body.notes,
             COL.TOTAL: round3(sum((x[COL.AMOUNT] for x in lines), ZERO)),
         }  # fmt: skip
-        return header, lines
+        return header, lines, doc
     except Exception as exc:
         m.error(exc)
         raise
@@ -153,7 +160,7 @@ async def create_order(books: Books, body: s.OrderIn) -> s.OrderOut:
     m = Meter(P.METER_PO_CREATE)
     try:
         async with db.transaction() as tx:
-            header, lines = await _content(tx, books, body)
+            header, lines, doc = await _content(tx, books, body)
             number = await engine.next_number(tx, books, ACCOUNTS.PURCHASE_ORDER)
             order_id = new_id(IDS.ACC_PURCHASE_ORDER_PREFIX)
             await query.insert(
@@ -169,6 +176,7 @@ async def create_order(books: Books, body: s.OrderIn) -> s.OrderOut:
                 tx=tx,
             )
             await _save_lines(tx, books, order_id, lines)
+            await _store_fx(tx, books, order_id, doc, body)
             await bills._log(
                 books, ACTION.CREATED, P.TARGET_ORDER.format(number=number), tx,
                 P.DETAIL_TOTAL.format(amount=header[COL.TOTAL]),
@@ -181,15 +189,24 @@ async def create_order(books: Books, body: s.OrderIn) -> s.OrderOut:
         m.done()
 
 
+async def _store_fx(tx: query.Runner, books: Books, order_id: str, doc: fxdocs.DocFx, body: s.OrderIn) -> None:
+    """Thin: runs inside the caller's try."""
+    await fxdocs.store(
+        tx, books, AccPurchaseOrder, order_id, doc, line_model=AccPurchaseOrderLine,
+        fk_column=COL.PURCHASE_ORDER_ID, lines=body.lines,
+    )  # fmt: skip
+
+
 async def update_order(books: Books, order_id: str, body: s.OrderIn) -> s.OrderOut:
     m = Meter(P.METER_PO_UPDATE)
     try:
         async with db.transaction() as tx:
             row = await _fetch(books, order_id, tx)
             _open(row)
-            header, lines = await _content(tx, books, body)
+            header, lines, doc = await _content(tx, books, body)
             await query.update(AccPurchaseOrder, header, [query.eq(COL.ID, order_id)], actor=books.actor, tx=tx)
             await _save_lines(tx, books, order_id, lines)
+            await _store_fx(tx, books, order_id, doc, body)
             await bills._log(books, ACTION.UPDATED, P.TARGET_ORDER.format(number=row.number), tx)
             return await get_order(books, order_id, tx)
     except Exception as exc:
@@ -256,12 +273,14 @@ async def convert_to_bill(books: Books, order_id: str) -> s.BillOut:
                 tx=tx,
             )
             today = dt.date.today()
+            # The bill keeps the order's currency and prices, at today's rate (the bill is what is booked).
+            doc = fxdocs.of(row)
             bill_id, _total = await bills.insert_draft_bill(
                 tx, books,
                 s.BillIn(
                     vendor_id=row.vendor_id, date=today, due_date=today + dt.timedelta(days=vendor.payment_terms_days),
-                    job_id=row.job_id, reference=row.number, notes=row.notes,
-                    lines=[s.LineIn(item_id=x.item_id, qty=x.qty, rate=x.rate) for x in lines],
+                    job_id=row.job_id, reference=row.number, notes=row.notes, currency_code=doc.code,
+                    lines=[s.LineIn(item_id=x.item_id, qty=x.qty, rate=fxdocs.entered_rate(x, doc)) for x in lines],
                 ),
             )  # fmt: skip
             await query.update(

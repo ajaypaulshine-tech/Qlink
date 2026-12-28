@@ -14,6 +14,7 @@ import { useToast } from '@/components/feedback/ToastContext';
 import { useAuthStore } from '@/store/authStore';
 import { useSubCompanyScope } from '@/hooks/useSubCompanyScope';
 import { useDepartments } from '@/features/configuration/hooks/useDepartments';
+import { useFeatureAccess } from '@/features/modules/hooks/useModules';
 import type { Employee } from '@/types/employee';
 import { formatDate } from '@/utils/date';
 import type { SortDir } from '@/lib/sort';
@@ -63,6 +64,7 @@ export function EmployeesPage() {
 
   const basePath = scope.basePath;
 
+  const timeOn = useFeatureAccess().isModuleEnabled('time');
   const columns: Column<Employee>[] = [
     {
       key: 'fullName', header: 'Employee', sortable: true, sortValue: (r) => r.fullName,
@@ -81,7 +83,10 @@ export function EmployeesPage() {
       : []),
     { key: 'department', header: 'Department', sortable: true, sortValue: (r) => r.department, accessor: (r) => <span className="text-sm">{r.department}</span> },
     { key: 'designation', header: 'Designation', sortable: true, sortValue: (r) => r.designation, accessor: (r) => <span className="text-sm text-surface-600">{r.designation}</span> },
-    { key: 'shiftName', header: 'Shift', sortable: true, sortValue: (r) => r.shiftName, accessor: (r) => r.shiftName ? <span className="text-sm">{r.shiftName}</span> : <span className="text-surface-400 text-sm">—</span> },
+    // Shifts belong to Time Management.
+    ...(timeOn
+      ? [{ key: 'shiftName', header: 'Shift', sortable: true, sortValue: (r: Employee) => r.shiftName, accessor: (r: Employee) => r.shiftName ? <span className="text-sm">{r.shiftName}</span> : <span className="text-surface-400 text-sm">—</span> }]
+      : []),
     { key: 'joiningDate', header: 'Joining Date', sortable: true, sortValue: (r) => r.joiningDate, accessor: (r) => formatDate(r.joiningDate), width: '120px' },
     { key: 'status', header: 'Status', sortable: true, sortValue: (r) => r.status, accessor: (r) => <StatusBadge status={r.status} />, width: '100px' },
     {

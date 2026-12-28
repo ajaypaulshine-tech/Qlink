@@ -7,10 +7,13 @@ Mirrors the frontend mock's `credits.service.ts`.
 """
 
 from decimal import Decimal
+from types import SimpleNamespace
+from typing import Any
 
 from src.app.api.accounts import engine
 from src.app.api.accounts.access import Books
 from src.app.api.accounts.credits import schemas as s
+from src.app.api.accounts.fx import documents as fxdocs
 from src.app.api.accounts.setup import service as setup_service
 from src.app.api.common import activity, modules
 from src.core.artifacts.constants.default import (
@@ -24,7 +27,7 @@ from src.core.artifacts.constants.default import (
 )
 from src.core.exceptions import BadRequestError, ConflictError, NotFoundError
 from src.core.lib import db, query
-from src.core.lib.money import ZERO
+from src.core.lib.money import ZERO, round3
 from src.core.utils.metering import Meter
 from src.db.models.accounts import (
     AccAllocation,
@@ -74,16 +77,31 @@ async def _held_money(
             query.in_(COL.PAYMENT_ID, [r.id for r in rows]),
         ],
     )
-    return [
-        s.AvailableCredit(
-            source=source,
-            id=r.id,
-            number=r.number,
-            date=r.doc_date,
-            available=r.amount - sum((a.amount for a in used if a.payment_id == r.id), ZERO),
-        )
-        for r in rows
-    ]
+    return [_credit(source, r, r.amount - sum((a.amount for a in used if a.payment_id == r.id), ZERO)) for r in rows]
+
+
+def _credit(source: str, row: Any, available: Decimal) -> s.AvailableCredit:
+    """An unused credit with its currency. Its foreign amount is the KWD left at the rate it was booked. Pure."""
+    doc = fxdocs.of(row)
+    return s.AvailableCredit(
+        source=source, id=row.id, number=row.number, date=row.doc_date, available=available,
+        currency_code=doc.code, exchange_rate=doc.rate,
+        fx_available=round3(available / doc.rate) if doc.foreign else None,
+    )  # fmt: skip
+
+
+def _fits(credit: s.AvailableCredit, document: Any) -> bool:
+    """A credit settles documents in its own currency only. Pure, no I/O."""
+    return credit.currency_code == fxdocs.of(document).code
+
+
+def _amounts(credit: s.AvailableCredit, document: Any, wanted: Decimal) -> tuple[Decimal, Decimal | None]:
+    """(KWD, foreign) to allocate when `wanted` (in the document's currency) of `credit` settles `document`. A foreign
+    document is cleared at the rate it was booked; the credit gives up no more KWD than it has. Pure, no I/O."""
+    if not fxdocs.of(document).foreign:
+        return min(wanted, credit.available, document.total - document.paid), None
+    fx_amount = min(wanted, credit.fx_available or ZERO, fxdocs.open_fx(document))
+    return min(fxdocs.kwd_share(document, fx_amount), credit.available), fx_amount
 
 
 async def _credit_documents(
@@ -98,10 +116,7 @@ async def _credit_documents(
             query.eq(COL.STATUS, ACCOUNTS.POSTED),
         ],
     )
-    return [
-        s.AvailableCredit(source=source, id=r.id, number=r.number, date=r.doc_date, available=r.total - r.allocated)
-        for r in rows
-    ]
+    return [_credit(source, r, r.total - r.allocated) for r in rows]
 
 
 async def _available(books: Books, kind: str, party_id: str) -> list[s.AvailableCredit]:
@@ -155,29 +170,54 @@ async def _lock(tx: query.Runner, books: Books, model: type[query.Entity], row_i
 
 
 async def auto_apply(
-    tx: query.Runner, books: Books, kind: str, party_id: str, document_id: str, outstanding: Decimal
+    tx: query.Runner,
+    books: Books,
+    kind: str,
+    party_id: str,
+    document_id: str,
+    outstanding: Decimal,
+    document: Any = None,
 ) -> str | None:
     """Settles a just-posted invoice (customer) or bill (vendor) from the party's unused credit, oldest first, inside
     the posting's transaction, so the document's status matches the party balance the ledger already nets.
-    Returns what was applied, for the posting's activity-log line, or None when there was nothing to apply."""
+    `document` (the posted row) lets a foreign-currency document take credit in its own currency only; without it
+    the document is treated as KWD. Returns what was applied, for the posting's activity-log line, or None."""
     m = Meter(ACC_CREDITS.METER_AUTO_APPLY)
     try:
         customer_side = kind == ACC_SETUP.KIND_CUSTOMER
-        candidates = await _available(books, kind, party_id)
+        doc = fxdocs.of(document) if document is not None else fxdocs.KWD
+        candidates = [c for c in await _available(books, kind, party_id) if c.currency_code == doc.code]
         for credit in candidates:
             await _lock(tx, books, _SOURCE_MODEL[credit.source], credit.id)
         # Re-read once the sources are locked: another apply may have used some of them in between.
+        fresh = (
+            [c for c in await _available(books, kind, party_id) if c.currency_code == doc.code] if candidates else []
+        )
+        # What is still open, kept here as credits are applied (no re-read of the document).
+        state = SimpleNamespace(
+            total=document.total if document is not None else outstanding,
+            paid=document.paid if document is not None else ZERO,
+            fx_total=getattr(document, COL.FX_TOTAL, None), fx_paid=getattr(document, COL.FX_PAID, ZERO),
+            exchange_rate=doc.rate, currency_code=doc.code,
+        )  # fmt: skip
+        if document is not None:
+            state.paid = state.total - outstanding
         applied: list[str] = []
-        for credit in await _available(books, kind, party_id) if candidates else []:
+        for credit in fresh:
             if outstanding <= 0:
                 break
-            amount = min(credit.available, outstanding)
+            wanted = fxdocs.open_fx(state) if doc.foreign else outstanding
+            amount, fx_amount = _amounts(credit, state, wanted)
+            if amount <= 0:
+                continue
             await engine.allocate(
                 tx, books, payment_type=_PAYMENT_TYPE[credit.source], payment_id=credit.id,
                 document_type=ACCOUNTS.DOC_INVOICE if customer_side else ACCOUNTS.DOC_BILL, document_id=document_id,
-                amount=amount,
+                amount=amount, fx_amount=fx_amount,
             )  # fmt: skip
             outstanding -= amount
+            state.paid += amount
+            state.fx_paid += fx_amount or ZERO
             applied.append(ACC_CREDITS.DETAILS.format(amount=amount, credit=credit.number))
         return ACC_CREDITS.DETAILS_SEPARATOR.join(applied) or None
     except Exception as exc:
@@ -221,16 +261,19 @@ async def apply_credit(books: Books, body: s.ApplyCreditIn) -> None:
                 ),
                 None,
             )
-            if credit is None:
+            if credit is None or not _fits(credit, document):
                 raise BadRequestError(
                     ACC_CREDITS.MSG_NOT_AVAILABLE_CUSTOMER if customer_side else ACC_CREDITS.MSG_NOT_AVAILABLE_VENDOR
                 )
-            if body.amount > credit.available:
+            # A foreign document takes `amount` in its own currency.
+            foreign = fxdocs.of(document).foreign
+            available = credit.fx_available or ZERO if foreign else credit.available
+            if body.amount > available:
                 raise ConflictError(
-                    ACC_CREDITS.MSG_UNUSED.format(available=credit.available, number=credit.number),
+                    ACC_CREDITS.MSG_UNUSED.format(available=available, number=credit.number),
                     code=ACC_CREDITS.CODE_OVER_APPLIED,
                 )
-            outstanding: Decimal = document.total - document.paid
+            outstanding: Decimal = fxdocs.open_fx(document) if foreign else document.total - document.paid
             if body.amount > outstanding:
                 raise ConflictError(
                     ACC_CREDITS.MSG_OUTSTANDING.format(number=document.number, balance=outstanding),
@@ -243,7 +286,8 @@ async def apply_credit(books: Books, body: s.ApplyCreditIn) -> None:
                 payment_id=body.source_id,
                 document_type=ACCOUNTS.DOC_INVOICE if customer_side else ACCOUNTS.DOC_BILL,
                 document_id=document.id,
-                amount=body.amount,
+                amount=_amounts(credit, document, body.amount)[0],
+                fx_amount=_amounts(credit, document, body.amount)[1],
             )
             target = (ACC_CREDITS.TARGET_INVOICE if customer_side else ACC_CREDITS.TARGET_BILL).format(
                 number=document.number

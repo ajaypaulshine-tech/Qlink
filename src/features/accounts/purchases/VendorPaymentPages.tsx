@@ -10,11 +10,13 @@ import { PageLoader } from '@/components/feedback/PageLoader';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { useToast } from '@/components/feedback/ToastContext';
 import { formatDate, formatDateTime, todayISO } from '@/utils/date';
-import { formatKwd, sumFils, type Fils } from '@/lib/money';
+import { formatKwd, formatMoney, sumFils, type Fils } from '@/lib/money';
 import type { PayMethod } from '@/types/accounts';
 import { useAccountBalances, useCancelVendorPayment, useChart, useCreateVendorPayment, useOpenBills, useVendorPayment, useVendors } from '../hooks/useAccounts';
 import { useAccountsAccess, useLookups } from '../hooks/useAccountsAccess';
-import { DecimalInput, DocStatus, Kwd } from '../components/Money';
+import { Amount, DecimalInput, DocStatus, Kwd } from '../components/Money';
+import { CurrencyFields, type CurrencyValue } from '../components/CurrencyFields';
+import { isForeign, openBalance, payableDocs } from '../components/fx';
 import { ACC, CancelDialog, Field } from '../components/shared';
 import { PrintLink } from '../print/PrintLink';
 
@@ -40,7 +42,12 @@ export function VendorPaymentFormPage() {
   const [submitted, setSubmitted] = useState(false);
   const preselect = params.get('bill');
 
-  const { data: open = [], isLoading: loadingOpen } = useOpenBills(vendorId);
+  const [fx, setFx] = useState<CurrencyValue>({ currencyCode: 'KWD', exchangeRate: 1 });
+  const code = fx.currencyCode;
+  const { data: allOpen = [], isLoading: loadingOpen } = useOpenBills(vendorId);
+  // A foreign payment settles bills in its currency only, against their foreign balance.
+  const open = useMemo(() => payableDocs(allOpen, code).map((o) => ({ ...o, balance: openBalance(o, code) })), [allOpen, code]);
+  const vendor = vendors.find((v) => v.party.id === vendorId)?.party;
   const moneyAccounts = useMemo(
     () => chart.filter((a) => !a.isGroup && a.status === 'ACTIVE' && (method === 'CASH' ? a.isCash : a.isBank)),
     [chart, method]
@@ -54,12 +61,18 @@ export function VendorPaymentFormPage() {
   const [prefilled, setPrefilled] = useState(false);
   useEffect(() => {
     if (prefilled || !preselect) return;
+    const source = allOpen.find((o) => o.id === preselect);
+    if (!source) return;
+    if (isForeign(source) && source.currencyCode !== code) {
+      setFx({ currencyCode: source.currencyCode!, exchangeRate: fx.exchangeRate });
+      return;
+    }
     const bill = open.find((o) => o.id === preselect);
     if (!bill) return;
     setAmount(bill.balance);
     setAlloc({ [bill.id]: bill.balance });
     setPrefilled(true);
-  }, [open, preselect, prefilled]);
+  }, [open, allOpen, preselect, prefilled, code, fx.exchangeRate]);
 
   const allocated = sumFils(Object.values(alloc));
   const advance = amount - allocated;
@@ -82,7 +95,7 @@ export function VendorPaymentFormPage() {
     !vendorId && 'Choose a vendor',
     !accountId && `Choose a ${method === 'CASH' ? 'cash' : 'bank'} account`,
     !(amount > 0) && 'Enter the amount paid',
-    allocated > amount && `Matched ${formatKwd(allocated)} is more than the amount paid`,
+    allocated > amount && `Matched ${formatMoney(allocated, code)} is more than the amount paid`,
     ...open.filter((o) => (alloc[o.id] ?? 0) > o.balance).map((o) => `${o.number}: more than its balance`),
   ].filter(Boolean) as string[];
 
@@ -91,7 +104,7 @@ export function VendorPaymentFormPage() {
     if (problems.length) return;
     try {
       const p = await create.mutateAsync({
-        vendorId, date, method, accountId, amount,
+        vendorId, date, method, accountId, amount, currencyCode: code, exchangeRate: fx.exchangeRate,
         reference: reference.trim() || undefined,
         notes: notes.trim() || undefined,
         allocations: Object.entries(alloc).filter(([, v]) => v > 0)
@@ -113,6 +126,7 @@ export function VendorPaymentFormPage() {
           <Select label="Vendor" required value={vendorId} onChange={(e) => { setVendorId(e.target.value); setAlloc({}); setNarr({}); }}
             options={[{ label: 'Select vendor…', value: '' }, ...vendors.map((v) => ({ label: `${v.party.code} · ${v.party.name} (we owe ${formatKwd(v.balance)})`, value: v.party.id }))]} />
           <Input label="Date" type="date" required value={date} max={todayISO()} onChange={(e) => e.target.value && setDate(e.target.value)} />
+          <CurrencyFields value={fx} onChange={(next) => { if (next.currencyCode !== code) setAlloc({}); setFx(next); }} date={date} partyCurrency={vendor?.currencyCode} />
           <Select label="Paid by" value={method} onChange={(e) => setMethod(e.target.value as PayMethod)}
             options={[{ label: 'Bank (cheque / transfer)', value: 'BANK' }, { label: 'Cash', value: 'CASH' }]}
             hint={method === 'CASH' ? 'Numbered in the Cash Payments series' : 'Numbered in the Bank Payments series'} />
@@ -120,9 +134,9 @@ export function VendorPaymentFormPage() {
             hint={accountId ? `Balance ${formatKwd(available)}` : undefined}
             options={moneyAccounts.map((a) => ({ label: `${a.code} · ${a.name}`, value: a.id }))} />
           <div>
-            <label htmlFor="vp-amount" className="form-label">Amount paid (KWD) <span className="text-danger-500">*</span></label>
+            <label htmlFor="vp-amount" className="form-label">Amount paid ({code}) <span className="text-danger-500">*</span></label>
             <DecimalInput id="vp-amount" value={amount} onValueChange={setAmount} invalid={submitted && !(amount > 0)} />
-            {amount > available && accountId && <p className="mt-1 text-xs text-warning-700">More than the account balance of {formatKwd(available)}</p>}
+            {Math.round(amount * fx.exchangeRate) > available && accountId && <p className="mt-1 text-xs text-warning-700">More than the account balance of {formatKwd(available)}</p>}
           </div>
           <Input label="Reference" value={reference} maxLength={60} onChange={(e) => setReference(e.target.value)} placeholder="Cheque or transfer number" />
         </CardBody>
@@ -147,7 +161,7 @@ export function VendorPaymentFormPage() {
                   <td className="table-td font-medium">{o.number}</td>
                   <td className="table-td">{formatDate(o.date)}</td>
                   <td className={`table-td ${o.daysOverdue ? 'text-danger-600' : ''}`}>{formatDate(o.dueDate)}{o.daysOverdue ? ` (${o.daysOverdue}d overdue)` : ''}</td>
-                  <td className="table-td text-right"><Kwd value={o.balance} /></td>
+                  <td className="table-td text-right"><Amount value={o.balance} currency={code} /></td>
                   <td className="table-td">
                     <input className="form-input text-sm" value={narr[o.id] ?? ''} maxLength={300} placeholder="Optional"
                       onChange={(e) => setNarr((n) => ({ ...n, [o.id]: e.target.value }))} aria-label={`Narration for ${o.number}`} />
@@ -161,8 +175,11 @@ export function VendorPaymentFormPage() {
           </table>
         </div>
         <CardBody className="flex flex-col items-end gap-1 border-t border-surface-100 text-sm">
-          <div className="flex w-full max-w-xs justify-between"><span className="text-surface-500">Matched</span><Kwd value={allocated} /></div>
-          <div className="flex w-full max-w-xs justify-between font-semibold"><span>Advance</span><Kwd value={advance} code /></div>
+          <div className="flex w-full max-w-xs justify-between"><span className="text-surface-500">Matched</span><Amount value={allocated} currency={code} /></div>
+          <div className="flex w-full max-w-xs justify-between font-semibold"><span>Advance</span><Amount value={advance} currency={code} code /></div>
+          {code !== 'KWD' && (
+            <div className="flex w-full max-w-xs justify-between text-xs text-surface-500"><span>Paid in KWD</span><Kwd value={Math.round(amount * fx.exchangeRate)} code /></div>
+          )}
         </CardBody>
       </Card>
 
@@ -220,9 +237,19 @@ export function VendorPaymentViewPage() {
             <Field label="Date">{formatDate(p.date)}</Field>
             <Field label="From">{account ? `${account.code} · ${account.name}` : ''}</Field>
             <Field label="Reference">{p.reference}</Field>
-            <Field label="Amount"><Kwd value={p.amount} code /></Field>
-            <Field label="Matched"><Kwd value={allocated} /></Field>
-            <Field label="Advance"><Kwd value={p.amount - allocated} /></Field>
+            {isForeign(p) ? (
+              <>
+                <Field label="Amount"><Amount value={p.fxTotal ?? 0} currency={p.currencyCode} code /></Field>
+                <Field label="Rate">{`${p.exchangeRate} KWD per ${p.currencyCode}`}</Field>
+                <Field label="Paid out (KWD)"><Kwd value={p.amount - (p.fxGain ?? 0)} code /></Field>
+                <Field label="Cleared from payables"><Kwd value={p.amount} code /></Field>
+                {!!p.fxGain && <Field label={p.fxGain > 0 ? 'Exchange gain' : 'Exchange loss'}><Kwd value={Math.abs(p.fxGain)} code /></Field>}
+              </>
+            ) : (
+              <Field label="Amount"><Kwd value={p.amount} code /></Field>
+            )}
+            <Field label={isForeign(p) ? 'Matched (KWD)' : 'Matched'}><Kwd value={allocated} /></Field>
+            <Field label={isForeign(p) ? 'Advance (KWD)' : 'Advance'}><Kwd value={p.amount - allocated} /></Field>
           </div>
           {p.notes && <Field label="Narration"><span className="whitespace-pre-line">{p.notes}</span></Field>}
         </CardBody>

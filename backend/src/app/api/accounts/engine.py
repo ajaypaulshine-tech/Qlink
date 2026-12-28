@@ -18,7 +18,7 @@ from decimal import Decimal
 from typing import Any
 
 from src.app.api.accounts.access import Books
-from src.core.artifacts.constants.default import ACCOUNTS, COL, IDS, STATE
+from src.core.artifacts.constants.default import ACC_FX, ACCOUNTS, COL, IDS, STATE, TEXT
 from src.core.exceptions import BadRequestError, ConflictError, NotFoundError
 from src.core.lib import db, query
 from src.core.lib.money import ZERO, average_cost, line_amount, round3, to_decimal
@@ -555,27 +555,44 @@ async def allocate(
     document_id: str,
     amount: Decimal,
     narration: str | None = None,
+    fx_amount: Decimal | None = None,
+    date: dt.date | None = None,
 ) -> None:
-    """Matches `amount` of a receipt / payment / credit note / purchase return to an invoice or bill: records the
-    allocation, raises the document's `paid` and (credit notes, purchase returns) the source's `allocated`."""
+    """Matches `amount` (KWD) of a receipt / payment / credit note / purchase return to an invoice or bill: records
+    the allocation, raises the document's `paid` and (credit notes, purchase returns) the source's `allocated`.
+
+    A foreign-currency document also counts `fx_amount` (its currency; worked out at its rate when not given)
+    towards `fx_paid`. When that settles it in full, the KWD still open on it (the effect of different rates) is
+    booked to realised exchange gain / loss on `date` and kept on the allocation, so releasing it reverses that too."""
     m = Meter(ACCOUNTS.METER_ALLOCATE)
     try:
         _, source_column, document_model, paid_column = _allocation_models(payment_type, document_type)
+        document = await query.fetch_one(document_model, [query.eq(COL.ID, document_id)], tx=tx)
+        allocation_id = new_id(IDS.ACC_ALLOCATION_PREFIX)
+        paid = getattr(document, paid_column) + amount
+        values: dict[str, Any] = {paid_column: paid}
+        adjustment = ZERO
+        if _foreign(document):
+            fx_amount = fx_amount if fx_amount is not None else round3(amount / document.exchange_rate)
+            fx_paid = document.fx_paid + fx_amount
+            values[COL.FX_PAID] = fx_paid
+            if fx_paid >= (document.fx_total or ZERO) and paid != document.total:
+                adjustment = document.total - paid
+                values[paid_column] = document.total
+                await _settle_difference(
+                    tx, books, document, document_type, allocation_id, adjustment, date or dt.date.today()
+                )
         await query.insert(
             AccAllocation,
             dict(
-                id=new_id(IDS.ACC_ALLOCATION_PREFIX), company_id=books.company_id, payment_type=payment_type,
+                id=allocation_id, company_id=books.company_id, payment_type=payment_type,
                 payment_id=payment_id, document_type=document_type, document_id=document_id, amount=amount,
-                narration=narration,
+                narration=narration, fx_amount=fx_amount if _foreign(document) else None, fx_adjustment=adjustment,
             ),
             actor=books.actor,
             tx=tx,
         )  # fmt: skip
-        document = await query.fetch_one(document_model, [query.eq(COL.ID, document_id)], tx=tx)
-        await query.update(
-            document_model, {paid_column: getattr(document, paid_column) + amount}, [query.eq(COL.ID, document_id)],
-            actor=books.actor, tx=tx,
-        )  # fmt: skip
+        await query.update(document_model, values, [query.eq(COL.ID, document_id)], actor=books.actor, tx=tx)
         if source_column:
             source_model = _allocation_models(payment_type, document_type)[0]
             source = await query.fetch_one(source_model, [query.eq(COL.ID, payment_id)], tx=tx)
@@ -583,6 +600,64 @@ async def allocate(
                 source_model, {source_column: getattr(source, source_column) + amount}, [query.eq(COL.ID, payment_id)],
                 actor=books.actor, tx=tx,
             )  # fmt: skip
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()
+
+
+def _foreign(document: Any) -> bool:
+    """A foreign-currency invoice or bill. Pure, no I/O."""
+    code = getattr(document, COL.CURRENCY_CODE, None)
+    return bool(code) and code != ACC_FX.BASE and document.fx_total is not None
+
+
+async def _settle_difference(
+    tx: query.Runner, books: Books, document: Any, document_type: str, allocation_id: str, open_kwd: Decimal,
+    day: dt.date,
+) -> None:  # fmt: skip
+    """Closes the KWD left on a foreign document its own currency has fully settled. An invoice with KWD still open
+    was settled at lower rates (loss); a bill with KWD still owed was paid at lower rates (gain)."""
+    m = Meter(ACCOUNTS.METER_FX_SETTLE)
+    try:
+        accounts = await system_accounts(books, tx=tx)
+        gain_loss = await fx_account(tx, books, ACCOUNTS.SYS_FX_REALISED)
+        invoice = document_type == ACCOUNTS.DOC_INVOICE
+        party = dict(customer_id=document.customer_id) if invoice else dict(vendor_id=document.vendor_id)
+        control = accounts[ACCOUNTS.SYS_RECEIVABLES if invoice else ACCOUNTS.SYS_PAYABLES].id
+        amount = abs(open_kwd)
+        # Invoice: open > 0 -> Dr loss, Cr receivables. Bill: open > 0 -> Dr payables, Cr gain. Negatives mirror.
+        clear_debit = (open_kwd < 0) if invoice else (open_kwd > 0)
+        lines = [
+            EntryLine(account_id=control, debit=amount if clear_debit else ZERO,
+                      credit=ZERO if clear_debit else amount, **party),
+            EntryLine(account_id=gain_loss, debit=ZERO if clear_debit else amount,
+                      credit=amount if clear_debit else ZERO),
+        ]  # fmt: skip
+        await post(
+            tx, books, date=day, doc_type=ACCOUNTS.FX_SETTLEMENT, source_id=allocation_id,
+            number=document.number or TEXT.EMPTY,
+            narration=ACCOUNTS.NARRATION_FX_SETTLED.format(number=document.number, code=document.currency_code),
+            lines=lines,
+        )  # fmt: skip
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()
+
+
+async def fx_account(tx: query.Runner, books: Books, key: str) -> str:
+    """The id of an exchange gain / loss system account; 400 naming it when it is missing."""
+    m = Meter(ACCOUNTS.METER_FX_ACCOUNT)
+    try:
+        row = await query.fetch_one(
+            AccAccount, [query.eq(COL.COMPANY_ID, books.company_id), query.eq(COL.SYSTEM_KEY, key)], tx=tx
+        )
+        if row is None:
+            raise BadRequestError(ACCOUNTS.MSG_NO_SYSTEM_ACCOUNT.format(key=key))
+        return row.id
     except Exception as exc:
         m.error(exc)
         raise
@@ -613,10 +688,14 @@ async def release_allocations(
             )
             document = await query.fetch_one(document_model, [query.eq(COL.ID, row.document_id)], tx=tx)
             if document is not None:
+                values: dict[str, Any] = {paid_column: getattr(document, paid_column) - row.amount - row.fx_adjustment}
+                if _foreign(document):
+                    values[COL.FX_PAID] = document.fx_paid - (row.fx_amount or ZERO)
                 await query.update(
-                    document_model, {paid_column: getattr(document, paid_column) - row.amount},
-                    [query.eq(COL.ID, row.document_id)], actor=books.actor, tx=tx,
-                )  # fmt: skip
+                    document_model, values, [query.eq(COL.ID, row.document_id)], actor=books.actor, tx=tx
+                )
+                if row.fx_adjustment:
+                    await reverse_entries(tx, books, row.id, document.number or TEXT.EMPTY)
             if source_column:
                 source = await query.fetch_one(source_model, [query.eq(COL.ID, row.payment_id)], tx=tx)
                 if source is not None:

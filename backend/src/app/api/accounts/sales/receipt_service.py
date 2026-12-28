@@ -6,6 +6,7 @@ from decimal import Decimal
 
 from src.app.api.accounts import engine
 from src.app.api.accounts.access import Books
+from src.app.api.accounts.fx import documents as fxdocs
 from src.app.api.accounts.sales import common
 from src.app.api.accounts.sales import schemas as s
 from src.core.artifacts.constants.default import ACC_SALES, ACCOUNTS, ACTION, COL, IDS, TEXT
@@ -51,6 +52,7 @@ async def _outs(books: Books, rows: list[AccReceipt], tx: query.Runner = None) -
                         document_id=a.document_id,
                         document_number=numbers.get(a.document_id) or TEXT.EMPTY,
                         amount=a.amount,
+                        fx_amount=a.fx_amount,
                         narration=a.narration,
                     )
                 )
@@ -95,9 +97,16 @@ async def get_receipt(books: Books, receipt_id: str, tx: query.Runner = None) ->
 
 
 async def _resolve_allocations(
-    tx: query.Runner, books: Books, customer_id: str, amount: Decimal, wanted: list[s.ReceiptAllocationIn]
+    tx: query.Runner,
+    books: Books,
+    customer_id: str,
+    amount: Decimal,
+    wanted: list[s.ReceiptAllocationIn],
+    doc: fxdocs.DocFx = fxdocs.KWD,
 ) -> list[tuple[AccSalesInvoice, Decimal]]:
-    """The invoices a receipt is matched to, locked and checked: the customer's, posted, and not over-paid."""
+    """The invoices a receipt is matched to, locked and checked: the customer's, posted, and not over-paid. Amounts
+    are in the receipt's currency; a foreign receipt pays invoices in its currency, checked against their foreign
+    balance."""
     m = Meter(ACC_SALES.METER_RC_RESOLVE)
     try:
         merged: dict[str, Decimal] = {}
@@ -118,8 +127,10 @@ async def _resolve_allocations(
                 raise BadRequestError(ACC_SALES.MSG_RC_OTHER_CUSTOMER.format(number=label))
             if inv.status != ACCOUNTS.POSTED:
                 raise BadRequestError(ACC_SALES.MSG_RC_NOT_POSTED.format(number=label))
-            if merged[document_id] > inv.total - inv.paid:
-                raise BadRequestError(ACC_SALES.MSG_RC_OUTSTANDING.format(number=label, balance=inv.total - inv.paid))
+            fxdocs.check_same_currency(doc, inv, label)
+            balance = fxdocs.open_fx(inv) if doc.foreign else inv.total - inv.paid
+            if merged[document_id] > balance:
+                raise BadRequestError(ACC_SALES.MSG_RC_OUTSTANDING.format(number=label, balance=balance))
             resolved.append((inv, merged[document_id]))
         return resolved
     except Exception as exc:
@@ -127,6 +138,14 @@ async def _resolve_allocations(
         raise
     finally:
         m.done()
+
+
+async def _gain_lines(tx: query.Runner, books: Books, gain: Decimal) -> list[engine.EntryLine]:
+    """Realised exchange gain (credit) or loss (debit) of a foreign receipt. Thin: runs inside the caller's try."""
+    if not gain:
+        return []
+    account = await engine.fx_account(tx, books, ACCOUNTS.SYS_FX_REALISED)
+    return [engine.EntryLine(account, credit=gain) if gain > 0 else engine.EntryLine(account, debit=-gain)]
 
 
 async def create_receipt(books: Books, body: s.ReceiptIn) -> s.ReceiptOut:
@@ -144,7 +163,14 @@ async def create_receipt(books: Books, body: s.ReceiptIn) -> s.ReceiptOut:
                 raise BadRequestError(ACC_SALES.MSG_RC_CASH)
             if body.method == ACCOUNTS.METHOD_BANK and not account.is_bank:
                 raise BadRequestError(ACC_SALES.MSG_RC_BANK)
-            resolved = await _resolve_allocations(tx, books, customer.id, body.amount, body.allocations)
+            doc = await fxdocs.resolve(
+                books, body.currency_code, body.exchange_rate, body.date, tx, default=customer.currency_code
+            )
+            resolved = await _resolve_allocations(tx, books, customer.id, body.amount, body.allocations, doc)
+            # Foreign receipt: invoices are cleared at the rates they were booked at, the bank at today's rate.
+            shares = [fxdocs.kwd_share(inv, fx) if doc.foreign else fx for inv, fx in resolved]
+            money = fxdocs.split(doc, body.amount, shares, sum((fx for _, fx in resolved), ZERO))
+            gain = money.bank - money.party
 
             doc_type = ACCOUNTS.CASH_RECEIPT if body.method == ACCOUNTS.METHOD_CASH else ACCOUNTS.BANK_RECEIPT
             number = await engine.next_number(tx, books, doc_type)
@@ -154,7 +180,7 @@ async def create_receipt(books: Books, body: s.ReceiptIn) -> s.ReceiptOut:
                 {
                     COL.ID: receipt_id, COL.COMPANY_ID: books.company_id, COL.NUMBER: number,
                     COL.CUSTOMER_ID: customer.id, COL.DOC_DATE: body.date, COL.METHOD: body.method,
-                    COL.ACCOUNT_ID: account.id, COL.AMOUNT: body.amount, COL.REFERENCE: body.reference,
+                    COL.ACCOUNT_ID: account.id, COL.AMOUNT: money.party, COL.REFERENCE: body.reference,
                     COL.NOTES: body.notes, COL.STATUS: ACCOUNTS.POSTED,
                 },
                 actor=books.actor,
@@ -170,22 +196,28 @@ async def create_receipt(books: Books, body: s.ReceiptIn) -> s.ReceiptOut:
                 tx, books, date=body.date, doc_type=doc_type, source_id=receipt_id, number=number,
                 narration=narration,
                 lines=[
-                    engine.EntryLine(account.id, debit=body.amount),
+                    engine.EntryLine(account.id, debit=money.bank),
                     engine.EntryLine(
-                        accounts[ACCOUNTS.SYS_RECEIVABLES].id, credit=body.amount, customer_id=customer.id
+                        accounts[ACCOUNTS.SYS_RECEIVABLES].id, credit=money.party, customer_id=customer.id
                     ),
+                    *await _gain_lines(tx, books, gain),
                 ],
             )  # fmt: skip
+            await fxdocs.store(tx, books, AccReceipt, receipt_id, doc, fx_total=body.amount)
+            if gain:
+                await query.update(
+                    AccReceipt, {COL.FX_GAIN: gain}, [query.eq(COL.ID, receipt_id)], actor=books.actor, tx=tx
+                )
             narrations = engine.allocation_narrations(body.allocations)
-            for inv, amount in resolved:
+            for (inv, fx_amount), share in zip(resolved, shares, strict=True):
                 await engine.allocate(
                     tx, books, payment_type=ACCOUNTS.ALLOC_RECEIPT, payment_id=receipt_id,
-                    document_type=ACCOUNTS.DOC_INVOICE, document_id=inv.id, amount=amount,
-                    narration=narrations.get(inv.id),
+                    document_type=ACCOUNTS.DOC_INVOICE, document_id=inv.id, amount=share,
+                    narration=narrations.get(inv.id), fx_amount=fx_amount if doc.foreign else None, date=body.date,
                 )  # fmt: skip
             await common.log(
                 books, ACTION.CREATED, ACC_SALES.TARGET_RECEIPT.format(number=number), tx,
-                ACC_SALES.DETAIL_PARTY_TOTAL.format(party=customer.name, total=body.amount),
+                ACC_SALES.DETAIL_PARTY_TOTAL.format(party=customer.name, total=money.bank),
             )  # fmt: skip
             return await get_receipt(books, receipt_id, tx)
     except Exception as exc:
