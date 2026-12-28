@@ -622,6 +622,10 @@ class SPA:
     SLASH: Final = "/"
     SCOPE_PATH: Final = "path"
     NOT_FOUND: Final = 404
+    HEADER_CACHE_CONTROL: Final = "Cache-Control"
+    # Hashed file names change on every build, so assets never go stale; the page must always be re-checked.
+    CACHE_ASSETS: Final = "public, max-age=31536000, immutable"
+    CACHE_PAGE: Final = "no-cache"
     METER_SERVE: Final = "spa.serve"
 
 
