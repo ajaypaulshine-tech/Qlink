@@ -8,8 +8,13 @@ import { cn } from '@/lib/utils';
 export const DEFAULT_ACCENT = '#1e3a5f';
 
 const MM = 96 / 25.4;
-// A page is drawn 1mm short of A4, so rounding never pushes a sliver of it onto an extra sheet.
-const PAGE_PX = 296 * MM;
+// Chrome and Firefox print on A4 as `@page` asks. Safari (and every iPhone or iPad browser) ignores `@page { size }`
+// and prints on the Mac's paper size, often US Letter (279.4mm), where a full A4 sheet spilled its footer onto an
+// extra page, so there the content is cut to fit Letter as well. Both leave 1mm spare for rounding. The sheet itself
+// prints full A4 height only when the paper is A4 (SHEET_CSS).
+const PAPER_FROM_OS = /AppleWebKit/.test(navigator.userAgent) && !/(Chrome|Chromium|Edg)\//.test(navigator.userAgent);
+const PAGE_PX = (PAPER_FROM_OS ? 278 : 296) * MM;
+const SHEET_CSS = '@media print { .doc-sheet { height: 278mm; } } @media print and (min-height: 290mm) { .doc-sheet { height: 296mm; } }';
 const BARS_PX = 12; // the top (h-2) and bottom (h-1) colour bars
 const FIRST_PAD_PX = 7 * MM; // above the letterhead
 const NEXT_PAD_PX = 3 * MM; // above a continued table, which brings its own 4mm gap
@@ -29,9 +34,17 @@ interface Sheet {
 /**
  * Cuts the document into pages from the measured heights of its parts. Table rows flow from page to page with the
  * table header repeated; everything from the totals to the signatures stays together on the last page. Filler
- * rows that would start a new page are left out.
+ * rows are left out when they would add a page.
  */
-function paginate(m: { top: number; foot: number; tail: number; linesHead: number; lines: number[]; blankFrom: number; entriesHead: number; entries: number[] }): Sheet[] {
+function paginate(m: Measures): Sheet[] {
+  const all = cut(m);
+  const lean = cut({ ...m, lines: m.lines.slice(0, m.blankFrom) });
+  return lean.length < all.length ? lean : all;
+}
+
+interface Measures { top: number; foot: number; tail: number; linesHead: number; lines: number[]; blankFrom: number; entriesHead: number; entries: number[] }
+
+function cut(m: Measures): Sheet[] {
   const sheets: Sheet[] = [];
   let sheet: Sheet = { top: true, lines: [], entries: [], tail: false };
   let used = m.top;
@@ -408,9 +421,10 @@ export function DocumentTemplate({ doc, company, branding }: { doc: PrintDoc; co
 
   return (
     <div className="relative mx-auto max-w-[210mm] text-[9.5pt] leading-snug text-slate-800" style={keepColour}>
+      <style>{SHEET_CSS}</style>
       {pages.map((p, n) => (
         // Paper stays white with dark text in both themes; @page has no margins, so each page is the whole sheet.
-        <section key={n} className="relative mb-6 flex h-[297mm] flex-col overflow-hidden bg-white shadow-lg last:mb-0 print:mb-0 print:h-[296mm] print:break-after-page print:shadow-none print:last:break-after-auto">
+        <section key={n} className="doc-sheet relative mb-6 flex h-[297mm] flex-col overflow-hidden bg-white shadow-lg last:mb-0 print:mb-0 print:break-after-page print:shadow-none print:last:break-after-auto">
           <div className="h-2 shrink-0" style={{ backgroundColor: accent }} />
           {doc.cancelled && (
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-[64pt] font-black uppercase tracking-widest text-red-500/15 -rotate-12">Cancelled</div>
