@@ -929,6 +929,20 @@ export interface JobCostingLine {
   memo?: string;
   category: JobLineCategory;
   amount: Fils;
+  /** Materials sold, item by item. */
+  itemCode?: string;
+  itemName?: string;
+  uom?: string;
+  qty?: Qty;
+  /** Cost per unit the goods left stock at (average cost at the time). */
+  unitCost?: Fils;
+  /** BILL: the latest purchase bill for the item on or before the sale; OPENING: opening / imported stock. */
+  stockSource?: 'BILL' | 'OPENING';
+  billId?: string;
+  billNumber?: string;
+  billDate?: string;
+  billRate?: Fils;
+  vendorName?: string;
 }
 
 export interface JobCostingDetail {

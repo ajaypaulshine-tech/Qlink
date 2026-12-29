@@ -12,12 +12,12 @@ import { TableSkeleton } from '@/components/ui/Skeleton';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { Pagination } from '@/components/ui/Pagination';
 import { usePagedRows } from '@/hooks/usePagedRows';
-import { formatKwd, marginPercent, sumFils, toKwdString, type Fils } from '@/lib/money';
+import { formatKwd, formatQty, marginPercent, sumFils, toKwdString, type Fils } from '@/lib/money';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/store/authStore';
 import { formatDate, todayISO } from '@/utils/date';
 import type { ReportSection } from '@/services/accounts';
-import type { DocType, ExpenseTagLine, ItemActivity, ItemActivityRow, JobLineCategory, ProfitAndLoss } from '@/types/accounts';
+import type { DocType, ExpenseTagLine, ItemActivity, ItemActivityRow, JobCostingLine, JobLineCategory, ProfitAndLoss } from '@/types/accounts';
 import { useAgeing, useAnalysis, useBalanceSheet, useExpenseTags, useItemActivity, useJobCosting, useJobCostingDetail, useProfitAndLoss, useStockReport } from '../hooks/useAccounts';
 import { sourcePath } from '../components/paths';
 import { useAccountsAccess } from '../hooks/useAccountsAccess';
@@ -559,10 +559,66 @@ function JobCostingReport() {
 
 const JOB_SECTIONS: Array<{ category: JobLineCategory; title: string; hint: string; sign: '' | '-' }> = [
   { category: 'REVENUE', title: 'Invoiced', hint: 'Sales invoices (net of discounts and returns)', sign: '' },
-  { category: 'MATERIALS', title: 'Materials sold', hint: 'Average cost of the goods on those invoices', sign: '-' },
+  { category: 'MATERIALS', title: 'Materials sold', hint: 'Each item at the average cost it left stock at, with the purchase bill it came from', sign: '-' },
   { category: 'ISSUED', title: 'Accessories issued', hint: 'Clamps, screws and other items issued from the store, not billed separately', sign: '-' },
   { category: 'OTHER', title: 'Other costs', hint: 'Bills, expenses and journals tagged to the job', sign: '-' },
 ];
+
+/**
+ * Materials sold to a job, one row per item and invoice: quantity, the average unit cost it left stock at, and the
+ * latest purchase bill for the item on or before the sale (opening stock when it was never bought on a bill).
+ */
+function MaterialsTable({ lines, total }: { lines: JobCostingLine[]; total: Fils }) {
+  const navigate = useNavigate();
+  return (
+    <div className="overflow-x-auto rounded-lg border border-surface-200">
+      <table className="w-full min-w-[860px] text-sm tabular-nums">
+        <thead>
+          <tr>
+            <th className={TH}>Date</th><th className={TH}>Document</th><th className={TH}>Item</th><th className={cn(TH, 'text-right')}>Qty</th>
+            <th className={cn(TH, 'text-right')}>Unit cost</th><th className={TH}>Purchased from</th><th className={cn(TH, 'text-right')}>Amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          {lines.map((l, i) => {
+            const doc = sourcePath(l.docType as DocType, l.sourceId);
+            const bill = l.billId ? sourcePath('PURCHASE_BILL' as DocType, l.billId) : undefined;
+            return (
+              <tr key={i}>
+                <td className={cn(TD, 'whitespace-nowrap')}>{formatDate(l.date)}</td>
+                <td className={cn(TD, 'whitespace-nowrap font-medium')}>
+                  {doc ? <button type="button" className="text-brand-600 hover:underline" onClick={() => navigate(doc)}>{l.number}</button> : l.number}
+                  {l.docType === 'SALES_RETURN' && <span className="ml-1 text-xs text-surface-400">returned</span>}
+                </td>
+                <td className={TD}><span className="font-medium text-surface-900">{l.itemCode}</span> <span className="text-surface-500">{l.itemName}</span></td>
+                <td className={cn(TD, 'text-right')}>{l.qty !== undefined ? <QtyText value={l.qty} uom={l.uom} /> : ''}</td>
+                <td className={cn(TD, 'text-right')}>{l.unitCost !== undefined ? <Kwd value={l.unitCost} /> : ''}</td>
+                <td className={TD}>
+                  {l.stockSource === 'BILL' ? (
+                    <span>
+                      {bill ? <button type="button" className="font-medium text-brand-600 hover:underline" onClick={() => navigate(bill)}>{l.billNumber}</button> : l.billNumber}
+                      <span className="text-surface-500"> · {l.billDate ? formatDate(l.billDate) : ''}{l.vendorName ? ` · ${l.vendorName}` : ''}</span>
+                      {l.billRate !== undefined && <span className="block text-xs text-surface-400">Bought at {formatKwd(l.billRate)}</span>}
+                    </span>
+                  ) : (
+                    <span className="text-surface-600">Opening stock<span className="block text-xs text-surface-400">Average unit cost {l.unitCost !== undefined ? formatKwd(l.unitCost) : ''}</span></span>
+                  )}
+                </td>
+                <td className={cn(TD, 'text-right')}><Kwd value={l.amount} /></td>
+              </tr>
+            );
+          })}
+        </tbody>
+        <tfoot>
+          <tr className="bg-surface-50 font-semibold">
+            <td className={TH} colSpan={6}>Total materials sold</td>
+            <td className={cn(TH, 'text-right')}><Kwd value={total} /></td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  );
+}
 
 /** One job: invoices against every cost, line by line, adding up to the summary row. */
 function JobCostingDetailView({ jobId, onBack }: { jobId: string; onBack: () => void }) {
@@ -574,9 +630,14 @@ function JobCostingDetailView({ jobId, onBack }: { jobId: string; onBack: () => 
 
   const onExport = data && (() =>
     downloadCsv(`job-costing-${data.job.code}`, [
-      ['Section', 'Date', 'Document', 'Account', 'Detail', 'Amount'],
-      ...data.lines.map((l) => [JOB_SECTIONS.find((s) => s.category === l.category)?.title ?? l.category, l.date, l.number, `${l.accountCode} ${l.accountName}`, l.memo ?? '', toKwdString(l.amount)]),
-      ['Profit', '', '', '', '', toKwdString(data.job.profit)],
+      ['Section', 'Date', 'Document', 'Account', 'Detail', 'Item', 'Qty', 'Unit cost', 'Purchased from', 'Bill price', 'Amount'],
+      ...data.lines.map((l) => [
+        JOB_SECTIONS.find((s) => s.category === l.category)?.title ?? l.category, l.date, l.number, `${l.accountCode} ${l.accountName}`, l.memo ?? '',
+        l.itemCode ? `${l.itemCode} ${l.itemName ?? ''}` : '', l.qty !== undefined ? formatQty(l.qty) : '', l.unitCost !== undefined ? toKwdString(l.unitCost) : '',
+        l.stockSource === 'BILL' ? `${l.billNumber ?? ''} ${l.billDate ?? ''} ${l.vendorName ?? ''}`.trim() : l.stockSource === 'OPENING' ? 'Opening stock' : '',
+        l.billRate !== undefined ? toKwdString(l.billRate) : '', toKwdString(l.amount),
+      ]),
+      ['Profit', '', '', '', '', '', '', '', '', '', toKwdString(data.job.profit)],
     ]));
 
   return (
@@ -616,7 +677,9 @@ function JobCostingDetailView({ jobId, onBack }: { jobId: string; onBack: () => 
                   <h3 className="text-sm font-semibold text-surface-900">{s.title}</h3>
                   <p className="text-xs text-surface-400">{s.hint}</p>
                 </div>
-                {lines.length === 0 ? (
+                {s.category === 'MATERIALS' && lines.length > 0 ? (
+                  <MaterialsTable lines={lines} total={amountOf(s.category)} />
+                ) : lines.length === 0 ? (
                   <p className="rounded-lg bg-surface-50 px-3 py-2 text-sm text-surface-400">
                     {s.category === 'ISSUED' ? 'Nothing issued from the store to this job yet.' : 'None.'}
                   </p>
@@ -744,7 +807,7 @@ function ExpenseTagsReport() {
       {isLoading ? <Loading /> : error || !data ? <Failed error={error} onRetry={refetch} /> : groups.length === 0 ? (
         <Empty>
           No expenses tagged to {side === 'employee' ? 'an employee' : 'a vehicle'} in this period. Pick the {side} when you record Money out
-          under Banking{side === 'vehicle' ? ', after adding your cars under Banking > Vehicles' : ''}.
+          under Banking{side === 'vehicle' ? ', after adding your cars under Inventory > Vehicles' : ''}.
         </Empty>
       ) : (
         <div className="overflow-x-auto">

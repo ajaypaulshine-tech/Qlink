@@ -3136,6 +3136,31 @@ class ACC_REPORTS:
         "WHERE L.COMPANY_ID = :company_id AND L.JOB_ID = :job_id AND A.TYPE IN ('INCOME', 'EXPENSE') "
         'AND L.EFFECTIVE_END_DATE IS NULL ORDER BY E.ENTRY_DATE, E."NUMBER", L.LINE_NO'
     )
+    #: Materials sold to one job, item by item: the stock lines of its posted invoices at the cost they left stock
+    #: at, less goods returned to stock on its credit notes. They add up to the job's cost of goods sold.
+    SQL_JOB_MATERIALS: Final = (
+        'SELECT I.DOC_DATE AS "DATE", I."NUMBER" AS "NUMBER", \'SALES_INVOICE\' AS DOC_TYPE, I.ID AS SOURCE_ID, '
+        "L.LINE_NO AS LINE_NO, L.ITEM_ID AS ITEM_ID, L.ITEM_CODE AS ITEM_CODE, L.NAME_EN AS ITEM_NAME, L.UOM AS UOM, "
+        "L.QTY AS QTY, L.UNIT_COST AS UNIT_COST, ROUND(L.QTY * L.UNIT_COST, 3) AS AMOUNT "
+        "FROM ACC_SALES_INVOICE_LINE L JOIN ACC_SALES_INVOICE I ON I.ID = L.SALES_INVOICE_ID "
+        "WHERE I.COMPANY_ID = :company_id AND I.JOB_ID = :job_id AND I.STATUS = 'POSTED' AND L.UNIT_COST IS NOT NULL "
+        "AND L.EFFECTIVE_END_DATE IS NULL AND I.EFFECTIVE_END_DATE IS NULL "
+        "UNION ALL "
+        'SELECT N.DOC_DATE AS "DATE", N."NUMBER" AS "NUMBER", \'SALES_RETURN\' AS DOC_TYPE, N.ID AS SOURCE_ID, '
+        "L.LINE_NO AS LINE_NO, L.ITEM_ID AS ITEM_ID, L.ITEM_CODE AS ITEM_CODE, L.NAME_EN AS ITEM_NAME, L.UOM AS UOM, "
+        "-L.QTY AS QTY, L.UNIT_COST AS UNIT_COST, -ROUND(L.QTY * L.UNIT_COST, 3) AS AMOUNT "
+        "FROM ACC_CREDIT_NOTE_LINE L JOIN ACC_CREDIT_NOTE N ON N.ID = L.CREDIT_NOTE_ID "
+        "WHERE N.COMPANY_ID = :company_id AND N.JOB_ID = :job_id AND N.STATUS = 'POSTED' AND N.RESTOCK = 1 "
+        "AND L.UNIT_COST IS NOT NULL AND L.EFFECTIVE_END_DATE IS NULL AND N.EFFECTIVE_END_DATE IS NULL "
+        "ORDER BY 1, 2, 5"
+    )
+    #: Documents whose cost of goods the item lines above replace in the job detail.
+    MATERIAL_DOC_TYPES: Final = (ACCOUNTS.SALES_INVOICE, ACCOUNTS.SALES_RETURN)
+    CATEGORY_MATERIALS: Final = "MATERIALS"
+    SOURCE_BILL: Final = "BILL"
+    SOURCE_OPENING: Final = "OPENING"
+    METER_JOB_MATERIALS: Final = "accounts.reports.job_materials"
+    METER_LAST_BILLS: Final = "accounts.reports.job_last_bills"
     SQL_PURCHASES: Final = (
         "SELECT COALESCE(SUM(B.TOTAL), 0) FROM ACC_PURCHASE_BILL B WHERE B.COMPANY_ID = :company_id "
         "AND B.STATUS = 'POSTED' AND B.IS_OPENING = 0 AND B.DOC_DATE BETWEEN CAST(:date_from AS DATE) "

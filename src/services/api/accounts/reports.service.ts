@@ -86,7 +86,17 @@ export const reportsService = {
   /** One job's summary and every revenue / cost line behind it. */
   async jobDetail(jobId: string): Promise<JobCostingDetail> {
     const raw = await get<{ job: ApiJobRow; lines: Array<Omit<JobCostingLine, 'amount'> & { amount: string }> }>(`${BASE}/reports/job-costing/${jobId}`);
-    return { job: toJobRow(raw.job), lines: raw.lines.map((l) => nullToUndefined({ ...l, amount: toFils(l.amount) }) as JobCostingLine) };
+    type Raw = { qty?: string | null; unitCost?: string | null; billRate?: string | null };
+    return {
+      job: toJobRow(raw.job),
+      lines: raw.lines.map((l) => {
+        const r = l as typeof l & Raw;
+        return nullToUndefined({
+          ...l, amount: toFils(l.amount),
+          qty: r.qty == null ? undefined : toQty(r.qty), unitCost: optFils(r.unitCost), billRate: optFils(r.billRate),
+        }) as JobCostingLine;
+      }),
+    };
   },
 
   /** Expense lines tagged to an employee or a vehicle in the period. */

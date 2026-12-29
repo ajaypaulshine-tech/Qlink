@@ -5,18 +5,20 @@ import calendar
 import datetime as dt
 from collections.abc import Callable
 from decimal import Decimal
+from types import SimpleNamespace
+from typing import Any
 
 from src.app.api.accounts import engine
 from src.app.api.accounts.access import Books
 from src.app.api.accounts.ledger import service as ledger
 from src.app.api.accounts.reports import schemas as s
 from src.app.api.accounts.setup.schemas import AccountOut
-from src.core.artifacts.constants.default import ACC_REPORTS, ACCOUNTS, COL
+from src.core.artifacts.constants.default import ACC_REPORTS, ACCOUNTS, COL, TEXT
 from src.core.exceptions import NotFoundError
 from src.core.lib import db, query
 from src.core.lib.money import ZERO, line_amount, round3
 from src.core.utils.metering import Meter
-from src.db.models.accounts import AccAccount, AccCustomer, AccItem, AccVendor
+from src.db.models.accounts import AccAccount, AccCustomer, AccItem, AccPurchaseBill, AccPurchaseBillLine, AccVendor
 
 _DEBIT_NATURE = (ACCOUNTS.ASSET, ACCOUNTS.EXPENSE)
 
@@ -321,11 +323,92 @@ async def job_detail(books: Books, job_id: str) -> s.JobDetailOut:
         job = next((r for r in await job_costing(books) if r.job_id == job_id), None)
         if job is None:
             raise NotFoundError(ACC_REPORTS.MSG_JOB_NOT_FOUND)
+        binds = dict(company_id=books.company_id, job_id=job_id)
         lines = await db.fetch_all_as(
-            s.JobLineOut, ACC_REPORTS.SQL_JOB_LINES, dict(company_id=books.company_id, job_id=job_id),
-            name=ACC_REPORTS.METER_JOB_LINES_SQL,
-        )  # fmt: skip
+            s.JobLineOut, ACC_REPORTS.SQL_JOB_LINES, binds, name=ACC_REPORTS.METER_JOB_LINES_SQL
+        )
+        # Materials sold item by item instead of one cost-of-goods line per invoice.
+        materials = await job_materials(books, job_id)
+        lines = [
+            x for x in lines
+            if not (x.category == ACC_REPORTS.CATEGORY_MATERIALS and x.doc_type in ACC_REPORTS.MATERIAL_DOC_TYPES)
+        ] + materials  # fmt: skip
+        lines.sort(key=lambda x: (x.date, x.number))
         return s.JobDetailOut(job=job, lines=lines)
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()
+
+
+def with_source(row: s.JobMaterialRow, cogs: AccAccount, bills: list[tuple[dt.date, Any]]) -> s.JobLineOut:
+    """A material line with where its goods came from: the latest purchase bill of the item on or before the sale
+    (`bills`: (date, bill info), newest first), else opening stock at the average unit cost. Pure, no I/O."""
+    bill = next((b for day, b in bills if day <= row.date), None)
+    return s.JobLineOut(
+        date=row.date, number=row.number, doc_type=row.doc_type, source_id=row.source_id, account_code=cogs.code,
+        account_name=cogs.name, category=ACC_REPORTS.CATEGORY_MATERIALS, amount=row.amount,
+        item_code=row.item_code, item_name=row.item_name, uom=row.uom, qty=row.qty, unit_cost=row.unit_cost,
+        stock_source=ACC_REPORTS.SOURCE_BILL if bill else ACC_REPORTS.SOURCE_OPENING,
+        bill_id=bill.id if bill else None, bill_number=bill.number if bill else None,
+        bill_date=bill.date if bill else None, bill_rate=bill.rate if bill else None,
+        vendor_name=bill.vendor_name if bill else None,
+    )  # fmt: skip
+
+
+async def _last_bills(books: Books, item_ids: list[str]) -> dict[str, list[tuple[dt.date, Any]]]:
+    """Posted purchase bills of each item, newest first, with the price paid and the vendor."""
+    m = Meter(ACC_REPORTS.METER_LAST_BILLS)
+    try:
+        if not item_ids:
+            return {}
+        bill_lines = await query.fetch_all(
+            AccPurchaseBillLine, [query.eq(COL.COMPANY_ID, books.company_id), query.in_(COL.ITEM_ID, item_ids)]
+        )
+        bill_ids = sorted({x.purchase_bill_id for x in bill_lines})
+        bills = {
+            b.id: b
+            for b in await query.fetch_all(
+                AccPurchaseBill,
+                [query.eq(COL.COMPANY_ID, books.company_id), query.in_(COL.ID, bill_ids),
+                 query.eq(COL.STATUS, ACCOUNTS.POSTED)],
+            )
+        } if bill_ids else {}  # fmt: skip
+        vendors = {v.id: v.name for v in await query.fetch_all(AccVendor, [query.eq(COL.COMPANY_ID, books.company_id)])}
+        result: dict[str, list[tuple[dt.date, Any]]] = {}
+        for line in bill_lines:
+            bill = bills.get(line.purchase_bill_id)
+            if bill is None:
+                continue
+            info = SimpleNamespace(
+                id=bill.id, number=bill.number, date=bill.doc_date, rate=line.rate,
+                vendor_name=vendors.get(bill.vendor_id),
+            )  # fmt: skip
+            result.setdefault(line.item_id, []).append((bill.doc_date, info))
+        for found in result.values():
+            found.sort(key=lambda x: (x[0], x[1].number or TEXT.EMPTY), reverse=True)
+        return result
+    except Exception as exc:
+        m.error(exc)
+        raise
+    finally:
+        m.done()
+
+
+async def job_materials(books: Books, job_id: str) -> list[s.JobLineOut]:
+    """The goods sold to a job, item by item, each with its latest purchase bill (or opening stock)."""
+    m = Meter(ACC_REPORTS.METER_JOB_MATERIALS)
+    try:
+        rows = await db.fetch_all_as(
+            s.JobMaterialRow, ACC_REPORTS.SQL_JOB_MATERIALS, dict(company_id=books.company_id, job_id=job_id),
+            name=ACC_REPORTS.METER_JOB_MATERIALS,
+        )  # fmt: skip
+        if not rows:
+            return []
+        cogs = (await engine.system_accounts(books))[ACCOUNTS.SYS_COGS]
+        bills = await _last_bills(books, sorted({r.item_id for r in rows}))
+        return [with_source(r, cogs, bills.get(r.item_id, [])) for r in rows]
     except Exception as exc:
         m.error(exc)
         raise

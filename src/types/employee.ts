@@ -44,8 +44,8 @@ export interface CreateEmployeePayload {
   joiningDate: string;
   status: Status;
   subCompanyId: string;
-  /** Required: every employee must be assigned a shift so attendance can be calculated. */
-  shiftId: string;
+  /** Required with Time Management (attendance is worked out from the shift); left out for an Accounts-only company. */
+  shiftId?: string;
   /** Omit to use the days the sub company does not work. */
   weeklyOff?: string[];
 }

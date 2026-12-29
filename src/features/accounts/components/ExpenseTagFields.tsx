@@ -51,7 +51,7 @@ export function ExpenseTagFields({ value, onChange, compact, label = 'Line' }: {
         hint="Who the money was spent for, e.g. travel or fuel claims"
         options={[{ label: 'No employee', value: '' }, ...employeeOptions]} />
       <Select id="tag-vehicle" label="Vehicle" value={value.vehicleId} onChange={(e) => setVehicle(e.target.value)}
-        hint={vehicles.length ? 'Fuel, maintenance and other running costs of a car' : 'Add your vehicles under Banking > Vehicles'}
+        hint={vehicles.length ? 'Fuel, maintenance and other running costs of a car' : 'Add your vehicles under Inventory > Vehicles'}
         options={[{ label: 'No vehicle', value: '' }, ...vehicleOptions]} />
     </>
   );

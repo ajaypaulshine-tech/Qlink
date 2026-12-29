@@ -146,6 +146,37 @@ class JobLineOut(ApiModel):
     memo: str | None = None
     category: str
     amount: Decimal
+    #: Materials sold, item by item (category MATERIALS from an invoice or credit note).
+    item_code: str | None = None
+    item_name: str | None = None
+    uom: str | None = None
+    qty: Decimal | None = None
+    unit_cost: Decimal | None = None
+    #: Where the goods came from: BILL (the latest purchase bill for the item on or before the sale) or OPENING
+    #: (no bill: opening / imported stock, at the average unit cost).
+    stock_source: str | None = None
+    bill_id: str | None = None
+    bill_number: str | None = None
+    bill_date: dt.date | None = None
+    bill_rate: Decimal | None = None
+    vendor_name: str | None = None
+
+
+class JobMaterialRow(ApiModel):
+    """A row of SQL_JOB_MATERIALS."""
+
+    date: dt.date
+    number: str
+    doc_type: str
+    source_id: str
+    line_no: int
+    item_id: str
+    item_code: str
+    item_name: str
+    uom: str
+    qty: Decimal
+    unit_cost: Decimal
+    amount: Decimal
 
 
 class JobDetailOut(ApiModel):

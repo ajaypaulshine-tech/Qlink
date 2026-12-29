@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -21,7 +21,7 @@ import { DataTable, type Column } from '@/components/tables/DataTable';
 import { codeField, optionalText, requiredText, LIMITS } from '@/lib/validation';
 import { formatKwd, sumFils, type Fils } from '@/lib/money';
 import { formatDate, todayISO } from '@/utils/date';
-import type { Account, Vehicle, Voucher } from '@/types/accounts';
+import type { Account, Voucher } from '@/types/accounts';
 import type { BankLine, MoneyAccountView } from '@/services/accounts';
 import {
   useBankAccounts,
@@ -33,7 +33,6 @@ import {
   useVouchers,
 } from '../hooks/useAccounts';
 import { useAccountsAccess, useExpenseTagLookups } from '../hooks/useAccountsAccess';
-import { VehicleFormDialog, VehicleList } from './VehiclesTab';
 import { DecimalInput, DocStatus, Kwd } from '../components/Money';
 import { ACC } from '../components/shared';
 
@@ -42,7 +41,6 @@ const TABS = [
   { id: 'transactions', label: 'Money In / Out' },
   { id: 'transfers', label: 'Transfers' },
   { id: 'reconciliation', label: 'Reconciliation' },
-  { id: 'vehicles', label: 'Vehicles' },
 ];
 
 /** Cash and bank accounts that can take a posting. */
@@ -60,7 +58,6 @@ export function BankingPage() {
   const { canManage, canSetup } = useAccountsAccess();
   const [bankDialog, setBankDialog] = useState(false);
   const [transferDialog, setTransferDialog] = useState(false);
-  const [vehicleDialog, setVehicleDialog] = useState<{ open: boolean; vehicle?: Vehicle }>({ open: false });
 
   let action: React.ReactNode = null;
   if (tab === 'accounts' && canSetup) {
@@ -74,15 +71,15 @@ export function BankingPage() {
     );
   } else if (tab === 'transfers' && canManage) {
     action = <Button leftIcon={<ArrowLeftRight className="h-4 w-4" />} onClick={() => setTransferDialog(true)}>New transfer</Button>;
-  } else if (tab === 'vehicles' && canManage) {
-    action = <Button leftIcon={<Plus className="h-4 w-4" />} onClick={() => setVehicleDialog({ open: true })}>Add vehicle</Button>;
   }
+  // Vehicles moved to Inventory; old links and bookmarks follow them there.
+  if (tab === 'vehicles') return <Navigate to={`${ACC}/inventory/vehicles`} replace />;
 
   return (
     <div className="page-container">
       <PageHeader
         title="Banking"
-        subtitle="Bank and cash balances, money in and out, transfers, reconciliation and vehicles in KWD"
+        subtitle="Bank and cash balances, money in and out, transfers, and reconciliation in KWD"
         breadcrumbs={[{ label: 'Accounts' }, { label: 'Banking' }]}
         action={action}
       />
@@ -92,11 +89,9 @@ export function BankingPage() {
       {tab === 'transactions' && <MoneyInOutList />}
       {tab === 'transfers' && <TransferList />}
       {tab === 'reconciliation' && <Reconciliation />}
-      {tab === 'vehicles' && <VehicleList onEdit={(vehicle) => setVehicleDialog({ open: true, vehicle })} />}
 
       <BankAccountDialog open={bankDialog} onClose={() => setBankDialog(false)} />
       <TransferDialog open={transferDialog} onClose={() => setTransferDialog(false)} />
-      <VehicleFormDialog open={vehicleDialog.open} vehicle={vehicleDialog.vehicle} onClose={() => setVehicleDialog({ open: false })} />
     </div>
   );
 }

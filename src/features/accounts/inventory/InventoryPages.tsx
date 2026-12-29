@@ -18,7 +18,7 @@ import { useToast } from '@/components/feedback/ToastContext';
 import { codeField, requiredText } from '@/lib/validation';
 import { formatDate } from '@/utils/date';
 import { formatKwd, sumFils, valueOf, type Fils, type Qty } from '@/lib/money';
-import type { Item, StockMovement } from '@/types/accounts';
+import type { Item, StockMovement, Vehicle } from '@/types/accounts';
 import { itemService } from '@/services/accounts';
 import { useItemLedger, useItems, useSaveItem, useVendors } from '../hooks/useAccounts';
 import { useAccountsAccess } from '../hooks/useAccountsAccess';
@@ -29,6 +29,7 @@ import { useFeatureAccess } from '@/features/modules/hooks/useModules';
 import { AdjustmentList } from './AdjustmentPages';
 import { LowStockList } from './LowStockList';
 import { MaterialIssueList } from './MaterialIssuePages';
+import { VehicleFormDialog, VehicleList } from './VehiclesTab';
 
 const ARABIC = /[؀-ۿ]/;
 
@@ -36,6 +37,7 @@ const TABS = [
   { id: 'items', label: 'Items' },
   { id: 'adjustments', label: 'Stock Adjustments' },
   { id: 'issues', label: 'Material Issues' },
+  { id: 'vehicles', label: 'Vehicles' },
 ];
 
 /** Item master with live stock and valuation (BR-INV-01), and stock adjustments (BR-INV-02). */
@@ -48,6 +50,7 @@ export function InventoryPage() {
   const [kind, setKind] = useState('');
   const [level, setLevel] = useState<'' | 'in' | 'out'>('');
   const [dialog, setDialog] = useState<{ open: boolean; item?: Item }>({ open: false });
+  const [vehicleDialog, setVehicleDialog] = useState<{ open: boolean; vehicle?: Vehicle }>({ open: false });
   const { data = [], isLoading, error, refetch } = useItems({ search: search || undefined, kind: (kind || undefined) as Item['kind'] | undefined });
   const stock = data.filter((i) => i.kind === 'STOCK');
   const totalValue = sumFils(stock.map((i) => valueOf(i.stockQty, i.avgCost)));
@@ -73,15 +76,17 @@ export function InventoryPage() {
 
   return (
     <div className="page-container">
-      <PageHeader title="Inventory" subtitle="Items with English and Arabic names, live stock and KWD valuation"
+      <PageHeader title="Inventory" subtitle="Items with English and Arabic names, live stock and KWD valuation, and company vehicles"
         breadcrumbs={[{ label: 'Accounts' }, { label: 'Inventory' }]}
         action={canManage && (tab === 'adjustments'
           ? <Button leftIcon={<Plus className="h-4 w-4" />} onClick={() => navigate(`${ACC}/inventory/adjustments/new`)}>New adjustment</Button>
           : tab === 'issues'
             ? <Button leftIcon={<Plus className="h-4 w-4" />} onClick={() => navigate(`${ACC}/inventory/issues/new`)}>Issue to job</Button>
-            : <Button leftIcon={<Plus className="h-4 w-4" />} onClick={() => setDialog({ open: true })}>New item</Button>)} />
+            : tab === 'vehicles'
+              ? <Button leftIcon={<Plus className="h-4 w-4" />} onClick={() => setVehicleDialog({ open: true })}>Add vehicle</Button>
+              : <Button leftIcon={<Plus className="h-4 w-4" />} onClick={() => setDialog({ open: true })}>New item</Button>)} />
       <Tabs tabs={reorderOn ? [...TABS, { id: 'low-stock', label: 'Low stock' }] : TABS} activeTab={tab} onChange={(t) => navigate(`${ACC}/inventory/${t}`, { replace: true })} />
-      {tab === 'adjustments' ? <AdjustmentList /> : tab === 'issues' ? <MaterialIssueList /> : tab === 'low-stock' && reorderOn ? <LowStockList /> : <>
+      {tab === 'adjustments' ? <AdjustmentList /> : tab === 'issues' ? <MaterialIssueList /> : tab === 'vehicles' ? <VehicleList onEdit={(vehicle) => setVehicleDialog({ open: true, vehicle })} /> : tab === 'low-stock' && reorderOn ? <LowStockList /> : <>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatCard title="Stock items" value={stock.length} />
         <StatCard title="Items out of stock" value={outOfStock.length} subtitle={level === 'out' ? 'Showing these below' : 'Select to list them'}
@@ -99,6 +104,7 @@ export function InventoryPage() {
         emptyState={level === 'out' ? { title: 'Nothing out of stock', description: 'Every stock item has quantity on hand.' } : level === 'in' ? { title: 'No stock items in stock' } : { title: 'No items yet' }} />
       </>}
       <ItemFormDialog open={dialog.open} item={dialog.item} onClose={() => setDialog({ open: false })} />
+      <VehicleFormDialog open={vehicleDialog.open} vehicle={vehicleDialog.vehicle} onClose={() => setVehicleDialog({ open: false })} />
     </div>
   );
 }
