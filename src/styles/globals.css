@@ -657,6 +657,17 @@
   @page {
     size: A4;
     margin: 12mm 10mm;
+    /* Chrome prints its own header (print date, tab title) and footer (page address, page count) in any margin
+       the page leaves without content of its own, edge by edge. An empty top box and our page number at the
+       bottom replace both on every report page. */
+    @top-center {
+      content: '';
+    }
+    @bottom-right {
+      content: 'Page ' counter(page) ' of ' counter(pages);
+      font-size: 8pt;
+      color: #64748b;
+    }
   }
   html, body {
     color-scheme: light !important;
