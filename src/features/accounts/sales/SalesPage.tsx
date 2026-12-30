@@ -4,18 +4,15 @@ import { Plus } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
 import { Tabs } from '@/components/ui/Tabs';
 import { Button } from '@/components/ui/Button';
-import { Select } from '@/components/ui/Select';
 import { Input } from '@/components/ui/Input';
 import { DataTable, type Column } from '@/components/tables/DataTable';
 import { formatDate } from '@/utils/date';
-import type { CreditNote, DeliveryNote, Job, PartyWithBalance, Customer, Quotation, Receipt } from '@/types/accounts';
-import type { InvoiceView } from '@/services/accounts';
+import type { CreditNote, DeliveryNote, Job, PartyWithBalance, Customer, Receipt } from '@/types/accounts';
 import {
   useCreditNotes,
   useCustomers,
   useDeliveryNotes,
   useInvoices,
-  useQuotations,
   useReceipts,
 } from '../hooks/useAccounts';
 import { useAccountsAccess, useLookups } from '../hooks/useAccountsAccess';
@@ -23,6 +20,7 @@ import { DocStatus, Kwd } from '../components/Money';
 import { ACC } from '../components/shared';
 import { CustomerFormDialog } from './CustomerFormDialog';
 import { JobFormDialog } from './JobFormDialog';
+import { InvoiceList, QuotationList } from './SalesDocLists';
 
 const TABS = [
   { id: 'invoices', label: 'Invoices' },
@@ -78,62 +76,6 @@ export function SalesPage() {
       <JobFormDialog open={jobDialog.open} job={jobDialog.job} onClose={() => setJobDialog({ open: false })} />
     </div>
   );
-}
-
-const STATUS_FILTER = [
-  { label: 'All statuses', value: '' },
-  { label: 'Draft', value: 'DRAFT' },
-  { label: 'Proforma', value: 'PROFORMA' },
-  { label: 'Unpaid', value: 'UNPAID' },
-  { label: 'Partially paid', value: 'PARTIAL' },
-  { label: 'Overdue', value: 'OVERDUE' },
-  { label: 'Paid', value: 'PAID' },
-  { label: 'Cancelled', value: 'CANCELLED' },
-];
-
-function InvoiceList() {
-  const navigate = useNavigate();
-  const { customerName, jobCode } = useLookups();
-  const [status, setStatus] = useState('');
-  const [search, setSearch] = useState('');
-  const { data = [], isLoading, error, refetch } = useInvoices({ status: status || undefined, search: search || undefined });
-  const columns: Column<InvoiceView>[] = [
-    { key: 'number', header: 'Invoice', sortable: true, sortValue: (r) => r.number || r.proformaNumber || 'zz', accessor: (r) => <span className="font-medium text-surface-900">{r.number || r.proformaNumber || 'Draft'}</span> },
-    { key: 'date', header: 'Date', sortable: true, sortValue: (r) => r.date, accessor: (r) => formatDate(r.date) },
-    { key: 'customer', header: 'Customer', sortable: true, sortValue: (r) => customerName(r.customerId), accessor: (r) => customerName(r.customerId) },
-    { key: 'job', header: 'Job', accessor: (r) => jobCode(r.jobId) || '-' },
-    { key: 'due', header: 'Due', sortable: true, sortValue: (r) => r.dueDate, accessor: (r) => formatDate(r.dueDate) },
-    { key: 'total', header: 'Total', sortable: true, sortValue: (r) => r.total, className: 'text-right', headerClassName: 'text-right', accessor: (r) => <Kwd value={r.total} /> },
-    { key: 'balance', header: 'Balance', sortable: true, sortValue: (r) => r.balance, className: 'text-right', headerClassName: 'text-right', accessor: (r) => <Kwd value={r.balance} muted /> },
-    { key: 'status', header: 'Status', accessor: (r) => <DocStatus status={r.paymentStatus} /> },
-  ];
-  return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap gap-3">
-        <div className="w-44"><Select options={STATUS_FILTER} value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status" /></div>
-        <div className="w-64"><Input placeholder="Search number or reference" value={search} maxLength={50} onChange={(e) => setSearch(e.target.value)} aria-label="Search invoices" /></div>
-      </div>
-      <DataTable data={data} columns={columns} keyExtractor={(r) => r.id} loading={isLoading} error={error ? (error as Error).message : null} onRetry={refetch}
-        onRowClick={(r) => navigate(`${ACC}/sales/invoices/${r.id}`)} emptyState={{ title: 'No invoices yet', description: 'Create an invoice, or convert an accepted quotation.' }} />
-    </div>
-  );
-}
-
-function QuotationList() {
-  const navigate = useNavigate();
-  const { customerName, jobCode } = useLookups();
-  const { data = [], isLoading, error, refetch } = useQuotations();
-  const columns: Column<Quotation>[] = [
-    { key: 'number', header: 'Quotation', sortable: true, sortValue: (r) => r.number, accessor: (r) => <span className="font-medium text-surface-900">{r.number}</span> },
-    { key: 'date', header: 'Date', sortable: true, sortValue: (r) => r.date, accessor: (r) => formatDate(r.date) },
-    { key: 'customer', header: 'Customer', sortable: true, sortValue: (r) => customerName(r.customerId), accessor: (r) => customerName(r.customerId) },
-    { key: 'job', header: 'Job', accessor: (r) => jobCode(r.jobId) || '-' },
-    { key: 'valid', header: 'Valid until', sortable: true, sortValue: (r) => r.validUntil, accessor: (r) => formatDate(r.validUntil) },
-    { key: 'total', header: 'Total', sortable: true, sortValue: (r) => r.total, className: 'text-right', headerClassName: 'text-right', accessor: (r) => <Kwd value={r.total} /> },
-    { key: 'status', header: 'Status', accessor: (r) => <DocStatus status={r.status} /> },
-  ];
-  return <DataTable data={data} columns={columns} keyExtractor={(r) => r.id} loading={isLoading} error={error ? (error as Error).message : null} onRetry={refetch}
-    onRowClick={(r) => navigate(`${ACC}/sales/quotations/${r.id}`)} emptyState={{ title: 'No quotations yet' }} />;
 }
 
 function DeliveryNoteList() {

@@ -4,6 +4,7 @@ import { ArrowLeft, Plus } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { Tabs } from '@/components/ui/Tabs';
 import { TableRowsSkeleton } from '@/components/ui/Skeleton';
 import { Pagination } from '@/components/ui/Pagination';
 import { usePagedRows } from '@/hooks/usePagedRows';
@@ -16,14 +17,21 @@ import { Kwd } from '../components/Money';
 import { ACC, Field } from '../components/shared';
 import { sourcePath } from '../components/paths';
 import { CreditsCard } from '../components/CreditsCard';
+import { InvoiceList, QuotationList } from './SalesDocLists';
 
-/** Customer master + statement of account (running balance) + open invoices. */
+const DOC_TABS = [
+  { id: 'invoices', label: 'All invoices' },
+  { id: 'quotations', label: 'Quotations' },
+];
+
+/** Customer master + open invoices + every invoice and quotation + statement of account (running balance). */
 export function CustomerStatementPage() {
   const { id = '' } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { canManage } = useAccountsAccess();
   const [from, setFrom] = useState(`${todayISO().slice(0, 4)}-01-01`);
   const [to, setTo] = useState(todayISO());
+  const [docTab, setDocTab] = useState('invoices');
   const { data, isLoading, error, refetch } = useCustomer(id);
   const ledger = useAccountLedger({ customerId: id, from, to }, !!id);
   const { data: open = [] } = useOpenInvoices(id);
@@ -83,6 +91,10 @@ export function CustomerStatementPage() {
       </Card>
 
       <CreditsCard side="customer" partyId={id} />
+
+      {/* Includes paid invoices imported from the old system, which post nothing and so never reach the statement. */}
+      <Tabs tabs={DOC_TABS} activeTab={docTab} onChange={setDocTab} />
+      {docTab === 'invoices' ? <InvoiceList customerId={id} /> : <QuotationList customerId={id} />}
 
       <Card>
         <CardHeader title="Statement of account" action={
