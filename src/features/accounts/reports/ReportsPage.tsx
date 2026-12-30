@@ -632,7 +632,8 @@ function JobCostingDetailView({ jobId, onBack }: { jobId: string; onBack: () => 
     downloadCsv(`job-costing-${data.job.code}`, [
       ['Section', 'Date', 'Document', 'Account', 'Detail', 'Item', 'Qty', 'Unit cost', 'Purchased from', 'Bill price', 'Amount'],
       ...data.lines.map((l) => [
-        JOB_SECTIONS.find((s) => s.category === l.category)?.title ?? l.category, l.date, l.number, `${l.accountCode} ${l.accountName}`, l.memo ?? '',
+        JOB_SECTIONS.find((s) => s.category === l.category)?.title ?? l.category, l.date, l.number, `${l.accountCode} ${l.accountName}`,
+        [l.memo, l.category === 'MATERIALS' ? undefined : l.itemName].filter(Boolean).join(' · '),
         l.itemCode ? `${l.itemCode} ${l.itemName ?? ''}` : '', l.qty !== undefined ? formatQty(l.qty) : '', l.unitCost !== undefined ? toKwdString(l.unitCost) : '',
         l.stockSource === 'BILL' ? `${l.billNumber ?? ''} ${l.billDate ?? ''} ${l.vendorName ?? ''}`.trim() : l.stockSource === 'OPENING' ? 'Opening stock' : '',
         l.billRate !== undefined ? toKwdString(l.billRate) : '', toKwdString(l.amount),
@@ -697,7 +698,7 @@ function JobCostingDetailView({ jobId, onBack }: { jobId: string; onBack: () => 
                               <td className={cn(TD, 'whitespace-nowrap')}>{formatDate(l.date)}</td>
                               <td className={cn(TD, 'whitespace-nowrap font-medium', to && 'text-brand-600')}>{l.number}</td>
                               <td className={cn(TD, 'text-surface-500')}>{l.accountName}</td>
-                              <td className={TD}>{l.memo}</td>
+                              <td className={TD}>{l.memo}{l.itemName && <span className="text-surface-500"> · {l.itemName}</span>}</td>
                               <td className={cn(TD, 'text-right')}><Kwd value={l.amount} /></td>
                             </tr>
                           );
