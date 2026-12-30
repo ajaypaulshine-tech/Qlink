@@ -210,7 +210,7 @@ export function PrintDocumentPage() {
     if (doc) document.title = `${doc.number} - ${companyName || 'Print'}`;
   }, [doc, companyName]);
 
-  if (!doc) return <p className="p-10 text-sm text-surface-500">Loading…</p>;
+  if (!doc) return <p className="p-10 text-sm text-slate-500">Loading…</p>;
 
   // print:min-h-0: Safari measures the screen height against the window when printing, which spilled a blank second page.
   return (
@@ -221,7 +221,7 @@ export function PrintDocumentPage() {
       <div className="mx-auto mb-4 flex max-w-[210mm] justify-between print:hidden">
         {/* Opened in the same tab (Safari blocks new tabs when pop-ups are blocked); a link straight here has no page to go back to. */}
         <button onClick={() => (location.key === 'default' ? navigate(ACC) : navigate(-1))}
-          className="inline-flex items-center gap-2 rounded-lg border border-surface-300 bg-white px-4 py-2 text-sm font-medium text-surface-700 hover:bg-surface-50">
+          className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
           <ArrowLeft className="h-4 w-4" /> Back
         </button>
         <button onClick={() => window.print()} className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700">

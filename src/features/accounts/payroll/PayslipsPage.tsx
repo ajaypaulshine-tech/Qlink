@@ -29,7 +29,7 @@ export function PayslipsPage() {
     if (data) document.title = `Payslips ${periodLabel(data.run.periodStart)} - ${companyName || 'Print'}`;
   }, [data, companyName]);
 
-  if (!data) return <p className="p-10 text-sm text-surface-500">Loading…</p>;
+  if (!data) return <p className="p-10 text-sm text-slate-500">Loading…</p>;
   const address = [company?.address, company?.city, company?.country].filter(Boolean).join(', ');
   const accent = settings?.printAccent || DEFAULT_ACCENT;
 
@@ -38,7 +38,7 @@ export function PayslipsPage() {
       <style>{'@page { size: A4; margin: 12mm; }'}</style>
       <div className="mx-auto mb-4 flex max-w-[210mm] justify-between print:hidden">
         <button onClick={() => (location.key === 'default' ? navigate(`${ACC}/payroll/runs/${id}`) : navigate(-1))}
-          className="inline-flex items-center gap-2 rounded-lg border border-surface-300 bg-white px-4 py-2 text-sm font-medium text-surface-700 hover:bg-surface-50">
+          className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
           <ArrowLeft className="h-4 w-4" /> Back
         </button>
         <button onClick={() => window.print()} className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700">
@@ -76,18 +76,18 @@ function Payslip({ run, line, companyName, address, logo, accent }: { run: Payro
   const rows = Math.max(shownEarnings.length, shownDeductions.length);
 
   return (
-    <article className="mx-auto mb-8 max-w-[210mm] bg-white p-10 text-sm text-surface-900 shadow-sm print:mb-0 print:max-w-none print:p-0 print:shadow-none [break-after:page] last:[break-after:auto]">
+    <article className="mx-auto mb-8 max-w-[210mm] bg-white p-10 text-sm text-slate-900 shadow-sm print:mb-0 print:max-w-none print:p-0 print:shadow-none [break-after:page] last:[break-after:auto]">
       <header className="flex items-start justify-between border-b-2 pb-4" style={{ borderColor: accent }}>
         <div className="flex items-center gap-4">
           {logo && <img src={logo} alt="" className="h-14 w-auto object-contain" />}
           <div>
             <h1 className="text-lg font-bold" style={{ color: accent }}>{companyName}</h1>
-            {address && <p className="text-xs text-surface-500">{address}</p>}
+            {address && <p className="text-xs text-slate-500">{address}</p>}
           </div>
         </div>
         <div className="text-right">
           <p className="text-base font-semibold uppercase tracking-wide" style={{ color: accent }}>Payslip</p>
-          <p className="text-xs text-surface-500">{periodLabel(run.periodStart)}{run.number ? ` · ${run.number}` : ''}</p>
+          <p className="text-xs text-slate-500">{periodLabel(run.periodStart)}{run.number ? ` · ${run.number}` : ''}</p>
         </div>
       </header>
 
@@ -111,7 +111,7 @@ function Payslip({ run, line, companyName, address, logo, accent }: { run: Payro
         </thead>
         <tbody>
           {Array.from({ length: rows }, (_, i) => (
-            <tr key={i} className="border-b border-surface-100">
+            <tr key={i} className="border-b border-slate-100">
               <td className="px-3 py-1.5">{shownEarnings[i]?.[0]}</td>
               <td className="px-3 py-1.5 text-right tabular-nums">{shownEarnings[i] ? formatKwd(shownEarnings[i][1]) : ''}</td>
               <td className="px-3 py-1.5">{shownDeductions[i]?.[0]}</td>
@@ -127,23 +127,23 @@ function Payslip({ run, line, companyName, address, logo, accent }: { run: Payro
 
       <div className="mt-5 flex items-center justify-between rounded-md border-2 px-4 py-3" style={{ borderColor: accent }}>
         <div>
-          <p className="text-xs uppercase tracking-wide text-surface-500">Net pay</p>
-          <p className="text-xs text-surface-600">{kwdInWords(line.netPay)}</p>
+          <p className="text-xs uppercase tracking-wide text-slate-500">Net pay</p>
+          <p className="text-xs text-slate-600">{kwdInWords(line.netPay)}</p>
         </div>
         <p className="text-xl font-bold tabular-nums" style={{ color: accent }}>{formatKwd(line.netPay, { code: true })}</p>
       </div>
 
       {(line.pifssEmployer > 0 || line.indemnityEligible) && (
-        <p className="mt-4 text-[11px] text-surface-500">
+        <p className="mt-4 text-[11px] text-slate-500">
           {line.pifssEmployer > 0 && <>Employer PIFSS paid on your behalf: {formatKwd(line.pifssEmployer, { code: true })}. </>}
           {line.indemnityEligible && <>End-of-service indemnity earned to {formatDate(run.postingDate)}: {formatKwd(line.indemnityBalance, { code: true })}.</>}
         </p>
       )}
       {line.note && <p className="mt-2 text-xs"><span className="font-medium">Note:</span> {line.note}</p>}
 
-      <footer className="mt-16 grid grid-cols-2 gap-16 text-xs text-surface-500">
-        <p className="border-t border-surface-300 pt-2">Authorised signature</p>
-        <p className="border-t border-surface-300 pt-2">Employee signature</p>
+      <footer className="mt-16 grid grid-cols-2 gap-16 text-xs text-slate-500">
+        <p className="border-t border-slate-300 pt-2">Authorised signature</p>
+        <p className="border-t border-slate-300 pt-2">Employee signature</p>
       </footer>
     </article>
   );
@@ -151,6 +151,6 @@ function Payslip({ run, line, companyName, address, logo, accent }: { run: Payro
 
 function Info({ label, value }: { label: string; value?: string }) {
   return (
-    <p className="flex gap-2"><span className="w-28 flex-shrink-0 text-surface-500">{label}</span><span className="font-medium">{value || '-'}</span></p>
+    <p className="flex gap-2"><span className="w-28 flex-shrink-0 text-slate-500">{label}</span><span className="font-medium">{value || '-'}</span></p>
   );
 }
