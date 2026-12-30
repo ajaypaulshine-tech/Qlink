@@ -90,11 +90,13 @@ function NavItemComponent({ item, collapsed }: { item: NavItem; collapsed: boole
  * The Strata mark: a ledger margin whose lines grow upward like a chart, ending in a sky-blue dot for "now".
  * Fixed brand colours (slate tile, white lines, sky dot) so the logo stays the same whatever accent is chosen.
  */
-export function BrandLogo({ className, src }: { className?: string; src?: string }) {
+export function BrandLogo({ className, src, loading }: { className?: string; src?: string; loading?: boolean }) {
   const [failed, setFailed] = useState<string>();
+  // An empty space, not the Strata mark, while a company's own logo is on its way.
+  if (loading) return <div className={cn('flex-shrink-0 h-12 w-12', className)} aria-hidden="true" />;
   if (src && src !== failed) {
     return (
-      <div className={cn('flex-shrink-0 h-9 w-9 rounded-xl bg-white p-0.5 shadow-md shadow-slate-900/10 ring-1 ring-inset ring-surface-200 flex items-center justify-center overflow-hidden', className)}>
+      <div className={cn('flex-shrink-0 h-12 w-12 rounded-xl flex items-center justify-center overflow-hidden', className)}>
         <img src={src} alt="" className="max-h-full max-w-full object-contain" onError={() => setFailed(src)} />
       </div>
     );
@@ -134,7 +136,7 @@ export function Sidebar({ navItems, brandName = env.appName, roleName }: Sidebar
     <div className="flex flex-col h-full">
       {/* Brand */}
       <div className={cn('flex items-center gap-3 h-16 px-4 flex-shrink-0', collapsed && 'justify-center px-2')}>
-        <BrandLogo src={logo} />
+        <BrandLogo src={logo.src} loading={logo.loading} />
         {!collapsed && (
           <div className="min-w-0 animate-fade-in">
             <p className="font-brand text-[17px] font-bold leading-tight tracking-tight text-surface-900 truncate">{brandName}</p>

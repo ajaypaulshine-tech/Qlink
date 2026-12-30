@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { AuthUser } from '@/types/auth';
 import { queryClient } from '@/lib/queryClient';
+import { clearSavedLogo } from '@/lib/savedLogo';
 import { useUIStore } from './uiStore';
 
 interface AuthStore {
@@ -42,6 +43,7 @@ export const useAuthStore = create<AuthStore>((set) => ({
   // Drops everything tied to the signed-in user so the next account never sees their cached data or scope.
   clearAuth: () => {
     queryClient.clear();
+    clearSavedLogo();
     useUIStore.getState().setSelectedSubCompany('');
     localStorage.removeItem(STORAGE_KEY_USER);
     localStorage.removeItem(STORAGE_KEY_TOKEN);

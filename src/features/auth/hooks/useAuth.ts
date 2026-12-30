@@ -1,5 +1,6 @@
 import { useAuthStore } from '@/store/authStore';
 import { authService } from '@/services';
+import { preloadBranding } from '@/hooks/useBranding';
 import type { LoginCredentials } from '@/types/auth';
 
 export function useAuth() {
@@ -7,6 +8,7 @@ export function useAuth() {
 
   async function login(credentials: LoginCredentials) {
     const { user: authUser, token: authToken } = await authService.login(credentials);
+    await preloadBranding(authUser, authToken);
     setAuth(authUser, authToken);
     return authUser;
   }

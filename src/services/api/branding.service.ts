@@ -25,6 +25,12 @@ export const brandingService = {
     return toBranding(await get<ApiBranding>('/branding'));
   },
 
+  /** During sign-in, before the token is stored for the axios interceptor to attach. */
+  async getWithToken(token: string): Promise<Branding> {
+    const { data } = await apiClient.get<ApiBranding>('/branding', { headers: { Authorization: `Bearer ${token}` } });
+    return toBranding(data);
+  },
+
   async upload(file: File): Promise<Branding> {
     const body = new FormData();
     body.append('file', file);
